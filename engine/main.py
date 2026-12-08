@@ -11,7 +11,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .models import Search, SearchResult
+from .discovery import Discovery, PlanMissing, RunBusy
+from .geography import LocalityError
+from .models import ALIASES, Search, SearchResult, SparseSearch
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
 from .registries import Registries
 from .resolve import resolve
@@ -19,6 +21,7 @@ from .storage import ROOT, Storage
 from .transport import RegistryClient, UpstreamError
 
 FIXTURE = ROOT / "tests" / "fixtures" / "records.json"
+DISCOVERY_FIXTURE = FIXTURE.with_name("discovery.json")
 BODY_LIMIT = 4096
 
 
@@ -33,6 +36,20 @@ class ExportRequest(EntityRequest):
 
 class AvatarRequest(EntityRequest):
     provider: Literal["GitHub public profiles", "Gravatar"]
+
+
+class DiscoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    run_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class PurgeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: Literal[True]
+
+
+class EmptyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
 async def bounded_body(request: Request, limit: int) -> bytes:
@@ -62,12 +79,15 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         if len(key) < 32 or not key.isascii():
             raise RuntimeError("Start PublicScope with launch-publicscope.ps1 to provision the worker secret.")
         runtime = directory or Path(os.environ.get("PUBLICSCOPE_RUNTIME", ROOT / ".runtime"))
-        client = RegistryClient()
+        store = Storage(runtime)
+        client = RegistryClient(quota=store)
         try:
             app.state.token_digest = hashlib.sha256(key.encode("ascii")).digest()
-            app.state.store = Storage(runtime)
+            app.state.store = store
             app.state.client = client
             app.state.registries = Registries(client, app.state.store, FIXTURE)
+            app.state.discovery = Discovery(client, store, DISCOVERY_FIXTURE,
+                                            live=os.getenv("PUBLICSCOPE_SPARSE_LIVE") == "1")
             app.state.live = asyncio.Lock()
             yield
         finally:
@@ -98,7 +118,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "1.3.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "2.0.0", "ready": True}
 
     @app.post("/search", response_model=SearchResult)
     async def search(request: Request):
@@ -114,6 +134,65 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             await asyncio.to_thread(resolve, query, records)
         )
         return await asyncio.to_thread(app.state.store.save_search, query, records, candidates, coverage)
+
+    @app.post("/discovery-options")
+    async def discovery_options(request: Request):
+        await parse_request(request, EmptyRequest)
+        return {"aliases": ALIASES, "live": app.state.discovery.live}
+
+    @app.post("/discovery-plan")
+    async def discovery_plan(request: Request):
+        query = await parse_request(request, SparseSearch)
+        try:
+            return app.state.discovery.prepare(query)
+        except LocalityError as error:
+            return JSONResponse({"detail": str(error), "localities": error.options}, status_code=422)
+        except PermissionError as error:
+            raise HTTPException(403, str(error)) from None
+        except RunBusy:
+            raise HTTPException(409, "Stop or wait for the active discovery run.") from None
+
+    @app.post("/discovery-run", response_model=SearchResult)
+    async def discovery_run(request: Request):
+        spec = await parse_request(request, DiscoveryRequest)
+        if app.state.live.locked():
+            raise HTTPException(409, "A registry operation is already active.")
+        try:
+            async with app.state.live:
+                return await app.state.discovery.run(spec.run_id)
+        except RunBusy:
+            raise HTTPException(409, "A discovery run is already active.") from None
+        except PlanMissing:
+            raise HTTPException(404, "Prepare the search again to refresh its preview.") from None
+
+    @app.post("/discovery-status")
+    async def discovery_status(request: Request):
+        spec = await parse_request(request, DiscoveryRequest)
+        return app.state.discovery.progress(spec.run_id) or {"stage": "Idle", "outgoing": [], "leads": []}
+
+    @app.post("/discovery-stop")
+    async def discovery_stop(request: Request):
+        spec = await parse_request(request, DiscoveryRequest)
+        return {"stopped": app.state.discovery.stop(spec.run_id)}
+
+    @app.post("/discovery-read", response_model=SearchResult)
+    async def discovery_read(request: Request):
+        spec = await parse_request(request, DiscoveryRequest)
+        await asyncio.to_thread(app.state.store.purge, expired_only=True)
+        result = await asyncio.to_thread(app.state.store.read_discovery, spec.run_id)
+        if result is None:
+            raise HTTPException(404, "The local snapshot is unavailable under current policy.")
+        return result
+
+    @app.post("/purge")
+    async def purge(request: Request):
+        await parse_request(request, PurgeRequest)
+        if app.state.live.locked() or app.state.discovery.active:
+            raise HTTPException(409, "Stop the active operation before purging local evidence.")
+        async with app.state.live:
+            app.state.discovery.plans.clear()
+            await asyncio.to_thread(app.state.store.purge)
+        return {"purged": True}
 
     @app.post("/dossier")
     async def dossier(request: Request):
@@ -164,7 +243,10 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         if not endpoint:
             raise HTTPException(404, "No eligible public avatar was published for this candidate.")
         try:
-            page = await app.state.client.get(endpoint)
+            if app.state.live.locked():
+                raise HTTPException(409, "A registry operation is already active.")
+            async with app.state.live:
+                page = await app.state.client.get(endpoint)
             image, _ = await asyncio.to_thread(clean_image, page.body)
         except (UpstreamError, ValueError):
             raise HTTPException(503, "The public avatar could not be loaded from its publisher.") from None

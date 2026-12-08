@@ -54,7 +54,7 @@ fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
   width: 100%; min-width: 0; min-height: 46px; padding: 9px 11px; border: 1px solid #6e8ca6;
   border-radius: 11px; color: var(--ink); background: var(--field); font-size: .95rem; font-weight: 500;
 }
-input::placeholder { opacity: 1; color: #304a61; }
+input::placeholder { opacity: 1; color: #243d54; }
 .advanced { margin: 10px 0 12px; }
 .advanced summary { min-height: 38px; padding: 8px 2px; width: fit-content; font-size: .86rem; font-weight: 700; color: #174567; }
 .advanced-fields { display: grid; grid-template-columns: repeat(3, 1fr) 2fr; gap: 12px; padding: 8px 0 2px; }
@@ -63,6 +63,19 @@ input::placeholder { opacity: 1; color: #304a61; }
 .mode-picker > div, .search-actions, .export-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .mode-picker label { min-height: 42px; display: flex; gap: 7px; align-items: center; background: #fff; padding: 8px 11px; border: 1px solid #7695ad; border-radius: 10px; font-size: .87rem; font-weight: 620; cursor: pointer; }
 .mode-picker label:has(:checked) { border-color: #0b5684; background: #e0f3ff; }
+.query-picker { margin-bottom: 12px; }
+.sparse-criteria { display: grid; gap: 8px; margin: 12px 0; }
+.sparse-criteria input[type=checkbox] { margin: 0; width: 16px; height: 16px; accent-color: #075985; }
+.discovery-panel { display: grid; gap: 8px; margin-top: 12px; padding: 15px; overflow-wrap: anywhere; }
+.discovery-panel h2 { font-size: 1.15rem; }
+.discovery-panel :is(ul, ol), .localities { margin: 0; padding-inline-start: 22px; }
+.discovery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.purge-panel summary, .index-shortcuts summary { font-weight: 700; }
+.purge-panel[open] > *, .index-shortcuts[open] > * { margin-bottom: 8px; }
+.purge-panel[open] > :last-child, .index-shortcuts[open] > :last-child { margin-bottom: 0; }
+.index-shortcuts code { overflow-wrap: anywhere; }
+.resolution-badge { display: inline-block; padding: 2px 7px; margin-top: 5px; border: 1px solid #7695ad;
+  border-radius: 8px; background: #e3f3fe; color: var(--ink); font-size: .79rem; font-weight: 700; }
 input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 8px 15px; border-radius: 11px; border: 1px solid transparent; font-weight: 700; font-size: .9rem; }
 .button.primary { background: var(--night); border-color: var(--night); color: #fff; }
@@ -94,7 +107,8 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
 .coverage li span { color: var(--muted); }
 .coverage-badge { justify-self: start; padding: 2px 8px; border-radius: 8px; background: #e9f6ff; color: var(--ink); }
 .coverage-blocked, .coverage-unavailable { background: #fff0db; }
-.coverage-manual, .coverage-skipped { background: #edf0f7; }
+.coverage-manual, .coverage-skipped, .coverage-policy-disabled, .coverage-terms-unreviewed { background: #edf0f7; }
+.coverage-rate-limited, .coverage-capped { background: #fff0db; }
 .dossier-tools, .dossier-panel { display: grid; gap: 12px; min-width: 0; }
 .dossier-panel { padding: 11px; background: #f4faff; border: 1px solid #a8c3d8; border-radius: 11px; }
 .dossier-panel h4 { margin: 0; }
@@ -142,7 +156,7 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
 .fact:hover { background: #e4f4ff; }
 .fact strong, .fact-value { display: block; font-size: .84rem; }
 .fact-value { color: var(--muted); }
-.fact-arrow { font-size: 1rem; color: #0e4c70; }
+.fact-arrow { font-size: 1rem; color: #073e65; }
 .candidate-factors { margin: 0; padding: 8px 6px 9px; list-style: none; font-size: .84rem; }
 .candidate-factors li { display: flex; justify-content: space-between; gap: 8px; padding: 4px; }
 .export-controls select { width: auto; }

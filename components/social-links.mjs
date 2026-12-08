@@ -29,3 +29,25 @@ export function socialLinks(handle, name, city, state) {
     };
   });
 }
+
+const indexSites = [
+  ["LinkedIn", "linkedin.com"], ["Instagram", "instagram.com"], ["X", "x.com"],
+  ["Facebook", "facebook.com"], ["YouTube", "youtube.com"], ["GitHub", "github.com"],
+  ["TikTok", "tiktok.com"], ["Reddit", "reddit.com"],
+];
+
+export function indexShortcuts(name, city) {
+  const phrase = value => value.normalize("NFKC").replace(/[^\p{L}\p{M}\p{N} .,'’&/-]/gu, " ")
+    .trim().split(/\s+/).filter(Boolean).join(" ");
+  const subject = phrase(name);
+  const locality = phrase(city);
+  if (!subject || !locality) return [];
+  const quoted = `"${subject}" "${locality}"`;
+  return [["Local news", "site:wusf.org"], ["Business directories", "site:search.sunbiz.org"],
+    ...indexSites.map(([label, domain]) => [label, `site:${domain}`])].map(([label, filter]) => {
+    const terms = `${quoted} ${filter}`;
+    const url = new URL("https://duckduckgo.com/");
+    url.searchParams.set("q", terms);
+    return { label, terms, url: url.href };
+  });
+}

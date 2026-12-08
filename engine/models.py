@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -9,6 +10,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 Mode = Literal["offline", "live"]
+DiscoveryStatus = Literal["corroborated", "provisional", "abstained ambiguous", "abstained no-match"]
 STATES = frozenset("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI".split())
 COUNTY_NUMBERS = {
     "palm beach": 60, "broward": 16, "miami dade": 23, "orange": 58,
@@ -22,6 +24,21 @@ def normalized(value: str) -> str:
         char if char.isalnum() else " " if not unicodedata.combining(char) else ""
         for char in decomposed
     ).split())
+
+
+def folded(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+NICKNAME_VERSION = "given-names.1"
+DISCOVERY_POLICY = "publicscope-discovery.1"
+ALIASES = {
+    "alex": ("Alexander", "Alexandra"), "bob": ("Robert",), "bobby": ("Robert",),
+    "rob": ("Robert",), "bill": ("William",), "liam": ("William",), "mike": ("Michael",),
+    "liz": ("Elizabeth",), "beth": ("Elizabeth",), "kate": ("Katherine",),
+    "jim": ("James",), "dick": ("Richard",), "joe": ("Joseph",), "meg": ("Margaret",),
+    "jen": ("Jennifer",), "pat": ("Patrick", "Patricia"), "tom": ("Thomas",),
+}
 
 
 def public_url(value: str) -> str:
@@ -88,6 +105,49 @@ class Search(BaseModel):
         return self
 
 
+class SparseSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    first_name: Annotated[str, Field(min_length=1, max_length=40)]
+    city: Annotated[str, Field(min_length=1, max_length=64)]
+    county: Annotated[str, Field(max_length=64)] = ""
+    state: Annotated[str, Field(max_length=2)] = ""
+    zip_code: Annotated[str, Field(pattern=r"^(?:[0-9]{5})?$")] = ""
+    excluded_aliases: Annotated[tuple[str, ...], Field(max_length=2)] = ()
+    mode: Mode = "offline"
+
+    @field_validator("city", "county")
+    @classmethod
+    def safe_place(cls, value: str) -> str:
+        return Search.safe_text(value)
+
+    @field_validator("state")
+    @classmethod
+    def valid_state(cls, value: str) -> str:
+        return Search.state_code(value)
+
+    @field_validator("first_name", mode="before")
+    @classmethod
+    def given_name(cls, value: str) -> str:
+        if not isinstance(value, str):
+            raise ValueError("Enter one first name")
+        value = " ".join(unicodedata.normalize("NFKC", value).split())
+        if not value or not any(char.isalpha() for char in value) or not all(
+            unicodedata.category(char)[0] in "LM" or char in "-'’" for char in value
+        ):
+            raise ValueError("Enter one first name using letters, apostrophes or hyphens")
+        return value
+
+    def variants(self) -> tuple[str, ...]:
+        disabled = {folded(alias) for alias in self.excluded_aliases}
+        return (self.first_name, *(alias for alias in ALIASES.get(folded(self.first_name), ()) if folded(alias) not in disabled))
+
+    @model_validator(mode="after")
+    def allowed_aliases(self) -> SparseSearch:
+        if not {folded(a) for a in self.excluded_aliases} <= {folded(a) for a in ALIASES.get(folded(self.first_name), ())}:
+            raise ValueError("Select only the aliases offered for this first name")
+        return self
+
+
 class Source(BaseModel):
     provider: str
     url: str
@@ -151,11 +211,28 @@ class Record(BaseModel):
         return match[0] if match else ""
 
 
+@dataclass(frozen=True)
+class Observation:
+    record: Record
+    role: str
+    hop: Literal[1, 2, 3]
+    lineage: str
+    parent: str | None = None
+    authority: tuple[str, str] | None = None
+    references: tuple[str, ...] = ()
+    handle_link: tuple[str, str] | None = None
+    instrument: str | None = None
+    egress: bool = True
+    export: bool = True
+    cached: bool = False
+
+
 class Coverage(BaseModel):
     provider: str
     family: str
     url: str
-    status: Literal["ok", "cached", "fixture", "empty", "manual", "blocked", "unavailable", "skipped"]
+    status: Literal["ok", "cached", "fixture", "empty", "manual", "blocked", "unavailable", "skipped",
+                    "rate-limited", "capped", "policy disabled", "terms unreviewed"]
     count: int = 0
     detail: str = ""
 
@@ -172,6 +249,24 @@ class Fact(EvidenceField):
     weight: float
     record_key: str
     factors: list[Factor]
+    provenance: Provenance | None = None
+
+
+class Provenance(BaseModel):
+    hop: Literal[1, 2, 3]
+    locator: str
+    policy: str
+    lineage: str
+    parent: str | None = None
+    observed: str | None = None
+    locality_role: str = ""
+    status: Literal["live", "replay", "cache"]
+    expires_at: datetime | None = None
+    export: bool = True
+
+    def allowed(self, now: datetime, *, exporting: bool = False) -> bool:
+        return (self.policy == DISCOVERY_POLICY and (self.expires_at is None or self.expires_at > now)
+                and (self.export or not exporting))
 
 
 class GraphEdge(BaseModel):
@@ -180,6 +275,8 @@ class GraphEdge(BaseModel):
     category: Literal["Property and household records", "Business and professional affiliations", "Public accounts and websites"]
     strength: Literal["Direct record", "Publisher-reported", "Multiple citations"]
     evidence: Annotated[list[Fact], Field(min_length=1)]
+    target_kind: Literal["person", "account", "instrument", "parcel", "place", "organization", "link"] | None = None
+    target_id: str | None = None
 
 
 class Candidate(BaseModel):
@@ -191,6 +288,16 @@ class Candidate(BaseModel):
     facts: list[Fact]
     handles: list[str] = Field(default_factory=list)
     graph: list[GraphEdge] = Field(default_factory=list)
+    status: DiscoveryStatus | None = None
+    reasons: list[str] = Field(default_factory=list)
+
+
+class IndexLead(BaseModel):
+    url: str
+    source: Source
+    provenance: Provenance
+
+    _validate_url = field_validator("url")(public_url)
 
 
 class SearchResult(BaseModel):
@@ -198,3 +305,6 @@ class SearchResult(BaseModel):
     mode: Mode
     candidates: list[Candidate]
     coverage: list[Coverage]
+    status: DiscoveryStatus | None = None
+    partial: Literal["cancelled", "deadline"] | None = None
+    leads: list[IndexLead] = Field(default_factory=list)

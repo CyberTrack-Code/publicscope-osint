@@ -24,6 +24,102 @@ async function searchSample(page: Page) {
 }
 
 for (const [width, height] of [[320, 800], [1440, 900]]) {
+  test(`sparse discovery, manual index preview and provenance at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const outgoing: string[] = [];
+    page.on("request", request => {
+      if (!request.url().startsWith("http://127.0.0.1:4319/")) outgoing.push(request.url());
+    });
+    await page.goto("/");
+    await page.getByRole("radio", { name: "First Name + City" }).check();
+    await page.getByRole("button", { name: "Load sample" }).click();
+    await expect(page.getByRole("checkbox", { name: "Robert" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Live public registries" })).toBeDisabled();
+    await spacing(page, ".query-picker", "label");
+    await spacing(page, ".search-primary", "input");
+    await spacing(page, ".search-actions", "button");
+    await page.getByRole("checkbox", { name: "Robert" }).uncheck();
+    await page.getByRole("button", { name: "Search records" }).click();
+    await expect(page.getByRole("article", { name: "Bob N. Cloudberry" })).toBeVisible();
+    await expect(page.getByRole("article", { name: "Robert Miles Valefinch" })).toHaveCount(0);
+    await page.getByRole("checkbox", { name: "Robert" }).check();
+    await page.getByRole("button", { name: "Search records" }).click();
+    const card = page.getByRole("article", { name: "Robert Miles Valefinch" }).first();
+    await expect(card.getByText("Corroborated", { exact: true })).toBeVisible();
+    await card.getByText("Hop-by-hop evidence").click();
+    const hop = card.getByRole("button", { name: /Hop 3.*instrument-A10/ });
+    await hop.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog");
+    await expect(drawer.getByText("Hop 3 · replay")).toBeVisible();
+    await expect(drawer.getByText("Filing-A10", { exact: true })).toBeVisible();
+    await expect(drawer.locator("time")).toHaveText("2026-12-08 00:00:00 UTC");
+    await page.keyboard.press("Escape");
+    await expect(hop).toBeFocused();
+    await card.getByRole("tab", { name: "Web presence" }).click();
+    await card.getByText("Preview public index searches").click();
+    const shortcut = card.getByRole("link", { name: "Open LinkedIn index search" });
+    await expect(shortcut).toHaveAttribute("rel", "noopener noreferrer");
+    const url = new URL((await shortcut.getAttribute("href"))!);
+    expect(url.origin).toBe("https://duckduckgo.com");
+    expect(url.searchParams.get("q")).toBe('"Robert Miles Valefinch" "Boca Raton" site:linkedin.com');
+    await expect(card.getByText('"Robert Miles Valefinch" "Boca Raton" site:linkedin.com')).toBeVisible();
+    await spacing(page, ".candidate-grid", "article");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole("button", { name: "Solid surfaces" }).click();
+    expect(await page.locator(".search").evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
+    expect(outgoing).toEqual([]);
+  });
+}
+
+test("sparse live consent, queued terms, Stop and partial result stay at the browser boundary", async ({ page }) => {
+  const id = "f".repeat(32);
+  let confirmed = false;
+  let releaseRun: (() => void) | undefined;
+  const stopped = new Promise<void>(resolve => { releaseRun = resolve; });
+  await page.route("**/api/discovery-options", route => route.fulfill({ json: { aliases: { bob: ["Robert"] }, live: true } }));
+  await page.route("**/api/discovery-plan", route => route.fulfill({ json: { id, variants: ["Bob", "Robert"], city: "Boca Raton",
+    county: "Palm Beach", county_fips: "12099", zip_code: "33432", recipients: [{ provider: "Florida DBPR", fields: "H1 public CSV" }] } }));
+  await page.route("**/api/discovery-run", async route => {
+    confirmed = true;
+    expect(route.request().postDataJSON()).toEqual({ run_id: id });
+    await stopped;
+    await route.fulfill({ json: { id, mode: "live", partial: "cancelled", status: "abstained no-match", candidates: [], coverage: [] } });
+  });
+  await page.route("**/api/discovery-status", route => route.fulfill({ json: { stage: "Seed", leads: [],
+    outgoing: [{ hop: 1, provider: "Florida DBPR", url: "https://www2.myfloridalicense.com/robots.txt" }] } }));
+  await page.route("**/api/discovery-stop", async route => {
+    expect(route.request().postDataJSON()).toEqual({ run_id: id });
+    await route.fulfill({ json: { stopped: true } });
+    releaseRun?.();
+  });
+  await page.goto("/");
+  await page.getByRole("radio", { name: "First Name + City" }).check();
+  await page.getByRole("button", { name: "Load sample" }).click();
+  await page.getByRole("radio", { name: "Live public registries" }).check();
+  await page.getByRole("button", { name: "Preview live search" }).click();
+  await expect(page.getByRole("region", { name: "Live query preview" })).toContainText("Bob, Robert · Boca Raton");
+  expect(confirmed).toBe(false);
+  await page.getByRole("button", { name: "Start live discovery" }).click();
+  await expect(page.getByRole("region", { name: "Outbound requests" })).toContainText("https://www2.myfloridalicense.com/robots.txt");
+  await page.getByRole("button", { name: "Stop discovery" }).click();
+  await expect(page.getByText(/Partial snapshot \(cancelled\)/)).toBeVisible();
+  expect(confirmed).toBe(true);
+});
+
+test("sparse routes reject cross-origin POSTs and explain unsupported geography", async ({ page, request }) => {
+  const denied = await request.post("/api/discovery-plan", { headers: { Origin: "https://example.invalid" },
+    data: { first_name: "Bob", city: "Boca Raton" } });
+  expect(denied.status()).toBe(403);
+  await page.goto("/");
+  await page.getByRole("radio", { name: "First Name + City" }).check();
+  await page.getByRole("textbox", { name: "First name", exact: true }).fill("Alex");
+  await page.getByRole("textbox", { name: "City", exact: true }).fill("Unknown City");
+  await page.getByRole("button", { name: "Search records" }).click();
+  await expect(page.locator(".results").getByRole("alert")).toContainText("do not identify a supported Florida locality");
+});
+
+for (const [width, height] of [[320, 800], [1440, 900]]) {
   test(`search, source drawer and layout at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const violations: string[] = [];
@@ -124,6 +220,8 @@ test("keyboard search, accessibility scans, and reduced transparency", async ({ 
   const field = page.getByRole("textbox", { name: "Full name" });
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: "Name or handle" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
   await page.keyboard.type("Robert Valefinch");

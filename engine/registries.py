@@ -10,13 +10,16 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree
 
 from pydantic import ValidationError
 
-from .models import COUNTY_NUMBERS, Coverage, EvidenceField, Record, Search, Source, normalized, public_url
+from .geography import Place
+from .models import (COUNTY_NUMBERS, DISCOVERY_POLICY, Coverage, EvidenceField, IndexLead, Observation,
+                     Provenance, Record, Search, Source, folded, normalized, public_url)
 from .resolve import NICKNAMES, county_name, middle_conflicts, name_similarity, parts
 from .storage import Storage
 from .transport import Page, RegistryClient, UpstreamBlocked, UpstreamError, UpstreamNotFound
@@ -98,6 +101,10 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
     cik = str(companies[0].get("cik_str", "")).zfill(10)
     if not re.fullmatch(r"0*[1-9][0-9]*", cik) or len(cik) != 10:
         raise UpstreamError("EDGAR returned an invalid issuer identifier.")
+    return await edgar_ownership(client, query, cik)
+
+
+async def edgar_ownership(client: RegistryClient, query: Search, cik: str, limit=3) -> list[Record]:
     page = await client.get(f"https://data.sec.gov/submissions/CIK{cik}.json")
     submission_source = source("SEC EDGAR", page)
     data = page.json()
@@ -108,7 +115,7 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
     dates = recent.get("filingDate") or []
     count = min(len(forms), len(accessions), len(files), len(dates), 100)
     records = []
-    for i in [j for j in range(count) if forms[j] in {"3", "4", "5", "3/A", "4/A", "5/A"}][:3]:
+    for i in [j for j in range(count) if forms[j] in {"3", "4", "5", "3/A", "4/A", "5/A"}][:limit]:
         accession, filename = accessions[i], str(files[i]).removeprefix("xslF345X03/").rsplit("/", 1)[-1]
         if not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.xml", filename):
             continue
@@ -631,3 +638,233 @@ class Registries:
         if provider.search is dbpr:
             detail = "Searches the auctioneer extract by default, or the electrical contractor extract with an electrical keyword."
         return records, Coverage(**base, status="ok" if records else "empty", count=len(records), detail=detail)
+
+
+PARCEL_FIELDS = "OBJECTID,PARCEL_ID,OWN_NAME,PHY_ADDR1,PHY_CITY,PHY_ZIPCD,CO_NO,ASMNT_YR"
+DISCOVERY_SOURCES = {
+    "parcel": ("Florida DOR · County parcel roll", PROPERTY, PARCEL),
+    "dbpr": ("Florida DBPR", LICENSES, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"),
+    "fec": ("Federal Election Commission", FINANCE, "https://www.fec.gov/data/receipts/individual-contributions/"),
+    "sec": ("SEC EDGAR", CORPORATIONS, "https://www.sec.gov/edgar/search/"),
+    "github": ("GitHub public profiles", INDEXES, "https://github.com/search?type=users"),
+    "dev": ("DEV Community", INDEXES, "https://dev.to/"),
+    "orcid": ("ORCID", INDEXES, "https://orcid.org/orcid-search/search"),
+    "court": ("CourtListener", INDEXES, "https://www.courtlistener.com/recap/"),
+    "brave": ("Brave Search", INDEXES, "https://brave.com/search/api/"),
+    "index": ("Public web search", INDEXES, "https://duckduckgo.com/"),
+}
+
+
+def person_name(value: str, *, surname_leads=False) -> str:
+    """Admit only a single structured person name; applicant organizations are omitted."""
+    if not value or re.search(r"\b(?:LLC|LLP|INC|CORP|TRUST|ESTATE|COMPANY|COUNTY|LIMITED|LLLP|HOLDINGS|SERVICES|FOUNDATION)\b|[&\d]", value, re.I):
+        return ""
+    if surname_leads and "," not in value:
+        first, _, rest = value.partition(" ")
+        value = f"{first}, {rest.strip()}" if rest.strip() else ""
+    tokens = value.replace(",", " ").split()
+    return value if 2 <= len(tokens) <= 7 and len(value) <= 100 else ""
+
+
+def observed_given(value: str) -> str:
+    ordered = value.split(",", 1)
+    tail = ordered[-1] if len(ordered) == 2 and len(ordered[1].strip().split()) > 0 else value
+    words = tail.split()
+    return folded(words[0].strip(".")) if words else ""
+
+
+def safe_street(value: str) -> str:
+    if re.search(r"\b(exempt|redacted|confidential|withheld|protected)\b", value, re.I):
+        return ""
+    return value
+
+
+@dataclass(frozen=True)
+class DiscoveryBatch:
+    observations: tuple[Observation, ...] = ()
+    status: str = "empty"
+    detail: str = ""
+    leads: tuple[IndexLead, ...] = ()
+
+
+def batch(rows, *, capped=False, cached=False, detail=""):
+    return DiscoveryBatch(tuple(rows), "capped" if capped else "cached" if cached else "ok" if rows else "empty", detail)
+
+
+async def sparse_parcels(client, store, place: Place, variants: tuple[str, ...], now: datetime):
+    county = COUNTY_NUMBERS.get(county_name(place.county))
+    if county is None:
+        return DiscoveryBatch(status="manual", detail="No approved bounded parcel slice for this county.")
+    # The county layer publishes an unstructured owner field. Query only an exact situs slice, then index locally.
+    city = place.name.upper().replace("'", "''")
+    if not re.fullmatch(r"[\w .''-]{1,64}", city):
+        return DiscoveryBatch(status="manual", detail="The provider does not support safe exact lookup for this place.")
+    where = f"CO_NO={county} AND PHY_CITY='{city}'"
+    if place.zip_code:
+        where += f" AND PHY_ZIPCD='{place.zip_code}'"
+    cache_key = f"{county}:{place.name}:{place.zip_code}"
+    selected = tuple(folded(value) for value in variants)
+    cached = store.read_parcels(cache_key, selected, now.timestamp(), DISCOVERY_POLICY)
+    if cached is not None:
+        found, capped = cached
+        return batch([Observation(row, "parcel situs", 1, row.key, cached=True) for row in found],
+                     capped=capped, cached=True, detail="Reused a bounded local slice with original retrieval timestamps.")
+    owners = []
+    more = False
+    for offset in (0, 50):
+        page = await client.get(f"{PARCEL}/query", params={"where": where, "outFields": PARCEL_FIELDS,
+            "orderByFields": "OBJECTID ASC", "resultRecordCount": 50, "resultOffset": offset,
+            "returnGeometry": "false", "f": "json"})
+        payload = page.json()
+        if not isinstance(payload.get("features"), list):
+            raise UpstreamError("Parcel service rejected this bounded slice.")
+        features = objects(payload["features"], limit=50)
+        for feature in features:
+            raw = feature.get("attributes") or {}
+            oid, parcel = raw.get("OBJECTID"), text(raw.get("PARCEL_ID"))
+            if type(oid) is not int or oid < 0 or not parcel or raw.get("CO_NO") != county:
+                continue
+            # Split only the publisher's explicit joint-owner delimiter.
+            names = [person_name(name, surname_leads=True) for name in re.split(r"\s+&\s+", text(raw.get("OWN_NAME")))]
+            reported_names = re.split(r"\s+&\s+", text(raw.get("OWN_NAME")))[:8]
+            for index, name in enumerate(names[:8]):
+                if not name:
+                    continue
+                values = fields("properties", [("Parcel ID", parcel), ("Roll year", raw.get("ASMNT_YR"))])
+                peers = tuple(entry("relationships", "Co-owner on tax roll", peer, "co-owner")
+                              for j, peer in enumerate(names[:8]) if peer and j != index)
+                record = Record(key=f"parcel:{oid}:{index}", source=source(DISCOVERY_SOURCES['parcel'][0], page,
+                                url=f"{PARCEL}/{oid}?f=pjson"), name=name, reported_name=reported_names[index].strip(),
+                                city=text(raw.get("PHY_CITY")), county=place.county, state="FL", zip_code=text(raw.get("PHY_ZIPCD")),
+                                address=safe_street(text(raw.get("PHY_ADDR1"))), address_kind="parcel", fields=(*values, *peers))
+                if place.match(record, role="parcel situs"):
+                    owners.append((observed_given(name), record))
+        more = bool(payload.get("exceededTransferLimit")) or len(features) == 50
+        if not more:
+            break
+    store.save_parcels(cache_key, DISCOVERY_POLICY, now.timestamp() + 900, more, owners[:800])
+    return batch([Observation(row, "parcel situs", 1, row.key) for given, row in owners if given in selected],
+                 capped=more, detail="County/city situs slice. Additional pages may contain other owners." if more else "")
+
+
+async def sparse_dbpr(client, place, variants):
+    records = []
+    capped = False
+    selected = {folded(value) for value in variants}
+    for filename, specialty in (("lic48auc.csv", "Auctioneers"), ("lic08el.csv", "Electrical contractors")):
+        page = await client.get(f"{DBPR}/sto/file_download/extracts/{filename}")
+        rows = csv.reader(io.StringIO(page.body.decode("windows-1252", errors="replace")))
+        count = 0
+        for row in rows:
+            if len(row) < 21 or not row[0].isdecimal():
+                raise UpstreamError("DBPR returned an unrecognized public extract.")
+            reported = text(row[2])
+            name = person_name(reported)
+            if not name or observed_given(name) not in selected:
+                continue
+            number = text(row[20] or row[12])
+            if not number:
+                continue
+            if count >= 50:
+                capped = True
+                break
+            origin = f"dbpr:{row[0]}:{number}"
+            record = Record(key=origin, source=source(DISCOVERY_SOURCES['dbpr'][0], page), name=name,
+                            reported_name=reported, city=text(row[8]), state=text(row[9]), zip_code=text(row[10]),
+                            address=safe_street(" ".join(filter(None, (text(line) for line in row[5:8])))),
+                            address_kind="mailing", stable_id=number, fields=fields("licenses", [
+                                ("DBPR license number", number), ("Specialty", specialty), ("Effective date", row[16]),
+                                ("Expiration date", row[17]), ("Primary status code", row[13]),
+                            ]))
+            if place.match(record, role="owner mailing"):
+                records.append(Observation(record, "owner mailing", 1, origin))
+                count += 1
+    return batch(records, capped=capped, detail="Selected auctioneer and electrical-contractor extracts only.")
+
+
+async def sparse_fec(client, place, variants):
+    if os.getenv("PUBLICSCOPE_FEC_EVALUATION") != "1" or not place.zip_code:
+        return DiscoveryBatch(status="manual", detail="Schedule A evaluation requires an explicit ZIP and permitted evaluation mode.")
+    records = []
+    capped = len(variants) > 2
+    for alias in variants[:2]:
+        page = await client.get(OPEN_FEC, params={"contributor_name": alias, "contributor_state": "FL",
+            "contributor_zip": place.zip_code, "per_page": 50}, headers={"X-Api-Key": "DEMO_KEY"})
+        payload = page.json()
+        if not isinstance(payload.get("results"), list):
+            raise UpstreamError("OpenFEC returned an unrecognized Schedule A response.")
+        rows = objects(payload["results"], limit=50)
+        capped |= len(rows) == 50
+        for row in rows:
+            item, filing = text(row.get("sub_id")), text(row.get("file_number"))
+            reported = text(row.get("contributor_name"))
+            name = person_name(reported, surname_leads=True)
+            if not item.isdecimal() or not filing.isdecimal() or row.get("is_individual") is not True or not name:
+                continue
+            origin = f"fec:{item}"
+            record = Record(key=origin, source=source(DISCOVERY_SOURCES['fec'][0], page,
+                            url=f"https://www.fec.gov/data/filings/?file_number={filing}"), name=name, reported_name=reported,
+                            city=text(row.get("contributor_city")), state=text(row.get("contributor_state")),
+                            zip_code=text(row.get("contributor_zip")), fields=fields("finance", [
+                                ("Contribution date", row.get("contribution_receipt_date")), ("FEC item", item),
+                            ]))
+            if observed_given(name) in {folded(v) for v in variants} and place.match(record, role="reported locality"):
+                records.append(Observation(record, "reported locality", 1, origin, egress=False, export=False))
+    return batch(records, capped=capped, detail="Evaluation only. FEC data stays local and is omitted from dossiers and pivots.")
+
+
+async def sparse_edgar(client: RegistryClient, query: Search) -> list[Record]:
+    url = "https://www.sec.gov/Archives/edgar/cik-lookup-data.txt"
+    page = await client.get(url)
+    if "html" in page.content_type:
+        raise UpstreamError("SEC returned an unrecognized CIK list.")
+    want = parts(query.full_name)
+    found = set()
+    for line in page.body.decode("latin-1").splitlines():
+        match = re.fullmatch(r"(.+):([0-9]{10}):", line)
+        if not match:
+            continue
+        candidate = person_name(match[1], surname_leads=True)
+        if candidate and parts(candidate) == want:
+            found.add(match[2])
+    if len(found) > 1:
+        raise UpstreamError("SEC lists multiple exact CIKs; use the official lookup to disambiguate.")
+    return await edgar_ownership(client, query, next(iter(found)), limit=1) if found else []
+
+
+BRAVE = "https://api.search.brave.com/res/v1/web/search"
+
+
+def brave_policy(now: datetime) -> str:
+    """An opt-in requires a recorded provider authorization, free plan and explicit transient display rights."""
+    raw = os.getenv("PUBLICSCOPE_BRAVE_AUTHORIZATION", "")
+    if not raw:
+        return "terms unreviewed"
+    try:
+        rule = json.loads(raw)
+        approved = datetime.fromisoformat(rule["expires_at"])
+        if (approved > now and public_url(rule["approval_url"]) and bool(rule["agreement_id"])
+                and rule["purpose"] == "identifiable-person-discovery" and rule["plan_usd"] == 0
+                and rule["retention"] == "transient-display" and os.getenv("BRAVE_SEARCH_API_KEY")):
+            return "ok"
+    except (TypeError, KeyError, ValueError):
+        pass
+    return "policy disabled"
+
+
+async def sparse_brave(client, name, city, now):
+    status = brave_policy(now)
+    if status == "ok":
+        status = brave_policy(datetime.now(timezone.utc))
+    if status != "ok":
+        return DiscoveryBatch(status=status, detail="Operator-opened searches are available. A key alone grants no permission.")
+    terms = '"' + name.replace('"', '') + '" "' + city.replace('"', '') + '"'
+    page = await client.get(BRAVE, params={"q": terms, "count": 5, "result_filter": "web"},
+                            headers={"X-Subscription-Token": os.environ["BRAVE_SEARCH_API_KEY"]})
+    results = (page.json().get("web") or {}).get("results")
+    lead_source = source("Brave Search", page, kind="open index").model_copy(update={"retrieval_url": page.url})
+    leads = tuple(IndexLead(url=url, source=lead_source,
+                            provenance=Provenance(hop=2, locator=f"web.results[{i}].url", policy=DISCOVERY_POLICY,
+                                                  lineage=page.sha256, status="live", export=False))
+                  for i, row in enumerate(objects(results, limit=5)) if (url := optional_url(row.get("url"))))
+    return DiscoveryBatch(status="ok" if leads else "empty", detail="Transient index links; absent from SQLite and dossiers.", leads=leads)

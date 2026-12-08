@@ -237,12 +237,14 @@ def test_robots_disallow_no_network_followup_and_allowlist():
 
     def handler(request):
         calls.append(str(request.url))
-        return httpx.Response(200, text="User-agent: *\nDisallow: /private", headers={"content-type": "text/plain"})
+        return httpx.Response(200, text="User-agent: *\nDisallow: /api", headers={"content-type": "text/plain"})
 
     async def run():
         network = RegistryClient(transport=httpx.MockTransport(handler))
         try:
             with pytest.raises(UpstreamError, match="disallows"):
+                await network.get(f"{CMS}/api/?q=hello")
+            with pytest.raises(UpstreamError, match="allowlist"):
                 await network.get(f"{CMS}/private?q=hello")
             with pytest.raises(UpstreamError, match="allowlist"):
                 await network.get("https://localhost.example/")

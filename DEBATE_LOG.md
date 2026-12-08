@@ -705,3 +705,63 @@ Score: 10.0 / 10
 
 Concise fixes: (1) persist `run_started_monotonic` + `run_started_wall` in `.runtime/publicscope.db`; (2) extend §4 merge rule with a namespace-distinctness clause; (3) add a county-FIPS selector in the Sparse UI; (4) add `policy_epoch` to fetched records and re-check on read; (5) emit `cap_tiebreak` events with the full competing key set.
 ~~~
+
+
+# PublicScope-OSINT v2.0 implementation council
+
+**Implementation verification passed. Independent sign-off was unavailable.** OpenRouter returned HTTP 403 before generation in all six implementation calls. The read-only status checks after both passes succeeded and reported no remaining capacity on the active credential, with no scheduled reset. The council stopped at Round 25. The published implementation satisfies the local verification suite documented below. No implementation verdict was recorded.
+
+Blueprint baseline 21177fb. Verified application and test tree dde12093df73bce5a875515ded3446a11c2e891b.
+
+### Verification evidence
+
+- PS1 — Exact loopback host and origin, worker secret, fixed HTTPS paths, public TCP endpoints, robots, no redirects or cookies, zero app-initiated third-party browser requests during tested replay/manual views, and local photo/export checks.
+- PS2 — Pinned Census crosswalk covers 955 Florida places, 67 counties and 1,013 ZCTAs. Replay covers hop budgets, provider page limits, persisted cooldown, spanned ZIPs, FEC street absence and Stop/deadline partial snapshots. The linked three-hop chain is synthetic.
+- PS3 — Cited facts and edges retain URLs, UTC, response hash, field and hop lineage through SQLite, the UI and Markdown/JSON. Tests exercise policy expiry, FEC redaction, original cache timestamps, transient index leads and local purge.
+- PS4 — Frozen sparse replay returned 40/40 true seeds in the top five, 20/20 abstentions and zero false merges. Canonical decisions were stable under fixture permutations. Dedicated tests exercise the positive H3 chain and bridge rejection.
+- PS5 — Chromium verified 320×800 and 1440×900, no page overflow, at least 8 px between audited control groups, keyboard provenance focus and return, manual and OS transparency fallback, graph/photo regressions and manual index preview. Node verified 7:1 for the audited contrast palettes.
+- PS6 — npx tsc --noEmit, npm run lint, npm test (7/7), pytest (83 passed), npm run build, Chromium Playwright (13 passed) and both unstaged and staged diff checks exited zero. Pytest reported one Starlette TestClient deprecation warning. Detailed commands are in README.md. Local command logs are under .runtime/v2-qualification/pass1.
+
+Bounded live probes on 2026-12-08 UTC returned a cited GitHub account, a cited DEV account and zero matching DBPR rows after the two selected extracts loaded. Florida DOR and CourtListener robots returned HTTP 403. OpenFEC and ORCID robots disallowed the requested paths. SEC was configuration-gated because a monitored contact was unavailable. Brave stayed in terms-unreviewed mode, with manual index search available. These receipts establish only the routes and outcomes observed. No live linked three-hop claim is made.
+
+### Pass 1 attempts
+
+## Round 20 - sonnet
+
+Reserved 2026-12-08T18:08:03.124Z for anthropic/claude-sonnet-5.5. Submission 9916 characters and 9936 UTF-8 bytes, message SHA-256 da79f8f7dd918ed85a9a94791589876aebf03f8bf42f2faa855e385b165dc0f6.
+
+At 2026-12-08T18:08:03.377Z the service returned HTTP 403. No generation ID, reviewer response, score or reported charge.
+
+## Round 21 - neon
+
+Reserved 2026-12-08T18:08:03.441Z for google/gemini-4-neon. Submission 9906 characters and 9926 UTF-8 bytes, message SHA-256 993d0a404bb8be94155533272b2ceefe6c839ad7b137203c03d001e2a6010842.
+
+At 2026-12-08T18:08:03.578Z the service returned HTTP 403. No generation ID, reviewer response, score or reported charge.
+
+## Round 22 - deepseek
+
+Reserved 2026-12-08T18:08:03.613Z for deepseek/deepseek-v4.1-flash. Submission 9894 characters and 9914 UTF-8 bytes, message SHA-256 927a70ce0b2cb707ab1217dc1999c7e95092da597058e576c20629f3de03c1a7.
+
+At 2026-12-08T18:08:03.770Z the service returned HTTP 403. No generation ID, reviewer response, score or reported charge.
+
+### Pass 2 attempts
+
+The operator reported restoring capacity and requested the final pass. The submitted application and test evidence was unchanged. Each of the following receipts records a service-level rejection before review. No reviewer response was available to quote.
+
+## Round 23 - sonnet
+
+Reserved 2026-12-08T18:29:55.124Z for anthropic/claude-sonnet-5.5. Submission 10070 characters and 10090 UTF-8 bytes, message SHA-256 ea172716e51b478c1bf2a921b4db1af2131a4d1ee94f8cc2282a86752a3dba6b.
+
+At 2026-12-08T18:29:55.396Z the service returned HTTP 403. No generation ID, reviewer response, score or reported charge.
+
+## Round 24 - neon
+
+Reserved 2026-12-08T18:29:55.452Z for google/gemini-4-neon. Submission 10060 characters and 10080 UTF-8 bytes, message SHA-256 ee429a77a2d88d76222e4688325747381d1ac8ed0ae93751afbc8267450d81f0.
+
+At 2026-12-08T18:29:55.551Z the service returned HTTP 403. No generation ID, reviewer response, score or reported charge.
+
+## Round 25 - deepseek
+
+Reserved 2026-12-08T18:29:55.585Z for deepseek/deepseek-v4.1-flash. Submission 10048 characters and 10068 UTF-8 bytes, message SHA-256 66ecdfd323455e8b7259d13a5261a9f2e884de3641e247fd07dee289271794ca.
+
+At 2026-12-08T18:29:55.748Z the service returned HTTP 403. No generation ID, reviewer response, score or reported charge.

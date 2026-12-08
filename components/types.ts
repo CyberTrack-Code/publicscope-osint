@@ -4,6 +4,7 @@ export type Source = {
   provider: string;
   url: string;
   retrieval_url?: string | null;
+  response_sha256?: string | null;
   retrieved_at: string;
   kind: "official" | "open index" | "synthetic fixture";
 };
@@ -20,7 +21,30 @@ export type Fact = {
   record_key: string;
   factors: Factor[];
   relation?: string | null;
+  provenance?: Provenance | null;
 };
+
+export type Provenance = {
+  hop: 1 | 2 | 3;
+  locator: string;
+  policy: string;
+  lineage: string;
+  parent?: string | null;
+  observed?: string | null;
+  locality_role: string;
+  status: "live" | "replay" | "cache";
+  expires_at?: string | null;
+  export: boolean;
+};
+
+export type DiscoveryStatus = "corroborated" | "provisional" | "abstained ambiguous" | "abstained no-match";
+export type IndexLead = { url: string; source: Source; provenance: Provenance };
+export type DiscoveryPlan = {
+  id: string; variants: string[]; city: string; county: string; county_fips: string; zip_code: string;
+  geography: string; recipients: { provider: string; fields: string }[];
+};
+export type DiscoveryProgress = { stage: string; outgoing: { hop: number; provider: string; url: string;
+  state?: "queued" | "dispatched" }[]; leads: IndexLead[] };
 
 export type GraphEdge = {
   label: string;
@@ -28,6 +52,8 @@ export type GraphEdge = {
   category: string;
   strength: string;
   evidence: Fact[];
+  target_kind?: string | null;
+  target_id?: string | null;
 };
 
 export type Candidate = {
@@ -39,13 +65,16 @@ export type Candidate = {
   factors: Factor[];
   handles: string[];
   graph: GraphEdge[];
+  status?: DiscoveryStatus | null;
+  reasons?: string[];
 };
 
 export type Coverage = {
   provider: string;
   family: string;
   url: string;
-  status: "ok" | "cached" | "fixture" | "empty" | "manual" | "blocked" | "unavailable" | "skipped";
+  status: "ok" | "cached" | "fixture" | "empty" | "manual" | "blocked" | "unavailable" | "skipped" |
+    "rate-limited" | "capped" | "policy disabled" | "terms unreviewed";
   count: number;
   detail: string;
 };
@@ -55,4 +84,7 @@ export type SearchResult = {
   mode: Mode;
   candidates: Candidate[];
   coverage: Coverage[];
+  status?: DiscoveryStatus | null;
+  partial?: "cancelled" | "deadline" | null;
+  leads?: IndexLead[];
 };

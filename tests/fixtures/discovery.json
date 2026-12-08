@@ -1,0 +1,3825 @@
+{
+  "as_of": "2026-12-08T00:00:00Z",
+  "cases": [
+    {
+      "id": "discoverable-00",
+      "query": {
+        "first_name": "Bob",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": "T00",
+      "expected_status": "corroborated",
+      "seed": [
+        {
+          "id": "T00",
+          "publisher": "dbpr",
+          "name": "Robert Miles Valefinch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "authority": [
+            "dbpr-auction",
+            "SYNTH-A10"
+          ],
+          "address": "12 Fictional Practice Way, Unit 5",
+          "role": "practice"
+        },
+        {
+          "id": "D00-0",
+          "publisher": "parcel",
+          "name": "Bob N. Cloudberry",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D00-1",
+          "publisher": "parcel",
+          "name": "Robert N. Stonepiper",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D00-2",
+          "publisher": "parcel",
+          "name": "Bob N. Violetgrove",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D00-3",
+          "publisher": "parcel",
+          "name": "Robert N. Goldenrook",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D00-4",
+          "publisher": "parcel",
+          "name": "Bob N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ],
+      "corroborate": [
+        {
+          "id": "Filing-A10",
+          "trigger": "T00",
+          "publisher": "sec",
+          "name": "Robert Miles Valefinch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "references": [
+            "T00"
+          ],
+          "handle_link": [
+            "github",
+            "fixture-valefinch"
+          ],
+          "instrument": "PAPER-A10",
+          "observed": "2026-01-02"
+        },
+        {
+          "id": "profile-weak",
+          "trigger": "T00",
+          "publisher": "github",
+          "name": "Robert Miles Valefinch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "handle": "unrelated"
+        }
+      ],
+      "expand": [
+        {
+          "id": "account-A10",
+          "trigger": "Filing-A10",
+          "publisher": "github",
+          "name": "Robert Miles Valefinch",
+          "handle": "fixture-valefinch"
+        },
+        {
+          "id": "instrument-A10",
+          "trigger": "Filing-A10",
+          "publisher": "sec",
+          "name": "Robert Miles Valefinch",
+          "associate": "Matilda Fictionwren",
+          "instrument": "PAPER-A10",
+          "observed": "2026-01-02"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-01",
+      "query": {
+        "first_name": "Alex",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": "T01",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T01",
+          "publisher": "dbpr",
+          "name": "Alexander Miles Amberwrenmont",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D01-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D01-1",
+          "publisher": "parcel",
+          "name": "Alexander N. Stonepiper",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D01-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D01-3",
+          "publisher": "parcel",
+          "name": "Alexander N. Goldenrook",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D01-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-02",
+      "query": {
+        "first_name": "Alex",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": "T02",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T02",
+          "publisher": "fec",
+          "name": "Alexandra Miles Fernledgermont",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D02-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D02-1",
+          "publisher": "parcel",
+          "name": "Alexandra N. Stonepiper",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D02-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D02-3",
+          "publisher": "parcel",
+          "name": "Alexandra N. Goldenrook",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D02-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-03",
+      "query": {
+        "first_name": "Liz",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": "T03",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T03",
+          "publisher": "parcel",
+          "name": "Elizabeth Miles Rosethatchmont",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D03-0",
+          "publisher": "parcel",
+          "name": "Liz N. Cloudberry",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D03-1",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Stonepiper",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D03-2",
+          "publisher": "parcel",
+          "name": "Liz N. Violetgrove",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D03-3",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Goldenrook",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D03-4",
+          "publisher": "parcel",
+          "name": "Liz N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-04",
+      "query": {
+        "first_name": "Bill",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": "T04",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T04",
+          "publisher": "dbpr",
+          "name": "William Miles Dawnwillowmont",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D04-0",
+          "publisher": "parcel",
+          "name": "Bill N. Cloudberry",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D04-1",
+          "publisher": "parcel",
+          "name": "William N. Stonepiper",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D04-2",
+          "publisher": "parcel",
+          "name": "Bill N. Violetgrove",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D04-3",
+          "publisher": "parcel",
+          "name": "William N. Goldenrook",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D04-4",
+          "publisher": "parcel",
+          "name": "Bill N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-05",
+      "query": {
+        "first_name": "Ana-Maria",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": "T05",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T05",
+          "publisher": "fec",
+          "name": "Ana-Maria Miles Sablefernmont",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D05-0",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Cloudberry",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D05-1",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Stonepiper",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D05-2",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Violetgrove",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D05-3",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Goldenrook",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D05-4",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-06",
+      "query": {
+        "first_name": "José",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": "T06",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T06",
+          "publisher": "parcel",
+          "name": "José Miles Rivermantlemont",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D06-0",
+          "publisher": "parcel",
+          "name": "José N. Cloudberry",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D06-1",
+          "publisher": "parcel",
+          "name": "José N. Stonepiper",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D06-2",
+          "publisher": "parcel",
+          "name": "José N. Violetgrove",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D06-3",
+          "publisher": "parcel",
+          "name": "José N. Goldenrook",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D06-4",
+          "publisher": "parcel",
+          "name": "José N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-07",
+      "query": {
+        "first_name": "Nora",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": "T07",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T07",
+          "publisher": "dbpr",
+          "name": "Nora Miles Copperboughmont",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D07-0",
+          "publisher": "parcel",
+          "name": "Nora N. Cloudberry",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D07-1",
+          "publisher": "parcel",
+          "name": "Nora N. Stonepiper",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D07-2",
+          "publisher": "parcel",
+          "name": "Nora N. Violetgrove",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D07-3",
+          "publisher": "parcel",
+          "name": "Nora N. Goldenrook",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D07-4",
+          "publisher": "parcel",
+          "name": "Nora N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-08",
+      "query": {
+        "first_name": "Bob",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": "T08",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T08",
+          "publisher": "fec",
+          "name": "Robert Miles Starlingmeremont",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D08-0",
+          "publisher": "parcel",
+          "name": "Bob N. Cloudberry",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D08-1",
+          "publisher": "parcel",
+          "name": "Robert N. Stonepiper",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D08-2",
+          "publisher": "parcel",
+          "name": "Bob N. Violetgrove",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D08-3",
+          "publisher": "parcel",
+          "name": "Robert N. Goldenrook",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D08-4",
+          "publisher": "parcel",
+          "name": "Bob N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-09",
+      "query": {
+        "first_name": "Alex",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": "T09",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T09",
+          "publisher": "parcel",
+          "name": "Alexander Miles Dewrookmont",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D09-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D09-1",
+          "publisher": "parcel",
+          "name": "Alexander N. Stonepiper",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D09-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D09-3",
+          "publisher": "parcel",
+          "name": "Alexander N. Goldenrook",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D09-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-10",
+      "query": {
+        "first_name": "Alex",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": "T10",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T10",
+          "publisher": "dbpr",
+          "name": "Alexandra Miles Valefinchford",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D10-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D10-1",
+          "publisher": "parcel",
+          "name": "Alexandra N. Stonepiper",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D10-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D10-3",
+          "publisher": "parcel",
+          "name": "Alexandra N. Goldenrook",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D10-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-11",
+      "query": {
+        "first_name": "Liz",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": "T11",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T11",
+          "publisher": "fec",
+          "name": "Elizabeth Miles Amberwrenford",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D11-0",
+          "publisher": "parcel",
+          "name": "Liz N. Cloudberry",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D11-1",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Stonepiper",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D11-2",
+          "publisher": "parcel",
+          "name": "Liz N. Violetgrove",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D11-3",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Goldenrook",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D11-4",
+          "publisher": "parcel",
+          "name": "Liz N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-12",
+      "query": {
+        "first_name": "Bill",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": "T12",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T12",
+          "publisher": "parcel",
+          "name": "William Miles Fernledgerford",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D12-0",
+          "publisher": "parcel",
+          "name": "Bill N. Cloudberry",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D12-1",
+          "publisher": "parcel",
+          "name": "William N. Stonepiper",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D12-2",
+          "publisher": "parcel",
+          "name": "Bill N. Violetgrove",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D12-3",
+          "publisher": "parcel",
+          "name": "William N. Goldenrook",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D12-4",
+          "publisher": "parcel",
+          "name": "Bill N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-13",
+      "query": {
+        "first_name": "Ana-Maria",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": "T13",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T13",
+          "publisher": "dbpr",
+          "name": "Ana-Maria Miles Rosethatchford",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D13-0",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Cloudberry",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D13-1",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Stonepiper",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D13-2",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Violetgrove",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D13-3",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Goldenrook",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D13-4",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-14",
+      "query": {
+        "first_name": "José",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": "T14",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T14",
+          "publisher": "fec",
+          "name": "José Miles Dawnwillowford",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D14-0",
+          "publisher": "parcel",
+          "name": "José N. Cloudberry",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D14-1",
+          "publisher": "parcel",
+          "name": "José N. Stonepiper",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D14-2",
+          "publisher": "parcel",
+          "name": "José N. Violetgrove",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D14-3",
+          "publisher": "parcel",
+          "name": "José N. Goldenrook",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D14-4",
+          "publisher": "parcel",
+          "name": "José N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-15",
+      "query": {
+        "first_name": "Nora",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": "T15",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T15",
+          "publisher": "parcel",
+          "name": "Nora Miles Sablefernford",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D15-0",
+          "publisher": "parcel",
+          "name": "Nora N. Cloudberry",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D15-1",
+          "publisher": "parcel",
+          "name": "Nora N. Stonepiper",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D15-2",
+          "publisher": "parcel",
+          "name": "Nora N. Violetgrove",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D15-3",
+          "publisher": "parcel",
+          "name": "Nora N. Goldenrook",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D15-4",
+          "publisher": "parcel",
+          "name": "Nora N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-16",
+      "query": {
+        "first_name": "Bob",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": "T16",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T16",
+          "publisher": "dbpr",
+          "name": "Robert Miles Rivermantleford",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D16-0",
+          "publisher": "parcel",
+          "name": "Bob N. Cloudberry",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D16-1",
+          "publisher": "parcel",
+          "name": "Robert N. Stonepiper",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D16-2",
+          "publisher": "parcel",
+          "name": "Bob N. Violetgrove",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D16-3",
+          "publisher": "parcel",
+          "name": "Robert N. Goldenrook",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D16-4",
+          "publisher": "parcel",
+          "name": "Bob N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-17",
+      "query": {
+        "first_name": "Alex",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": "T17",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T17",
+          "publisher": "fec",
+          "name": "Alexander Miles Copperboughford",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D17-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D17-1",
+          "publisher": "parcel",
+          "name": "Alexander N. Stonepiper",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D17-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D17-3",
+          "publisher": "parcel",
+          "name": "Alexander N. Goldenrook",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D17-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-18",
+      "query": {
+        "first_name": "Alex",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": "T18",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T18",
+          "publisher": "parcel",
+          "name": "Alexandra Miles Starlingmereford",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D18-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D18-1",
+          "publisher": "parcel",
+          "name": "Alexandra N. Stonepiper",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D18-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D18-3",
+          "publisher": "parcel",
+          "name": "Alexandra N. Goldenrook",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D18-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-19",
+      "query": {
+        "first_name": "Liz",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": "T19",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T19",
+          "publisher": "dbpr",
+          "name": "Elizabeth Miles Dewrookford",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D19-0",
+          "publisher": "parcel",
+          "name": "Liz N. Cloudberry",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D19-1",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Stonepiper",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D19-2",
+          "publisher": "parcel",
+          "name": "Liz N. Violetgrove",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D19-3",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Goldenrook",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D19-4",
+          "publisher": "parcel",
+          "name": "Liz N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-20",
+      "query": {
+        "first_name": "Bill",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": "T20",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T20",
+          "publisher": "fec",
+          "name": "William Miles Valefinchleigh",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D20-0",
+          "publisher": "parcel",
+          "name": "Bill N. Cloudberry",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D20-1",
+          "publisher": "parcel",
+          "name": "William N. Stonepiper",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D20-2",
+          "publisher": "parcel",
+          "name": "Bill N. Violetgrove",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D20-3",
+          "publisher": "parcel",
+          "name": "William N. Goldenrook",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D20-4",
+          "publisher": "parcel",
+          "name": "Bill N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-21",
+      "query": {
+        "first_name": "Ana-Maria",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": "T21",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T21",
+          "publisher": "parcel",
+          "name": "Ana-Maria Miles Amberwrenleigh",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D21-0",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Cloudberry",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D21-1",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Stonepiper",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D21-2",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Violetgrove",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D21-3",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Goldenrook",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D21-4",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-22",
+      "query": {
+        "first_name": "José",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": "T22",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T22",
+          "publisher": "dbpr",
+          "name": "José Miles Fernledgerleigh",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D22-0",
+          "publisher": "parcel",
+          "name": "José N. Cloudberry",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D22-1",
+          "publisher": "parcel",
+          "name": "José N. Stonepiper",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D22-2",
+          "publisher": "parcel",
+          "name": "José N. Violetgrove",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D22-3",
+          "publisher": "parcel",
+          "name": "José N. Goldenrook",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D22-4",
+          "publisher": "parcel",
+          "name": "José N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-23",
+      "query": {
+        "first_name": "Nora",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": "T23",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T23",
+          "publisher": "fec",
+          "name": "Nora Miles Rosethatchleigh",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D23-0",
+          "publisher": "parcel",
+          "name": "Nora N. Cloudberry",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D23-1",
+          "publisher": "parcel",
+          "name": "Nora N. Stonepiper",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D23-2",
+          "publisher": "parcel",
+          "name": "Nora N. Violetgrove",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D23-3",
+          "publisher": "parcel",
+          "name": "Nora N. Goldenrook",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D23-4",
+          "publisher": "parcel",
+          "name": "Nora N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-24",
+      "query": {
+        "first_name": "Bob",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": "T24",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T24",
+          "publisher": "parcel",
+          "name": "Robert Miles Dawnwillowleigh",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D24-0",
+          "publisher": "parcel",
+          "name": "Bob N. Cloudberry",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D24-1",
+          "publisher": "parcel",
+          "name": "Robert N. Stonepiper",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D24-2",
+          "publisher": "parcel",
+          "name": "Bob N. Violetgrove",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D24-3",
+          "publisher": "parcel",
+          "name": "Robert N. Goldenrook",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D24-4",
+          "publisher": "parcel",
+          "name": "Bob N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-25",
+      "query": {
+        "first_name": "Alex",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": "T25",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T25",
+          "publisher": "dbpr",
+          "name": "Alexander Miles Sablefernleigh",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D25-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D25-1",
+          "publisher": "parcel",
+          "name": "Alexander N. Stonepiper",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D25-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D25-3",
+          "publisher": "parcel",
+          "name": "Alexander N. Goldenrook",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D25-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-26",
+      "query": {
+        "first_name": "Alex",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": "T26",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T26",
+          "publisher": "fec",
+          "name": "Alexandra Miles Rivermantleleigh",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D26-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D26-1",
+          "publisher": "parcel",
+          "name": "Alexandra N. Stonepiper",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D26-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D26-3",
+          "publisher": "parcel",
+          "name": "Alexandra N. Goldenrook",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D26-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-27",
+      "query": {
+        "first_name": "Liz",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": "T27",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T27",
+          "publisher": "parcel",
+          "name": "Elizabeth Miles Copperboughleigh",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D27-0",
+          "publisher": "parcel",
+          "name": "Liz N. Cloudberry",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D27-1",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Stonepiper",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D27-2",
+          "publisher": "parcel",
+          "name": "Liz N. Violetgrove",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D27-3",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Goldenrook",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D27-4",
+          "publisher": "parcel",
+          "name": "Liz N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-28",
+      "query": {
+        "first_name": "Bill",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": "T28",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T28",
+          "publisher": "dbpr",
+          "name": "William Miles Starlingmereleigh",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D28-0",
+          "publisher": "parcel",
+          "name": "Bill N. Cloudberry",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D28-1",
+          "publisher": "parcel",
+          "name": "William N. Stonepiper",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D28-2",
+          "publisher": "parcel",
+          "name": "Bill N. Violetgrove",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D28-3",
+          "publisher": "parcel",
+          "name": "William N. Goldenrook",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D28-4",
+          "publisher": "parcel",
+          "name": "Bill N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-29",
+      "query": {
+        "first_name": "Ana-Maria",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": "T29",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T29",
+          "publisher": "fec",
+          "name": "Ana-Maria Miles Dewrookleigh",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D29-0",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Cloudberry",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D29-1",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Stonepiper",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D29-2",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Violetgrove",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D29-3",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Goldenrook",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D29-4",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-30",
+      "query": {
+        "first_name": "José",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": "T30",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T30",
+          "publisher": "parcel",
+          "name": "José Miles Valefinchwick",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D30-0",
+          "publisher": "parcel",
+          "name": "José N. Cloudberry",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D30-1",
+          "publisher": "parcel",
+          "name": "José N. Stonepiper",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D30-2",
+          "publisher": "parcel",
+          "name": "José N. Violetgrove",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D30-3",
+          "publisher": "parcel",
+          "name": "José N. Goldenrook",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D30-4",
+          "publisher": "parcel",
+          "name": "José N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-31",
+      "query": {
+        "first_name": "Nora",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": "T31",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T31",
+          "publisher": "dbpr",
+          "name": "Nora Miles Amberwrenwick",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D31-0",
+          "publisher": "parcel",
+          "name": "Nora N. Cloudberry",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D31-1",
+          "publisher": "parcel",
+          "name": "Nora N. Stonepiper",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D31-2",
+          "publisher": "parcel",
+          "name": "Nora N. Violetgrove",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D31-3",
+          "publisher": "parcel",
+          "name": "Nora N. Goldenrook",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D31-4",
+          "publisher": "parcel",
+          "name": "Nora N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-32",
+      "query": {
+        "first_name": "Bob",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": "T32",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T32",
+          "publisher": "fec",
+          "name": "Robert Miles Fernledgerwick",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D32-0",
+          "publisher": "parcel",
+          "name": "Bob N. Cloudberry",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D32-1",
+          "publisher": "parcel",
+          "name": "Robert N. Stonepiper",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D32-2",
+          "publisher": "parcel",
+          "name": "Bob N. Violetgrove",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D32-3",
+          "publisher": "parcel",
+          "name": "Robert N. Goldenrook",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D32-4",
+          "publisher": "parcel",
+          "name": "Bob N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-33",
+      "query": {
+        "first_name": "Alex",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": "T33",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T33",
+          "publisher": "parcel",
+          "name": "Alexander Miles Rosethatchwick",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D33-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D33-1",
+          "publisher": "parcel",
+          "name": "Alexander N. Stonepiper",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D33-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D33-3",
+          "publisher": "parcel",
+          "name": "Alexander N. Goldenrook",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D33-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-34",
+      "query": {
+        "first_name": "Alex",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": "T34",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T34",
+          "publisher": "dbpr",
+          "name": "Alexandra Miles Dawnwillowwick",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D34-0",
+          "publisher": "parcel",
+          "name": "Alex N. Cloudberry",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D34-1",
+          "publisher": "parcel",
+          "name": "Alexandra N. Stonepiper",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D34-2",
+          "publisher": "parcel",
+          "name": "Alex N. Violetgrove",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D34-3",
+          "publisher": "parcel",
+          "name": "Alexandra N. Goldenrook",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "D34-4",
+          "publisher": "parcel",
+          "name": "Alex N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-35",
+      "query": {
+        "first_name": "Liz",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": "T35",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T35",
+          "publisher": "fec",
+          "name": "Elizabeth Miles Sablefernwick",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D35-0",
+          "publisher": "parcel",
+          "name": "Liz N. Cloudberry",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D35-1",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Stonepiper",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D35-2",
+          "publisher": "parcel",
+          "name": "Liz N. Violetgrove",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D35-3",
+          "publisher": "parcel",
+          "name": "Elizabeth N. Goldenrook",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "D35-4",
+          "publisher": "parcel",
+          "name": "Liz N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-36",
+      "query": {
+        "first_name": "Bill",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": "T36",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T36",
+          "publisher": "parcel",
+          "name": "William Miles Rivermantlewick",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D36-0",
+          "publisher": "parcel",
+          "name": "Bill N. Cloudberry",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D36-1",
+          "publisher": "parcel",
+          "name": "William N. Stonepiper",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D36-2",
+          "publisher": "parcel",
+          "name": "Bill N. Violetgrove",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D36-3",
+          "publisher": "parcel",
+          "name": "William N. Goldenrook",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "D36-4",
+          "publisher": "parcel",
+          "name": "Bill N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-37",
+      "query": {
+        "first_name": "Ana-Maria",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": "T37",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T37",
+          "publisher": "dbpr",
+          "name": "Ana-Maria Miles Copperboughwick",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D37-0",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Cloudberry",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D37-1",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Stonepiper",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D37-2",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Violetgrove",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D37-3",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Goldenrook",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "D37-4",
+          "publisher": "parcel",
+          "name": "Ana-Maria N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-38",
+      "query": {
+        "first_name": "José",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": "T38",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T38",
+          "publisher": "fec",
+          "name": "José Miles Starlingmerewick",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D38-0",
+          "publisher": "parcel",
+          "name": "José N. Cloudberry",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D38-1",
+          "publisher": "parcel",
+          "name": "José N. Stonepiper",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D38-2",
+          "publisher": "parcel",
+          "name": "José N. Violetgrove",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D38-3",
+          "publisher": "parcel",
+          "name": "José N. Goldenrook",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "D38-4",
+          "publisher": "parcel",
+          "name": "José N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "discoverable-39",
+      "query": {
+        "first_name": "Nora",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": "T39",
+      "expected_status": "provisional",
+      "seed": [
+        {
+          "id": "T39",
+          "publisher": "parcel",
+          "name": "Nora Miles Dewrookwick",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D39-0",
+          "publisher": "parcel",
+          "name": "Nora N. Cloudberry",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D39-1",
+          "publisher": "parcel",
+          "name": "Nora N. Stonepiper",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D39-2",
+          "publisher": "parcel",
+          "name": "Nora N. Violetgrove",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D39-3",
+          "publisher": "parcel",
+          "name": "Nora N. Goldenrook",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "D39-4",
+          "publisher": "parcel",
+          "name": "Nora N. Emberdock",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "office-00",
+      "query": {
+        "first_name": "Alex",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N00-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N00-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N00-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N00-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N00-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N00-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N00-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        }
+      ]
+    },
+    {
+      "id": "duplex-01",
+      "query": {
+        "first_name": "Alex",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N01-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 0"
+        },
+        {
+          "id": "N01-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 1"
+        },
+        {
+          "id": "N01-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 2"
+        },
+        {
+          "id": "N01-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 3"
+        },
+        {
+          "id": "N01-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 4"
+        },
+        {
+          "id": "N01-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 5"
+        },
+        {
+          "id": "N01-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 6"
+        }
+      ]
+    },
+    {
+      "id": "handle-02",
+      "query": {
+        "first_name": "Alex",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N02-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N02-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N02-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N02-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N02-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N02-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N02-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801",
+          "handle": "common-handle"
+        }
+      ]
+    },
+    {
+      "id": "mirror-03",
+      "query": {
+        "first_name": "Alex",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N03-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N03-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N03-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N03-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N03-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N03-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202",
+          "lineage": "copied-journal"
+        },
+        {
+          "id": "N03-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202",
+          "lineage": "copied-journal"
+        }
+      ]
+    },
+    {
+      "id": "bridge-04",
+      "query": {
+        "first_name": "Alex",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N04-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N04-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N04-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N04-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N04-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N04-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N04-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        }
+      ]
+    },
+    {
+      "id": "nickname-05",
+      "query": {
+        "first_name": "Alex",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N05-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N05-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N05-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N05-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N05-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N05-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N05-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        }
+      ]
+    },
+    {
+      "id": "middle-06",
+      "query": {
+        "first_name": "Alex",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N06-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "N06-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "N06-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "N06-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "N06-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "N06-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        },
+        {
+          "id": "N06-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432"
+        }
+      ]
+    },
+    {
+      "id": "suffix-07",
+      "query": {
+        "first_name": "Alex",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N07-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N07-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N07-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N07-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N07-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N07-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N07-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        }
+      ]
+    },
+    {
+      "id": "county-08",
+      "query": {
+        "first_name": "Alex",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained no-match",
+      "seed": [
+        {
+          "id": "N08-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        },
+        {
+          "id": "N08-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        },
+        {
+          "id": "N08-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "negative-09",
+      "query": {
+        "first_name": "Alex",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained no-match",
+      "seed": [
+        {
+          "id": "N09-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        },
+        {
+          "id": "N09-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        },
+        {
+          "id": "N09-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "office-10",
+      "query": {
+        "first_name": "Alex",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N10-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N10-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N10-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N10-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N10-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N10-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        },
+        {
+          "id": "N10-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131",
+          "role": "practice",
+          "address": "130 Fictional Office Drive"
+        }
+      ]
+    },
+    {
+      "id": "duplex-11",
+      "query": {
+        "first_name": "Alex",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N11-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 0"
+        },
+        {
+          "id": "N11-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 1"
+        },
+        {
+          "id": "N11-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 2"
+        },
+        {
+          "id": "N11-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 3"
+        },
+        {
+          "id": "N11-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 4"
+        },
+        {
+          "id": "N11-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 5"
+        },
+        {
+          "id": "N11-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301",
+          "role": "practice",
+          "address": "130 Fictional Office Drive Unit 6"
+        }
+      ]
+    },
+    {
+      "id": "handle-12",
+      "query": {
+        "first_name": "Alex",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N12-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N12-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N12-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N12-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N12-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N12-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "handle": "common-handle"
+        },
+        {
+          "id": "N12-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Boca Raton",
+          "county": "Palm Beach",
+          "zip": "33432",
+          "handle": "common-handle"
+        }
+      ]
+    },
+    {
+      "id": "mirror-13",
+      "query": {
+        "first_name": "Alex",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N13-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N13-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N13-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N13-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N13-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602"
+        },
+        {
+          "id": "N13-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "lineage": "copied-journal"
+        },
+        {
+          "id": "N13-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Tampa",
+          "county": "Hillsborough",
+          "zip": "33602",
+          "lineage": "copied-journal"
+        }
+      ]
+    },
+    {
+      "id": "bridge-14",
+      "query": {
+        "first_name": "Alex",
+        "city": "Orlando",
+        "county": "Orange",
+        "zip_code": "32801"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N14-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "N14-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "N14-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "N14-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "N14-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "N14-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        },
+        {
+          "id": "N14-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Orlando",
+          "county": "Orange",
+          "zip": "32801"
+        }
+      ]
+    },
+    {
+      "id": "nickname-15",
+      "query": {
+        "first_name": "Alex",
+        "city": "Jacksonville",
+        "county": "Duval",
+        "zip_code": "32202"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N15-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N15-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N15-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N15-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N15-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N15-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        },
+        {
+          "id": "N15-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Jacksonville",
+          "county": "Duval",
+          "zip": "32202"
+        }
+      ]
+    },
+    {
+      "id": "middle-16",
+      "query": {
+        "first_name": "Alex",
+        "city": "Miami",
+        "county": "Miami-Dade",
+        "zip_code": "33131"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N16-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N16-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N16-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N16-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N16-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N16-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        },
+        {
+          "id": "N16-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Miami",
+          "county": "Miami-Dade",
+          "zip": "33131"
+        }
+      ]
+    },
+    {
+      "id": "suffix-17",
+      "query": {
+        "first_name": "Alex",
+        "city": "Fort Lauderdale",
+        "county": "Broward",
+        "zip_code": "33301"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained ambiguous",
+      "seed": [
+        {
+          "id": "N17-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N17-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N17-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N17-3",
+          "publisher": "dbpr",
+          "name": "Alex D. Rosethatch",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N17-4",
+          "publisher": "parcel",
+          "name": "Alex E. Dawnwillow",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N17-5",
+          "publisher": "dbpr",
+          "name": "Alex F. Sablefern",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        },
+        {
+          "id": "N17-6",
+          "publisher": "parcel",
+          "name": "Alex G. Rivermantle",
+          "city": "Fort Lauderdale",
+          "county": "Broward",
+          "zip": "33301"
+        }
+      ]
+    },
+    {
+      "id": "county-18",
+      "query": {
+        "first_name": "Alex",
+        "city": "Boca Raton",
+        "county": "Palm Beach",
+        "zip_code": "33432"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained no-match",
+      "seed": [
+        {
+          "id": "N18-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        },
+        {
+          "id": "N18-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        },
+        {
+          "id": "N18-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    },
+    {
+      "id": "negative-19",
+      "query": {
+        "first_name": "Alex",
+        "city": "Tampa",
+        "county": "Hillsborough",
+        "zip_code": "33602"
+      },
+      "expected_seed": null,
+      "expected_status": "abstained no-match",
+      "seed": [
+        {
+          "id": "N19-0",
+          "publisher": "parcel",
+          "name": "Alex A. Valefinch",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        },
+        {
+          "id": "N19-1",
+          "publisher": "dbpr",
+          "name": "Alex B. Amberwren",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        },
+        {
+          "id": "N19-2",
+          "publisher": "parcel",
+          "name": "Alex C. Fernledger",
+          "city": "Naples",
+          "county": "Collier",
+          "zip": "34102"
+        }
+      ]
+    }
+  ]
+}

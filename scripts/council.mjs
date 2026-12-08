@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { declaredGates, packet, qualificationOf, roundPlan } from "./council-policy.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const history = path.join(root, "DEBATE_LOG.md");
-const journal = path.join(root, ".runtime", "council-v1.3");
+const journal = path.join(root, ".runtime", "council-v2.0");
 
 function receiptPath(round) {
   return path.join(journal, `round-${round}`, "receipt.json");
@@ -14,8 +15,8 @@ function receiptPath(round) {
 
 async function run() {
   const [roundArg, alias, promptFile, ...extra] = process.argv.slice(2);
-  if (!/^1[0-2]$/.test(roundArg || "") || !promptFile || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <round 10–12> <sonnet|neon|deepseek> <packet-file>");
+  if (!/^2[0-5]$/.test(roundArg || "") || !promptFile || extra.length) {
+    throw new Error("Usage: node scripts/council.mjs <round 20–25> <sonnet|neon|deepseek> <packet-file>");
   }
   const round = Number(roundArg);
   const planned = roundPlan(round);
@@ -27,10 +28,11 @@ async function run() {
     throw new Error("The preceding round must have a recorded outcome.");
   }
   const gates = declaredGates(
-    fs.readFileSync(path.join(root, "PUBLICSCOPE_MASTERPLAN.md"), "utf8"),
+    fs.readFileSync(path.join(root, "PUBLICSCOPE_V2_MASTERPLAN.md"), "utf8"),
     fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"),
   );
   const messages = packet(alias, fs.readFileSync(promptFile, "utf8"), gates);
+  const combined = messages.map(message => message.content).join("");
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("Missing OPENROUTER_API_KEY.");
 
@@ -40,13 +42,15 @@ async function run() {
   fs.mkdirSync(directory);
   const started = new Date().toISOString();
   fs.writeFileSync(path.join(directory, "submission.json"), JSON.stringify({ round, alias, started, model: planned.model, messages }), { flag: "wx" });
-  const receipt = { round, alias, started, requestedModel: planned.model, score: null, blockers: null };
+  const receipt = { round, alias, started, requestedModel: planned.model, score: null, blockers: null,
+    characters: combined.length, bytes: Buffer.byteLength(combined),
+    submissionSha256: createHash("sha256").update(JSON.stringify(messages)).digest("hex") };
   try {
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(115_000),
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: planned.model, max_tokens: 2400,
+        model: planned.model, max_tokens: 4200,
         reasoning: alias === "deepseek" ? { enabled: false } : { effort: "low" },
         provider: { max_price: { prompt: 10, completion: 30 } },
         messages,

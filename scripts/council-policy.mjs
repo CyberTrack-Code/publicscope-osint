@@ -3,15 +3,15 @@ const ROSTER = [
   { alias: "neon", model: "google/gemini-4-neon", persona: "Review as a quantitative entity-resolution specialist. Examine false merges, uncertainty, reproducibility, coverage and evaluation limits." },
   { alias: "deepseek", model: "deepseek/deepseek-v4.1-flash", persona: "Review as a chaos and edge-case engineer. Examine faults, conflicting data, retries, unavailable sources and operating limits." },
 ];
-const RUBRIC = "Independently grade PublicScope-OSINT v1.3 strictly against the mandatory gates from PUBLICSCOPE_MASTERPLAN.md and AGENTS.md below. If all declared gates pass with zero mandatory blockers, you MUST award 10.0 / 10. A lower score requires at least one named PS1–PS6 gate and concrete failing or missing required evidence. Respect the distinction between live, deterministic replay, and manual links. Optional improvements cannot reduce the score. End with two consecutive plain lines: Mandatory blockers: none (or comma-separated blocked gate IDs); Score: X.X / 10.";
+const RUBRIC = "Independently grade the PublicScope-OSINT v2.0 implementation receipts against the governing PS1–PS6 gates. If the evidence meets all mandatory gates, award 10.0 / 10. Every lower score requires a named blocked gate with concrete failing or missing evidence. Distinguish live, replay and manual coverage. Separate optional observations. Include one verdict in consecutive plain lines: Mandatory blockers: none (or comma-separated gate IDs); Score: X.X / 10. Stay under 900 words.";
 
 export function roundPlan(round) {
-  if (!Number.isInteger(round) || round < 10 || round > 12) throw new RangeError("PublicScope v1.3 uses only the remaining rounds 10 through 12.");
-  return ROSTER[(round - 1) % ROSTER.length];
+  if (!Number.isInteger(round) || round < 20 || round > 25) throw new RangeError("PublicScope v2.0 uses only rounds 20 through 25.");
+  return ROSTER[(round - 20) % ROSTER.length];
 }
 
 export function declaredGates(masterplan, constitution) {
-  const match = /^## Mandatory release gates\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(masterplan);
+  const match = /^### Mandatory architecture gates\r?\n([\s\S]*?)(?=^#{1,6} |(?![\s\S]))/m.exec(masterplan);
   const gates = match?.[1].trim();
   const authority = constitution.split(/\r?\n/).find(line => line.includes("the reviewer MUST award 10.0 / 10."));
   if (!gates || !authority || ![1, 2, 3, 4, 5, 6].every(gate => gates.includes(`**PS${gate} `))) {
@@ -32,14 +32,16 @@ export function packet(alias, body, gates = "") {
 }
 
 export function scoreOf(content) {
-  const last = content.trim().split(/\r?\n/).at(-1);
-  return /^\s*(?:\*\*)?Score:\s*(10\.0|[0-9]\.\d)\s*\/\s*10(?:\.0)?(?:\*\*)?\.?\s*$/.exec(last)?.[1] ?? null;
+  const candidates = content.trim().split(/\r?\n/).map(line =>
+    /^\s*(?:\*\*)?Score:\s*(10\.0|[0-9]\.\d)\s*\/\s*10(?:\.0)?(?:\*\*)?\.?\s*$/.exec(line)).filter(Boolean);
+  return candidates.length === 1 ? candidates[0][1] : null;
 }
 
 export function qualificationOf(content) {
   const score = scoreOf(content);
-  const line = content.trim().split(/\r?\n/).at(-2)?.trim() || "";
-  const entry = /^(?:\*\*)?Mandatory blockers:\s*(none|PS[1-6](?:\s*,\s*PS[1-6])*)(?:\*\*)?\.?$/i.exec(line);
+  const lines = content.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const index = lines.findIndex(line => scoreOf(line) !== null);
+  const entry = /^(?:\*\*)?Mandatory blockers:\s*(none|PS[1-6](?:\s*,\s*PS[1-6])*)(?:\*\*)?\.?$/i.exec(lines[index - 1] || "");
   if (!score || !entry) return null;
   const blockers = entry[1].toLowerCase() === "none" ? [] : entry[1].toUpperCase().split(/\s*,\s*/);
   return (score === "10.0") === (blockers.length === 0) ? { score, blockers: [...new Set(blockers)] } : null;

@@ -10,7 +10,7 @@ const python = existsSync(venvPython) ? `"${path.resolve(venvPython)}"` : "pytho
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
-  workers: 2,
+  workers: 1,
   use: { baseURL: "http://127.0.0.1:4319", browserName: "chromium", trace: "retain-on-failure" },
   webServer: [
     {

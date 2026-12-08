@@ -1,8 +1,8 @@
-# PublicScope-OSINT v1.3
+# PublicScope-OSINT v2.0
 
-A local-first Windows 11 public-records workstation. Enter a full name, an exact public handle, or both. Compare ranked candidates, inspect cited relationships and public profiles, and export a Markdown or JSON dossier.
+A local-first Windows 11 public-records workstation. Search by first name and Florida city, full name, an exact public handle, or name and handle together. Compare Person Cards, inspect cited records and relationships, and export a local Markdown or JSON dossier.
 
-**Qualification status.** Sonnet and DeepSeek awarded 10.0 / 10. Neon reported zero mandatory blockers, but the response ended before its score was complete. The council closed at Round 12. See the [verbatim reviews and test results](DEBATE_LOG.md#publicscope-osint-v13-council-record).
+The V2 implementation and council receipts are recorded in the [debate log](DEBATE_LOG.md).
 
 ## Start the workstation
 
@@ -16,11 +16,17 @@ The first launch installs free dependencies and builds the workstation. Routine 
 
 Select **Load sample**, then **Search records** to explore a synthetic case with distinct people who share a name. Search for `@publicscope-example` in fixture mode for a handle-only example. **Live public registries** sends the relevant search terms to enabled providers. Expand **Source coverage** to see search status and scope. Cached searches retain their original source retrieval timestamps.
 
+Select **First Name + City** and load the sample to replay a Florida case through all three hops. You can deselect nickname variants. The pinned 2020 Census place and ZCTA crosswalk requires a county when the locality is ambiguous. A ZCTA is an area approximation. A bounded lookup can miss records that lie beyond the provider, page or scope limits. [Census ZCTA documentation](https://www.census.gov/geographies/guidance/geo-areas/zctas.html)
+
+Sparse live mode requires `PUBLICSCOPE_SPARSE_LIVE=1` in the launch environment and confirmation of a preview in the workstation. Set `PUBLICSCOPE_SEC_CONTACT` to a monitored email to enable sparse EDGAR requests. `PUBLICSCOPE_FEC_EVALUATION=1` enables evaluation-only Schedule A requests with a specified ZIP. FEC contributor observations stay local and supply no outbound pivots or dossier facts. Search-index automation stays disabled under the default configuration. Index shortcuts show the exact terms before opening DuckDuckGo.
+
 **Web presence** shows cited account observations and manual profile and search links for Instagram, TikTok, X, LinkedIn, Facebook, YouTube and Reddit. **Connect the Dots** opens the citations behind each graph edge. A shared address is a documented lead. Only a reporting source can establish a family or co-resident connection. A shared handle string cannot establish that two accounts have the same operator.
 
 **Reference photo** accepts a single JPEG, PNG or WebP up to 8 MiB and 12 million pixels. The workstation stores a fresh PNG under `.runtime/photos/` after inspecting EXIF and stripping metadata. Compare it visually with a cited GitHub or Gravatar avatar loaded on request. The original photo and its metadata values never leave the workstation.
 
 SQLite research data lives in `.runtime/publicscope.db`. Dossiers are stored there and written to `.runtime/dossiers/` when exported. Dossiers include candidate match scores, coverage, handle and relationship citations, and sanitized photo metadata without image bytes.
+
+V2 reapplies retention and policy when reopening a snapshot or exporting it. **Local data → Clear all local data** removes saved searches, the cache, local dossier copies and attached reference photos. Provider cooldowns persist so a purge cannot reset quotas.
 
 ## Registry coverage
 
@@ -36,7 +42,7 @@ A live search is bounded per source. No matches, direct lookup, automated access
 
 ## Match estimates
 
-Name normalization, Jaro–Winkler and common nicknames retrieve and rank plausible records. Middle name, place and age evidence contribute to the score when a source supplies those fields. A cross-record merge requires a shared registry identity or a matching full middle name or birth year alongside geographic and address or co-officer evidence. The 0–100 scores are heuristic match estimates. The project has no population calibration or measured head-to-head comparison against a commercial people-search product. The adversarial synthetic check covers eight records with five true same-person pairs. It links two correctly and links zero of the 23 distinct-person pairs. That test measures only the supplied sample.
+Sparse discovery keeps unknown and conflicting pairs separate. Each pair in a merged card must share a namespaced authoritative person ID or an explicit source-bound subject reference. Shared addresses, co-filing and equal handle strings can provide leads. The 0–100 scores are uncalibrated. A corroborated card describes the linked records. The original name and handle modes retain their existing scoring behavior.
 
 ## Verification
 
@@ -54,4 +60,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser tests require both loopback ports to be free. They use a separate ignored runtime directory and synthetic fixtures. See [the master plan](PUBLICSCOPE_MASTERPLAN.md) for source and security decisions and [the council record](DEBATE_LOG.md) for independent release qualification.
+The browser tests require both loopback ports to be free. They use a separate ignored runtime directory and synthetic fixtures. See the [V2 masterplan](PUBLICSCOPE_V2_MASTERPLAN.md) and [verbatim council record](DEBATE_LOG.md).

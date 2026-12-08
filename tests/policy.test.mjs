@@ -2,11 +2,26 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { declaredGates, packet, qualificationOf, roundPlan, scoreOf } from "../scripts/council-policy.mjs";
-import { socialLinks } from "../components/social-links.mjs";
+import { indexShortcuts, socialLinks } from "../components/social-links.mjs";
 
-test("the remaining council slots retain their order and the round 12 cap", () => {
-  assert.deepEqual([10, 11, 12].map(round => roundPlan(round).alias), ["sonnet", "neon", "deepseek"]);
-  for (const value of [0, 6, 7, 8, 9, 13, 10.1, NaN, Infinity]) assert.throws(() => roundPlan(value), RangeError);
+test("exactly six implementation council slots retain order and stop at 25", () => {
+  assert.deepEqual([20, 21, 22, 23, 24, 25].map(round => roundPlan(round).alias),
+    ["sonnet", "neon", "deepseek", "sonnet", "neon", "deepseek"]);
+  for (const value of [0, 12, 13, 14, 19, 26, 20.1, NaN, Infinity]) assert.throws(() => roundPlan(value), RangeError);
+});
+
+test("public-index shortcuts are manually opened with fixed sites and quoted preview terms", () => {
+  const links = indexShortcuts('Taylor O\'River" site:unsafe.invalid', "Boca Raton");
+  assert.equal(links.length, 10);
+  assert.deepEqual(links.map(link => link.label), ["Local news", "Business directories", "LinkedIn", "Instagram", "X",
+    "Facebook", "YouTube", "GitHub", "TikTok", "Reddit"]);
+  for (const link of links) {
+    const url = new URL(link.url);
+    assert.equal(url.origin, "https://duckduckgo.com");
+    assert.equal(link.terms, url.searchParams.get("q"));
+    assert.match(link.terms, /^"[^":]+" "Boca Raton" site:[a-z.]+$/);
+  }
+  assert.deepEqual(indexShortcuts("Alex", ""), []);
 });
 
 test("official social matrix URLs preserve the search and reject path injection", () => {
@@ -38,14 +53,14 @@ test("verdict parsing preserves the reported score", () => {
   assert.equal(scoreOf("The code is incomplete.\nScore: 6.4 / 10"), "6.4");
   assert.equal(scoreOf("Score: 10.0 / 10"), "10.0");
   assert.equal(scoreOf("Score: 9.99 / 10"), null);
-  assert.equal(scoreOf("Score: 10.0 / 10\nMissing evidence follows"), null);
+  assert.equal(scoreOf("Score: 10.0 / 10\nScore: 9.9 / 10"), null);
 });
 
 test("council includes both governing files and enforces the blocker contract", () => {
-  const masterplan = readFileSync(new URL("../PUBLICSCOPE_MASTERPLAN.md", import.meta.url), "utf8");
+  const masterplan = readFileSync(new URL("../PUBLICSCOPE_V2_MASTERPLAN.md", import.meta.url), "utf8");
   const agents = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
   const gates = declaredGates(masterplan, agents);
-  assert.match(gates, /\*\*PS1 Local operation\./);
+  assert.match(gates, /\*\*PS1 Boundary\./);
   assert.match(gates, /\*\*PS6 Verification\./);
   assert.match(gates, /the reviewer MUST award 10\.0 \/ 10/);
   assert.equal(qualificationOf("Mandatory blockers: none\nScore: 9.9 / 10"), null);
@@ -53,7 +68,8 @@ test("council includes both governing files and enforces the blocker contract", 
   assert.equal(qualificationOf("Mandatory blockers: PS7\nScore: 9.0 / 10"), null);
   assert.deepEqual(qualificationOf("Mandatory blockers: PS2, PS3\nScore: 8.9 / 10"), { score: "8.9", blockers: ["PS2", "PS3"] });
   assert.deepEqual(qualificationOf("Mandatory blockers: none\nScore: 10.0 / 10"), { score: "10.0", blockers: [] });
-  assert.match(packet("sonnet", "Evidence", gates)[0].content, /PS5 Workstation and photo/);
+  assert.deepEqual(qualificationOf("Mandatory blockers: none\nScore: 10.0 / 10\nReviewed all gates."), { score: "10.0", blockers: [] });
+  assert.match(packet("sonnet", "Evidence", gates)[0].content, /PS5 Accessibility/);
   assert.throws(() => packet("sonnet", "x".repeat(9000), gates));
 });
 
@@ -75,9 +91,10 @@ test("text palettes clear 7:1 against glass, accents and solid surfaces", () => 
   const token = name => css.match(new RegExp(`--${name}:\\s*(#[a-f\\d]{6})`, "i"))?.[1];
   assert.match(css, /--glass:\s*rgba\(255,255,255,0\.82\)/);
   assert.match(css, /prefers-reduced-transparency: reduce/);
-  const glass = rgb("#c4e6ff").map(channel => 255 * 0.82 + channel * 0.18);
-  for (const ink of [token("ink"), token("muted"), "#1e405b", "#304a61", "#073e65", "#174567"]) {
-    for (const backdrop of [glass, rgb("#fffFFF"), rgb("#d4efff"), rgb("#f4faff"), rgb("#c4e6ff")]) {
+  const composites = ["#ffffff", token("sky"), token("accent"), token("ink"), "#c4e6ff"].map(surface =>
+    rgb(surface).map(channel => 255 * 0.82 + channel * 0.18));
+  for (const ink of [token("ink"), token("muted"), "#1e405b", "#243d54", "#073e65", "#174567"]) {
+    for (const backdrop of [...composites, rgb("#fffFFF"), rgb("#d4efff"), rgb("#f4faff"), rgb("#c4e6ff")]) {
       assert.ok(contrast(rgb(ink), backdrop) >= 7, ink);
     }
   }

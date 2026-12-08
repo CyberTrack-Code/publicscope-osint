@@ -1,11 +1,13 @@
 """Deterministic, explainable record ranking and conservative clustering."""
 
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from itertools import combinations
 from uuid import uuid4
 
-from .models import Candidate, EvidenceField, Fact, Factor, GraphEdge, Record, Search, normalized
+from .geography import Place
+from .models import (DISCOVERY_POLICY, Candidate, EvidenceField, Fact, Factor, GraphEdge, Observation,
+                     Provenance, Record, Search, SparseSearch, folded, normalized)
 
 NICKNAMES = {
     alias: formal
@@ -309,3 +311,208 @@ def resolve(query: Search, records: list[Record], *, year: int | None = None) ->
                                   graph=relationship_graph(facts)), [r for r, _ in group]))
     shared_address_edges(results)
     return sorted(results, key=lambda row: (-row[0].confidence, -row[0].records, row[0].name))
+
+
+def discovery_tokens(name: str) -> tuple[str, str, str, str]:
+    """Read exact tokens without dropping accents or collapsing a middle initial into a full name."""
+    ordered = [piece.strip() for piece in folded(name).split(",")]
+    if len(ordered) > 1 and ordered[1].strip(".") not in SUFFIXES:
+        tail = ordered[1].split()
+        end = tail.pop().strip(".") if tail and tail[-1].strip(".") in SUFFIXES else ""
+        return (tail[0], " ".join(tail[1:]).rstrip("."), ordered[0], end) if tail else ("", "", "", "")
+    words = " ".join(ordered).split()
+    end = words.pop().strip(".") if words and words[-1].strip(".") in SUFFIXES else ""
+    return (words[0], " ".join(words[1:-1]).rstrip("."), words[-1], end) if len(words) > 1 else ("", "", "", end)
+
+
+def identity_pair(left: Observation, right: Observation) -> bool:
+    a, b = left.record, right.record
+    an, bn = discovery_tokens(a.name), discovery_tokens(b.name)
+    if (not an[0] or not bn[0] or left.lineage == right.lineage or not left.lineage or not right.lineage
+            or middle_conflicts(an[1], bn[1]) or an[3] and bn[3] and an[3] != bn[3]
+            or a.birth_year is not None and b.birth_year is not None and a.birth_year != b.birth_year):
+        return False
+    aid, bid = left.authority, right.authority
+    if aid and bid and aid[0] == bid[0]:
+        return aid[1] == bid[1]
+    return a.key in right.references or b.key in left.references
+
+
+def paired_components(rows: list[Observation]) -> list[list[Observation]]:
+    """Connected blocks are only a search space. Every cross-pair must qualify for a union."""
+    by_key = {row.record.key: row for row in rows}
+    adjacency = {key: set() for key in by_key}
+    for a, b in combinations(sorted(by_key), 2):
+        if identity_pair(by_key[a], by_key[b]):
+            adjacency[a].add(b)
+            adjacency[b].add(a)
+    remaining = set(by_key)
+    result: list[list[Observation]] = []
+    while remaining:
+        pending = [min(remaining)]
+        connected = set()
+        while pending:
+            key = pending.pop()
+            if key not in connected:
+                connected.add(key)
+                pending.extend(adjacency[key] - connected)
+        remaining -= connected
+        groups = {key: {key} for key in connected}
+        def weight(a, b):
+            x, y = by_key[a], by_key[b]
+            left, right = discovery_tokens(x.record.name), discovery_tokens(y.record.name)
+            return 25 + 20 * (left[0] == right[0]) + 25 * (left[2] == right[2]) + 10 * (
+                len(left[1]) > 1 and left[1] == right[1]) + 15 * (
+                bool(x.record.city and x.record.state) and folded(x.record.city) == folded(y.record.city)
+                and x.record.state == y.record.state) + 5 * (bool(x.record.zip_code) and x.record.zip_code == y.record.zip_code)
+
+        edges = [(a, b) for a in connected for b in adjacency[a] if a < b]
+        for a, b in sorted(edges, key=lambda pair: (-weight(*pair), pair)):
+            left, right = groups[a], groups[b]
+            if left != right and all(y in adjacency[x] for x in left for y in right):
+                union = left | right
+                for member in union:
+                    groups[member] = union
+        result.extend([by_key[key] for key in sorted(group)] for group in
+                      sorted({tuple(sorted(group)) for group in groups.values()}))
+    return result
+
+
+def sparse_factors(query: SparseSearch, place: Place, row: Observation, seed: Observation,
+                   corroborated: bool) -> list[Factor]:
+    name = discovery_tokens(row.record.name)
+    anchor = discovery_tokens(seed.record.name)
+    variants = tuple(map(folded, query.variants()))
+    multiplier = (10, 8, 6)[row.hop - 1]
+    direct = [("Literal given name", 20)] if name[0] == variants[0] else (
+        [("Selected alias: " + name[0], 12)] if name[0] in variants[1:] else [])
+    if place.match(row.record, role=row.role):
+        direct.append(("Exact city and state", 15))
+        if query.zip_code and row.record.zip_code == query.zip_code:
+            direct.append(("Exact requested ZIP", 5))
+    if row.hop == 3:
+        return [Factor(label=f"Inherited context: {label}", weight=weight * multiplier // 10) for label, weight in direct]
+    if corroborated and row is not seed:
+        direct.append(("Direct subject evidence", 25))
+        if name[2] and name[2] == anchor[2]:
+            direct.append(("Corroborated surname", 25 * multiplier // 10))
+        if (len(name[1]) > 1 and name[1] == anchor[1]) or (name[3] and name[3] == anchor[3]):
+            direct.append(("Corroborated middle name or suffix", 10 * multiplier // 10))
+    return [Factor(label=label, weight=weight) for label, weight in direct]
+
+
+DISCOVERY_LOCATORS = {
+    "Florida DOR · County parcel roll": {"Name as reported": "attributes/OWN_NAME", "Reported city": "attributes/PHY_CITY",
+        "Reported county": "attributes/CO_NO", "Reported state": "Florida parcel service scope / attributes/CO_NO",
+        "Reported ZIP": "attributes/PHY_ZIPCD", "Parcel situs": "attributes/PHY_ADDR1", "Parcel ID": "attributes/PARCEL_ID",
+        "Roll year": "attributes/ASMNT_YR", "Co-owner on tax roll": "attributes/OWN_NAME"},
+    "Florida DBPR": {"Name as reported": "CSV column 3", "Reported city": "CSV column 9", "Reported state": "CSV column 10",
+        "Reported ZIP": "CSV column 11", "Mailing address": "CSV columns 6-8", "DBPR license number": "CSV column 21 or 13",
+        "Specialty": "DBPR extract inventory", "Effective date": "CSV column 17", "Expiration date": "CSV column 18",
+        "Primary status code": "CSV column 14"},
+    "Federal Election Commission": {"Name as reported": "results/contributor_name", "Reported city": "results/contributor_city",
+        "Reported state": "results/contributor_state", "Reported ZIP": "results/contributor_zip",
+        "Contribution date": "results/contribution_receipt_date", "FEC item": "results/sub_id"},
+    "SEC EDGAR": {"Name as reported": "reportingOwner/reportingOwnerId/rptOwnerName", "Issuer": "issuer/issuerName",
+        "Officer title": "reportingOwner/reportingOwnerRelationship/officerTitle", "Co-reporting owner on filing":
+        "reportingOwner/reportingOwnerId/rptOwnerName", "Filing date": "filings/recent/filingDate",
+        "Filing form": "filings/recent/form", "Accession number": "filings/recent/accessionNumber"},
+    "GitHub public profiles": {"Name as reported": "name", "Public handle": "login", "GitHub username": "login",
+        "Public bio": "bio", "Self-reported location": "location", "Self-reported affiliation": "company",
+        "Published website": "blog", "Public avatar URL": "avatar_url"},
+    "DEV Community": {"Name as reported": "name", "Public handle": "username", "Public bio": "summary",
+        "Self-reported location": "location", "Published website": "website_url", "Public avatar URL": "profile_image"},
+    "ORCID": {"Name as reported": "given-names + family-names or credit-name", "ORCID iD": "expanded-result/orcid-id",
+        "Credit name as reported": "expanded-result/credit-name", "Self-reported institution": "expanded-result/institution-name",
+        "Public handle": "record iD", "Public bio": "biography/content"},
+    "CourtListener": {"Name as reported": "results/caseName", "Civil docket caption": "results/caseName",
+        "Docket number": "results/docketNumber", "Court as listed": "results/court_citation_string or court",
+        "Docket filing date": "results/dateFiled"},
+}
+
+
+def discovery_facts(row: Observation, factors: list[Factor]) -> list[Fact]:
+    record = row.record
+    result = []
+    observed = next((str(field.value) for field in record.fields if field.label in
+                     {"Filing date", "Effective date", "Roll year", "Contribution date", "Observed date"}), None)
+    status = "replay" if record.source.kind == "synthetic fixture" else "cache" if row.cached else "live"
+    expiry = None if status == "replay" else record.source.retrieved_at + timedelta(days=30)
+    for field in evidence(record):
+        # A license mailing address is not a practice location. Keep the typed address as its own fact.
+        if field.relation == "practice-location" and row.role != "practice":
+            continue
+        origin = record.field_sources.get(field.label, record.source)
+        if not origin.retrieval_url:
+            origin = origin.model_copy(update={"retrieval_url": origin.url})
+        locator = DISCOVERY_LOCATORS.get(origin.provider, {}).get(field.label, field.label) if status != "replay" else field.label
+        result.append(Fact(**field.model_dump(), source=origin, record_key=record.key, factors=factors,
+                           weight=min(100, sum(factor.weight for factor in factors)),
+                           provenance=Provenance(hop=row.hop, locator=f"{record.key} / {locator}",
+                               policy=DISCOVERY_POLICY, lineage=row.lineage, parent=row.parent, observed=observed,
+                               locality_role=row.role, status=status, expires_at=expiry, export=row.export)))
+    return result
+
+
+def sparse_cards(query: SparseSearch, place: Place, rows: list[Observation], seed_order: dict[str, int],
+                 blocked: set[str]) -> list[tuple[Candidate, list[Record]]]:
+    bundles = []
+    roots = {row.record.key: row for row in rows if row.hop == 1}
+    subjects = [row for row in rows if row.hop < 3]
+    for group in paired_components(subjects):
+        group.sort(key=lambda row: (seed_order.get(row.record.key, len(seed_order)), row.record.key))
+        anchor = group[0]
+        group_keys = {item.record.key for item in group}
+        proved = len(group) > 1 and any(item.hop == 1 for item in group)
+        inherited = [item for item in rows if item.hop == 3 and item.parent in group_keys]
+        reasons = []
+        if anchor.record.key in blocked:
+            reasons.append("No pivot: equally ranked seeds straddle the branch cap.")
+        if anchor.parent and anchor.parent in roots:
+            reasons.append("Separate provider observation from a name pivot. Identity remains unlinked.")
+        if not anchor.egress:
+            reasons.append("Provider policy withholds this observation from pivots and exports.")
+        factors = {}
+        facts = []
+        for item in (*group, *inherited):
+            row_factors = sparse_factors(query, place, item, anchor, proved)
+            for factor in row_factors if item.hop < 3 else ():
+                key = "given" if factor.label == "Literal given name" or factor.label.startswith("Selected alias:") else factor.label
+                if key not in factors or factors[key].weight < factor.weight:
+                    factors[key] = factor
+            facts.extend(discovery_facts(item, row_factors))
+        weights = list(factors.values())
+        total = int(sum(factor.weight for factor in weights))
+        if not proved and total > 40:
+            weights.append(Factor(label="Sparse-only cap", weight=40 - total))
+            total = 40
+        graph = relationship_graph(facts)
+        for edge in graph:
+            fact = edge.evidence[0]
+            edge.target_kind = {"co-owner": "person", "co-filer": "person", "co-officer": "person",
+                                "public-handle": "account", "organization": "organization",
+                                "practice-location": "place"}.get(fact.relation, "link")
+            edge.target_id = f"{fact.record_key}/{fact.relation}/{edge.target}"
+        for fact in facts:
+            kind = {"Parcel ID": "parcel", "Accession number": "instrument", "Shared instrument": "instrument"}.get(fact.label)
+            if kind:
+                graph.append(GraphEdge(label=fact.label, target=str(fact.value), category=("Property and household records"
+                                      if kind == "parcel" else "Business and professional affiliations"),
+                                      strength="Direct record", target_kind=kind, target_id=f"{kind}:{fact.value}", evidence=[fact]))
+        name = anchor.record.reported_name or anchor.record.name
+        candidate = Candidate(id=uuid4().hex, name=name, confidence=min(100, total), records=len(group), factors=weights,
+                              facts=facts, graph=graph, status="corroborated" if proved else "provisional", reasons=reasons,
+                              handles=list(dict.fromkeys(str(fact.value).removeprefix("@") for fact in facts
+                                                         if fact.relation == "public-handle")))
+        bundles.append((candidate, [item.record for item in (*group, *inherited)]))
+    # Shared practice observations require explicit roles, dates and exact unit text from both sources.
+    practices = [(candidate, fact) for candidate, _ in bundles for fact in candidate.facts
+                 if fact.relation == "practice-location" and fact.provenance.observed]
+    for (left, a), (right, b) in combinations(practices, 2):
+        if (left.id != right.id and a.provenance.lineage != b.provenance.lineage and folded(str(a.value)) == folded(str(b.value))):
+            for origin, own, target, other in ((left, a, right, b), (right, b, left, a)):
+                origin.graph.append(GraphEdge(label="Shared reported practice address", target=target.name,
+                                               category="Business and professional affiliations", strength="Multiple citations",
+                                               evidence=[own, other], target_kind="place", target_id=f"practice:{folded(str(a.value))}"))
+    return sorted(bundles, key=lambda pair: (min((seed_order.get(record.key, len(seed_order)) for record in pair[1]),
+                                                default=len(seed_order)), -pair[0].confidence, pair[1][0].key))

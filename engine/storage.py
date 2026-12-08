@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from .models import Candidate, Coverage, Fact, Record, Search, SearchResult
+from .models import Candidate, Coverage, Fact, Record, Search, SearchResult, SparseSearch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = """
@@ -54,6 +54,23 @@ CREATE TABLE IF NOT EXISTS reference_photos (
 CREATE TABLE IF NOT EXISTS registry_cache (
   cache_key TEXT PRIMARY KEY, stored_at INTEGER NOT NULL, payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS provider_cooldown (
+  provider TEXT PRIMARY KEY, until REAL NOT NULL, limited INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS provider_dispatch (
+  provider TEXT NOT NULL, at REAL NOT NULL, demo INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS provider_dispatch_provider_at ON provider_dispatch(provider, at);
+CREATE TABLE IF NOT EXISTS discovery_snapshots (
+  query_id TEXT PRIMARY KEY REFERENCES queries ON DELETE CASCADE, summary TEXT NOT NULL, policy TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS parcel_slices (
+  scope TEXT PRIMARY KEY, policy TEXT NOT NULL, expires REAL NOT NULL, capped INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS parcel_slice_owners (
+  scope TEXT REFERENCES parcel_slices ON DELETE CASCADE, given TEXT NOT NULL, record_key TEXT NOT NULL,
+  payload TEXT NOT NULL, PRIMARY KEY(scope, given, record_key)
+);
 CREATE INDEX IF NOT EXISTS resolved_query ON resolved_entities(query_id);
 CREATE INDEX IF NOT EXISTS raw_retrieved ON raw_records(retrieved_at);
 """
@@ -82,6 +99,7 @@ class Storage:
         connection = sqlite3.connect(self.database, timeout=6)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA secure_delete = ON")
             with connection:
                 yield connection
         finally:
@@ -118,9 +136,58 @@ class Storage:
                 SELECT cache_key FROM registry_cache ORDER BY stored_at DESC, cache_key LIMIT -1 OFFSET 256
             )""")
 
-    def save_search(self, query: Search, records: list[Record],
-                    candidates: list[tuple[Candidate, list[Record]]], coverage: list[Coverage]) -> SearchResult:
-        query_id = uuid4().hex
+    def take(self, provider: str, now: float, delay: float, demo: bool) -> tuple[bool, bool]:
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM provider_dispatch WHERE at<=?", (now - 86400,))
+            row = db.execute("SELECT until, limited FROM provider_cooldown WHERE provider=?", (provider,)).fetchone()
+            if row and row[0] > now:
+                return False, bool(row[1])
+            last, = db.execute("SELECT max(at) FROM provider_dispatch WHERE provider=?", (provider,)).fetchone()
+            if last is not None and last + delay > now:
+                return False, True
+            if demo:
+                hour, day = db.execute("SELECT count(CASE WHEN at>? THEN 1 END), count(*) FROM provider_dispatch "
+                                       "WHERE provider=? AND demo=1", (now - 3600, provider)).fetchone()
+                if hour >= 30 or day >= 50:
+                    return False, True
+            db.execute("INSERT INTO provider_dispatch VALUES (?,?,?)", (provider, now, int(demo)))
+        return True, False
+
+    def next_dispatch(self, provider: str, now: float, delay: float) -> tuple[bool, bool, float]:
+        with self.connect() as db:
+            row = db.execute("SELECT until, limited FROM provider_cooldown WHERE provider=?", (provider,)).fetchone()
+            last, = db.execute("SELECT max(at) FROM provider_dispatch WHERE provider=?", (provider,)).fetchone()
+        return bool(row and row[0] > now), bool(row and row[1]), last + delay if last is not None else now
+
+    def defer(self, provider: str, until: float, limited: bool) -> None:
+        with self.connect() as db:
+            db.execute("INSERT INTO provider_cooldown VALUES (?,?,?) ON CONFLICT(provider) DO UPDATE "
+                       "SET until=excluded.until, limited=excluded.limited WHERE excluded.until>provider_cooldown.until",
+                       (provider, until, int(limited)))
+
+    def read_parcels(self, scope, variants, now, policy):
+        with self.connect() as db:
+            row = db.execute("SELECT capped FROM parcel_slices WHERE scope=? AND policy=? AND expires>?",
+                             (scope, policy, now)).fetchone()
+            if row is None:
+                return None
+            slots = ",".join("?" for _ in variants)
+            payloads = db.execute(f"SELECT payload FROM parcel_slice_owners WHERE scope=? AND given IN ({slots}) "
+                                  "ORDER BY record_key LIMIT 200", (scope, *variants)).fetchall()
+            return [Record.model_validate_json(payload) for payload, in payloads], bool(row[0])
+
+    def save_parcels(self, scope, policy, expires, capped, owners):
+        with self.connect() as db:
+            db.execute("DELETE FROM parcel_slices WHERE scope=? OR expires<=?", (scope, expires - 900))
+            db.execute("INSERT INTO parcel_slices VALUES (?,?,?,?)", (scope, policy, expires, capped))
+            db.executemany("INSERT OR IGNORE INTO parcel_slice_owners VALUES (?,?,?,?)",
+                           ((scope, given, record.key, record.model_dump_json()) for given, record in owners))
+
+    def save_search(self, query: Search | SparseSearch, records: list[Record],
+                    candidates: list[tuple[Candidate, list[Record]]], coverage: list[Coverage], *,
+                    run_id=None, summary=None, policy=None) -> SearchResult:
+        query_id = run_id or uuid4().hex
         with self.connect() as db:
             db.execute("INSERT INTO queries VALUES (?, ?, ?, ?, ?)", (
                 query_id, timestamp(), query.mode, query.model_dump_json(),
@@ -130,32 +197,137 @@ class Storage:
                 (query_id, record.key, record.source.url, record.source.retrieved_at.isoformat(), record.model_dump_json())
                 for record in records
             ))
+            if summary is not None:
+                db.execute("INSERT INTO discovery_snapshots VALUES (?,?,?)", (query_id, json.dumps(summary), policy))
             for candidate, _ in candidates:
-                summary = candidate.model_dump(mode="json", exclude={"facts"})
+                candidate_summary = candidate.model_dump(mode="json", exclude={"facts"})
                 db.execute("INSERT INTO resolved_entities VALUES (?, ?, ?, ?)",
-                           (candidate.id, query_id, candidate.confidence, json.dumps(summary)))
+                           (candidate.id, query_id, candidate.confidence, json.dumps(candidate_summary)))
                 for position, fact in enumerate(candidate.facts):
                     db.execute("INSERT INTO entity_attributes VALUES (?, ?, ?, ?, ?)",
                                (candidate.id, query_id, position, fact.record_key, fact.model_dump_json()))
                     if fact.relation:
                         db.execute("INSERT INTO entity_links VALUES (?, ?, ?, ?)",
                                    (candidate.id, position, fact.relation, str(fact.value)))
-        return SearchResult(id=query_id, mode=query.mode, coverage=coverage,
+        return SearchResult(id=query_id, mode=query.mode, coverage=coverage, **(summary or {}),
                             candidates=[candidate for candidate, _ in candidates])
 
-    def export(self, entity_id: str, format: Literal["md", "json"]) -> tuple[str, str] | None:
+    @staticmethod
+    def _candidate(db, entity_id, *, exporting=False):
+        row = db.execute("SELECT payload,query_id FROM resolved_entities WHERE id=?", (entity_id,)).fetchone()
+        if not row:
+            return None
+        attributes = db.execute("SELECT payload FROM entity_attributes WHERE entity_id=? ORDER BY position",
+                                (entity_id,)).fetchall()
+        candidate = Candidate.model_validate({**json.loads(row[0]),
+                                              "facts": [Fact.model_validate_json(value) for value, in attributes]})
+        if candidate.status is None and not exporting:
+            return candidate
+        now = datetime.now(timezone.utc)
+        def visible(fact):
+            if exporting and fact.source.kind != "synthetic fixture" and fact.source.provider == "Federal Election Commission":
+                return False
+            return fact.provenance.allowed(now, exporting=exporting) if fact.provenance else candidate.status is None
+
+        facts = [fact for fact in candidate.facts if visible(fact)]
+        def identity(fact):
+            return fact.record_key, fact.label, str(fact.value), fact.source.url
+
+        allowed = {identity(fact): fact for fact in facts}
+        known_records = {fact.record_key for fact in candidate.facts}
+        graph = []
+        for edge in candidate.graph:
+            citations = []
+            for embedded in edge.evidence:
+                if embedded.record_key not in known_records:
+                    known_records.add(embedded.record_key)
+                    related = db.execute("SELECT payload FROM entity_attributes WHERE query_id=? AND record_key=?",
+                                         (row[1], embedded.record_key)).fetchall()
+                    for payload, in related:
+                        fact = Fact.model_validate_json(payload)
+                        if visible(fact):
+                            allowed[identity(fact)] = fact
+                if citation := allowed.get(identity(embedded)):
+                    citations.append(citation)
+            if len(citations) == len(edge.evidence):
+                graph.append(edge.model_copy(update={"evidence": citations}))
+        if len(facts) == len(candidate.facts) and len(graph) == len(candidate.graph):
+            return candidate.model_copy(update={"graph": graph})
+        if not any(fact.label == "Name as reported" and fact.value == candidate.name for fact in facts):
+            return None
+        return candidate.model_copy(update={
+            "facts": facts, "graph": graph, "status": "provisional", "confidence": 0, "factors": [],
+            "records": len({fact.record_key for fact in facts}),
+            "handles": [str(fact.value).removeprefix("@") for fact in facts if fact.relation == "public-handle"],
+            "reasons": ["Some evidence is withheld by current retention or export policy."],
+        })
+
+    def read_discovery(self, run_id: str) -> SearchResult | None:
+        from .models import DISCOVERY_POLICY
+
         with self.connect() as db:
+            db.execute("BEGIN")
+            row = db.execute("SELECT q.mode,q.coverage,s.summary FROM discovery_snapshots s JOIN queries q "
+                             "ON q.id=s.query_id WHERE q.id=? AND s.policy=?", (run_id, DISCOVERY_POLICY)).fetchone()
+            if not row:
+                return None
+            entities = db.execute("SELECT id FROM resolved_entities WHERE query_id=? ORDER BY rowid", (run_id,)).fetchall()
+            candidates = [result for entity, in entities if (result := self._candidate(db, entity))]
+        summary = json.loads(row[2])
+        coverage = json.loads(row[1])
+        if len(entities) != len(candidates) or any(candidate.reasons == ["Some evidence is withheld by current retention or export policy."]
+                                                   for candidate in candidates):
+            summary["status"] = "provisional" if candidates else "abstained no-match"
+            for item in coverage:
+                if item['count']:
+                    item.update(count=0, status='policy disabled', detail='Previously retrieved evidence is now withheld.')
+        return SearchResult(id=run_id, mode=row[0], coverage=coverage, candidates=candidates, **summary)
+
+    def purge(self, *, expired_only=False) -> None:
+        from datetime import timedelta
+
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(days=30)).isoformat()
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            criterion, args = ("WHERE created_at<=?", (cutoff,)) if expired_only else ("", ())
+            query_ids = f"SELECT id FROM queries {criterion}"
+            entities = f"SELECT id FROM resolved_entities WHERE query_id IN ({query_ids})"
+            dossiers = db.execute(f"SELECT id,format FROM dossiers WHERE entity_id IN ({entities})", args).fetchall()
+            photos = db.execute(f"SELECT file_id FROM reference_photos WHERE entity_id IN ({entities})", args).fetchall()
+            for child in ("dossiers", "photos"):
+                if (self.directory / child).resolve().parent != self.directory.resolve():
+                    raise ValueError("The local artifact directory resolves outside the workstation data directory.")
+            for identifier, extension in dossiers:
+                if re.fullmatch(r"[a-f0-9]{32}", identifier) and extension in {"md", "json"}:
+                    (self.directory / "dossiers" / f"publicscope-{identifier}.{extension}").unlink(missing_ok=True)
+            for identifier, in photos:
+                if re.fullmatch(r"[a-f0-9]{32}", identifier):
+                    (self.directory / "photos" / f"{identifier}.png").unlink(missing_ok=True)
+            db.execute(f"DELETE FROM queries {criterion}", args)
+            if expired_only:
+                db.execute("DELETE FROM registry_cache WHERE stored_at<=?", (int(now.timestamp()) - 900,))
+                db.execute("DELETE FROM parcel_slices WHERE expires<=?", (now.timestamp(),))
+            else:
+                db.execute("DELETE FROM registry_cache")
+                db.execute("DELETE FROM parcel_slices")
+        if not expired_only:
+            with self.connect() as db:
+                db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def export(self, entity_id: str, format: Literal["md", "json"]) -> tuple[str, str] | None:
+        self.purge(expired_only=True)
+        with self.connect() as db:
+            db.execute("BEGIN")
             row = db.execute("""SELECT e.payload, q.mode, q.coverage FROM resolved_entities e
                              JOIN queries q ON e.query_id=q.id WHERE e.id=?""", (entity_id,)).fetchone()
             if not row:
                 return None
-            attributes = db.execute("SELECT payload FROM entity_attributes WHERE entity_id=? ORDER BY position",
-                                    (entity_id,)).fetchall()
+            candidate = self._candidate(db, entity_id, exporting=True)
             photo = db.execute("SELECT metadata FROM reference_photos WHERE entity_id=?", (entity_id,)).fetchone()
+        if candidate is None:
+            return None
         metadata = json.loads(photo[0]) if photo else None
-        candidate = Candidate.model_validate({
-            **json.loads(row[0]), "facts": [Fact.model_validate_json(value) for value, in attributes],
-        })
         created_at = timestamp()
         if format == "json":
             content = json.dumps({
@@ -183,6 +355,11 @@ class Storage:
                 if fact.source.retrieval_url:
                     retrieval = fact.source.retrieval_url.replace("<", "%3C").replace(">", "%3E")
                     lines[-1] += f" · Retrieved from <{retrieval}>"
+                if fact.provenance:
+                    p = fact.provenance
+                    lines[-1] += " · " + markdown_escape(
+                        f"Hop {p.hop} · {p.status} · {p.locator} · {p.policy} · {p.lineage} · "
+                        f"Parent {p.parent or 'seed'} · Observed {p.observed or 'unspecified'} · {fact.source.response_sha256}")
             lines.extend(["", "## Public handle observations", "",
                           *(f"- @{markdown_escape(handle)}" for handle in candidate.handles),
                           "", "## Connect the Dots", "",
@@ -280,6 +457,5 @@ class Storage:
 
     def avatar_facts(self, entity: str) -> list[Fact]:
         with self.connect() as db:
-            rows = db.execute("SELECT payload FROM entity_attributes WHERE entity_id=? ORDER BY position", (entity,)).fetchall()
-        return [fact for value, in rows if (fact := Fact.model_validate_json(value)).relation == "public-avatar"
-                and fact.source.kind == "open index"]
+            candidate = self._candidate(db, entity)
+        return [fact for fact in candidate.facts if fact.relation == "public-avatar" and fact.source.kind == "open index"] if candidate else []
