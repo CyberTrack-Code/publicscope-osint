@@ -968,3 +968,51 @@ Chaos and edge-case review, implementation commit 80dc733 against PS1–PS6. I f
 
 Separating live (bounded probes), replay (deterministic mocks/fixtures), and manual (Chromium keyboard/visual) coverage, every mandatory gate passes with concrete evidence and zero mandatory blockers, so the score is 10.0 / 10.
 ~~~
+
+
+## Round 30 - opus
+
+**Completed verdict: 7.0 / 10.** Opus cited missing evidence for PS3, PS4, PS5 and PS6. Independent implementation qualification remains open. Only Round 30 was attempted in this follow-up, and the council stopped at the cap of 30.
+
+The implementation reviewed was commit 80dc733. The evidence, persona and gates match the Round 26 submission byte for byte (message SHA-256 847dc78f633b1ab7ab75ec92a8e133b88d12b5b6dc1d4f258e2ecb0148b8b2e0). The response instruction requested the verdict first and a reply under 400 words. The output budget was 4,200 tokens.
+
+Reserved 2026-12-08T19:04:47.234Z for anthropic/claude-opus-5.5. Submission 10043 characters, 10061 UTF-8 bytes. Message SHA-256 883d4ce77316747ee2609430f400a9876b5a5869b10ebf355a46673c6fb6c40d.
+
+Received 2026-12-08T19:05:09.902Z. HTTP 200. Response ID gen-1796756687-7M136ITXxN45utYtfTQ0. Returned model anthropic/claude-opus-5.5. Finish stop. Cost USD 0.058084.
+
+Verbatim response (UTF-8 SHA-256 b8cbb8d6b93a69441a837dfad9032465275dd6d159fb787e4b20f8c1851c3692, 2992 bytes).
+
+~~~text
+Mandatory blockers: PS3, PS4, PS5, PS6
+Score: 7.0 / 10
+
+**Blocked gates**
+
+- **PS6, Verification.** The gate requires six archived verbatim reviews. The packet says reviews "will be archived," which is a future claim, not a receipt. Rounds 20–25 returned HTTP 403 with no verdict, and the authorized slate (Rounds 26–29) contains only four reviews. Six archived reviews cannot exist. The command receipts are also carried forward from Round 23. No log digest ties them to commit 80dc733 or tree dde1209….
+- **PS4, Resolution.** There is no evidence the fixture and truth labels were frozen *before tuning*, such as a commit, hash or timestamp preceding the match-factor weights. Required case classes are missing: nicknames, shared offices and duplex units are not shown as fixture cases. "Alias" factors and "shared-address" weak fixtures do not substitute. The 40/40, 20/20 and zero-false-merge results are otherwise sufficient.
+- **PS5, Accessibility.** The 7:1 audit names backgrounds as "white/sky/blue/navy." The gate requires the exact values #38BDF8 and #0284C7, plus white solid surfaces via OS and manual modes. The gate also requires all interactive text states. No hover, focus, active or disabled states appear in the contrast receipt.
+- **PS3, Provenance.** Duplicate lineage is not evidenced. Exact-URL dedup and "dependent copies" rejection in PS4 show that duplicates are suppressed, not that their lineage is preserved and traceable in SQLite, UI and export.
+
+**Passing gates**
+
+- **PS1** passes. Replay has no outbound I/O. Chromium shows zero automatic third-party requests, and social hosts are absent from the transport.
+- **PS2** passes. Robots, cooldown, timeout, zero hits, caps and H2/H3 cancellation are replayed. The parcel/DBPR → filing → linked account/co-filer chain and FEC without street are replayed.
+
+**Coverage distinction**
+
+- **Live (Dec 8 UTC):**
+  - GitHub and DEV each returned one exact cited account.
+  - DBPR returned bounded zero matching hits.
+  - Florida DOR and CourtListener returned robots 403. OpenFEC and ORCID were policy-disallowed. SEC was denied by local configuration.
+  - No live H3 chain was verified, and none is claimed.
+- **Replay:** the synthetic H3 positive chain, scheduler, cancellation, FEC and PS4 fixtures. All live provider behavior beyond the probes is mock-only, including Brave parsing.
+- **Manual:** Brave and the index shortcuts remain keyless/manual.
+
+**Optional observations (non-blocking)**
+
+- The Starlette TestClient deprecation warning should be pinned or migrated.
+- The "tested groups" wording for ≥8 px clearance should enumerate the groups.
+- A local live-row purge does not cover provider-side retention. Disclose this in the trust copy.
+
+To reach 10.0: archive six verbatim reviews, rerun receipts with digests bound to 80dc733, prove the freeze precedes tuning, add the missing case classes, publish the exact-hex and interactive-state contrast tables, and add duplicate-lineage parity tests.
+~~~

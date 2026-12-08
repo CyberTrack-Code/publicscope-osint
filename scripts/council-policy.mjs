@@ -8,7 +8,8 @@ const ARCHIVED_ROSTER = [
   { ...FINAL_ROSTER[0], alias: "sonnet", model: "anthropic/claude-sonnet-5.5" },
   ...FINAL_ROSTER.slice(2),
 ];
-const RUBRIC = "Independently grade the PublicScope-OSINT v2.0 implementation receipts against the governing PS1-PS6 gates. If the evidence meets all mandatory gates, award 10.0 / 10. Every lower score requires a named blocked gate with concrete failing or missing evidence. Distinguish live, replay and manual coverage. Separate optional observations. Include one verdict in consecutive plain lines: Mandatory blockers: none (or comma-separated gate IDs); Score: X.X / 10. Stay under 650 words.";
+const RUBRIC = "Independently grade the PublicScope-OSINT v2.0 implementation receipts against the governing PS1-PS6 gates. If the evidence meets all mandatory gates, award 10.0 / 10. Every lower score requires a named blocked gate with concrete failing or missing evidence. Distinguish live, replay and manual coverage. Separate optional observations.";
+const VERDICT = "one verdict in consecutive plain lines: Mandatory blockers: none (or comma-separated gate IDs); Score: X.X / 10.";
 
 export function roundPlan(round) {
   if (!Number.isInteger(round) || round < 20 || round > 25) throw new RangeError("The archived slate uses rounds 20 through 25.");
@@ -16,7 +17,8 @@ export function roundPlan(round) {
 }
 
 export function finalRoundPlan(round) {
-  if (!Number.isInteger(round) || round < 26 || round > 29) throw new RangeError("PublicScope v2.0 final 4-model sign-off uses rounds 26 through 29.");
+  if (round === 30) return FINAL_ROSTER[0];
+  if (!Number.isInteger(round) || round < 26 || round > 29) throw new RangeError("PublicScope v2.0 final review uses rounds 26 through 30.");
   return FINAL_ROSTER[round - 26];
 }
 
@@ -30,11 +32,14 @@ export function declaredGates(masterplan, constitution) {
   return `${authority}\n\n${gates}`;
 }
 
-export function packet(alias, body, gates = "") {
+export function packet(alias, body, gates = "", { conciseVerdict = false } = {}) {
   const reviewer = FINAL_ROSTER.find(entry => entry.alias === alias) ?? ARCHIVED_ROSTER.find(entry => entry.alias === alias);
   if (!reviewer || !body.trim()) throw new Error("Select a reviewer and provide a nonempty review packet.");
   const content = reviewer.persona + "\n\n" + body.trim();
-  const system = gates ? `${RUBRIC}\n\n${gates}` : RUBRIC;
+  const format = conciseVerdict ? `Start with ${VERDICT} Keep the entire reply under 400 words.` :
+    `Include ${VERDICT} Stay under 650 words.`;
+  const rubric = `${RUBRIC} ${format}`;
+  const system = gates ? `${rubric}\n\n${gates}` : rubric;
   if ((system.length + content.length) >= 10_999 || Buffer.byteLength(system + content, "utf8") >= 10_999) {
     throw new Error("Council content including persona and rubric must be under 10,999 characters and UTF-8 bytes.");
   }

@@ -16,8 +16,8 @@ function receiptPath(round) {
 
 async function run() {
   const [roundArg, alias, promptFile, ...extra] = process.argv.slice(2);
-  if (!/^2[6-9]$/.test(roundArg || "") || !promptFile || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <round 26-29> <opus|grok|neon|deepseek> <packet-file>");
+  if (roundArg !== "30" || !promptFile || extra.length) {
+    throw new Error("Usage: node scripts/council.mjs 30 opus <packet-file>");
   }
   const round = Number(roundArg);
   const planned = finalRoundPlan(round);
@@ -32,7 +32,7 @@ async function run() {
     fs.readFileSync(path.join(root, "PUBLICSCOPE_V2_MASTERPLAN.md"), "utf8"),
     fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"),
   );
-  const messages = packet(alias, fs.readFileSync(promptFile, "utf8"), gates);
+  const messages = packet(alias, fs.readFileSync(promptFile, "utf8"), gates, { conciseVerdict: true });
   const combined = messages.map(message => message.content).join("");
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("Missing OPENROUTER_API_KEY.");
