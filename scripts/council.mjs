@@ -3,11 +3,12 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
-import { declaredGates, packet, qualificationOf, roundPlan } from "./council-policy.mjs";
+import { declaredGates, finalRoundPlan, packet, qualificationOf } from "./council-policy.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const history = path.join(root, "DEBATE_LOG.md");
 const journal = path.join(root, ".runtime", "council-v2.0");
+const responseTokenLimit = 4200;
 
 function receiptPath(round) {
   return path.join(journal, `round-${round}`, "receipt.json");
@@ -15,11 +16,11 @@ function receiptPath(round) {
 
 async function run() {
   const [roundArg, alias, promptFile, ...extra] = process.argv.slice(2);
-  if (!/^2[0-5]$/.test(roundArg || "") || !promptFile || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <round 20–25> <sonnet|neon|deepseek> <packet-file>");
+  if (!/^2[6-9]$/.test(roundArg || "") || !promptFile || extra.length) {
+    throw new Error("Usage: node scripts/council.mjs <round 26-29> <opus|grok|neon|deepseek> <packet-file>");
   }
   const round = Number(roundArg);
-  const planned = roundPlan(round);
+  const planned = finalRoundPlan(round);
   if (alias !== planned.alias) throw new Error(`Round ${round} requires ${planned.alias}.`);
   const archived = fs.existsSync(history) ? fs.readFileSync(history, "utf8") : "";
   const lastArchived = Math.max(0, ...[...archived.matchAll(/^## Round (\d+)\b/gm)].map(match => Number(match[1])));
@@ -43,16 +44,16 @@ async function run() {
   const started = new Date().toISOString();
   fs.writeFileSync(path.join(directory, "submission.json"), JSON.stringify({ round, alias, started, model: planned.model, messages }), { flag: "wx" });
   const receipt = { round, alias, started, requestedModel: planned.model, score: null, blockers: null,
-    characters: combined.length, bytes: Buffer.byteLength(combined),
+    characters: combined.length, bytes: Buffer.byteLength(combined), responseTokenLimit,
     submissionSha256: createHash("sha256").update(JSON.stringify(messages)).digest("hex") };
   try {
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(115_000),
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: planned.model, max_tokens: 4200,
+        model: planned.model, max_tokens: responseTokenLimit,
         reasoning: alias === "deepseek" ? { enabled: false } : { effort: "low" },
-        provider: { max_price: { prompt: 10, completion: 30 } },
+        provider: { allow_fallbacks: false, max_price: { prompt: 10, completion: 30 } },
         messages,
       }),
     });
@@ -66,6 +67,10 @@ async function run() {
     receipt.content = typeof review?.message?.content === "string" ? review.message.content : null;
     if (!response.ok) {
       receipt.error = `OpenRouter returned HTTP ${response.status}.`;
+      const message = data.error?.message;
+      if (typeof message === "string" && !message.includes(key) && !/\b(?:sk-or-|Bearer )/i.test(message)) {
+        receipt.serviceMessage = message;
+      }
     } else if (data.model !== planned.model && !data.model?.startsWith(planned.model + "-")) {
       receipt.error = "OpenRouter returned an unexpected model.";
     } else if (receipt.finishReason !== "stop" || !receipt.content?.trim()) {

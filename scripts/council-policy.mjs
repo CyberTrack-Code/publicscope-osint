@@ -1,13 +1,23 @@
-const ROSTER = [
-  { alias: "sonnet", model: "anthropic/claude-sonnet-5.5", persona: "Review as the principal security prosecutor and design director. Examine the local boundary, evidence handling, accessible layouts and trust claims." },
+const FINAL_ROSTER = [
+  { alias: "opus", model: "anthropic/claude-opus-5.5", persona: "Review as the principal security prosecutor and design director. Examine the local boundary, evidence handling, accessible layouts and trust claims." },
+  { alias: "grok", model: "x-ai/grok-4.7", persona: "Review as a self-checking adversarial logic and verification auditor. Examine cross-file invariants, query bounds, provenance integrity and hidden failure modes." },
   { alias: "neon", model: "google/gemini-4-neon", persona: "Review as a quantitative entity-resolution specialist. Examine false merges, uncertainty, reproducibility, coverage and evaluation limits." },
   { alias: "deepseek", model: "deepseek/deepseek-v4.1-flash", persona: "Review as a chaos and edge-case engineer. Examine faults, conflicting data, retries, unavailable sources and operating limits." },
 ];
-const RUBRIC = "Independently grade the PublicScope-OSINT v2.0 implementation receipts against the governing PS1–PS6 gates. If the evidence meets all mandatory gates, award 10.0 / 10. Every lower score requires a named blocked gate with concrete failing or missing evidence. Distinguish live, replay and manual coverage. Separate optional observations. Include one verdict in consecutive plain lines: Mandatory blockers: none (or comma-separated gate IDs); Score: X.X / 10. Stay under 900 words.";
+const ARCHIVED_ROSTER = [
+  { ...FINAL_ROSTER[0], alias: "sonnet", model: "anthropic/claude-sonnet-5.5" },
+  ...FINAL_ROSTER.slice(2),
+];
+const RUBRIC = "Independently grade the PublicScope-OSINT v2.0 implementation receipts against the governing PS1-PS6 gates. If the evidence meets all mandatory gates, award 10.0 / 10. Every lower score requires a named blocked gate with concrete failing or missing evidence. Distinguish live, replay and manual coverage. Separate optional observations. Include one verdict in consecutive plain lines: Mandatory blockers: none (or comma-separated gate IDs); Score: X.X / 10. Stay under 650 words.";
 
 export function roundPlan(round) {
-  if (!Number.isInteger(round) || round < 20 || round > 25) throw new RangeError("PublicScope v2.0 uses only rounds 20 through 25.");
-  return ROSTER[(round - 20) % ROSTER.length];
+  if (!Number.isInteger(round) || round < 20 || round > 25) throw new RangeError("The archived slate uses rounds 20 through 25.");
+  return ARCHIVED_ROSTER[(round - 20) % ARCHIVED_ROSTER.length];
+}
+
+export function finalRoundPlan(round) {
+  if (!Number.isInteger(round) || round < 26 || round > 29) throw new RangeError("PublicScope v2.0 final 4-model sign-off uses rounds 26 through 29.");
+  return FINAL_ROSTER[round - 26];
 }
 
 export function declaredGates(masterplan, constitution) {
@@ -21,7 +31,7 @@ export function declaredGates(masterplan, constitution) {
 }
 
 export function packet(alias, body, gates = "") {
-  const reviewer = ROSTER.find(entry => entry.alias === alias);
+  const reviewer = FINAL_ROSTER.find(entry => entry.alias === alias) ?? ARCHIVED_ROSTER.find(entry => entry.alias === alias);
   if (!reviewer || !body.trim()) throw new Error("Select a reviewer and provide a nonempty review packet.");
   const content = reviewer.persona + "\n\n" + body.trim();
   const system = gates ? `${RUBRIC}\n\n${gates}` : RUBRIC;

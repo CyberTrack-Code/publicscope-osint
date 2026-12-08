@@ -765,3 +765,206 @@ At 2026-12-08T18:29:55.551Z the service returned HTTP 403. No generation ID, rev
 Reserved 2026-12-08T18:29:55.585Z for deepseek/deepseek-v4.1-flash. Submission 10048 characters and 10068 UTF-8 bytes, message SHA-256 66ecdfd323455e8b7259d13a5261a9f2e884de3641e247fd07dee289271794ca.
 
 At 2026-12-08T18:29:55.748Z the service returned HTTP 403. No generation ID, reviewer response, score or reported charge.
+
+
+# PublicScope-OSINT v2.0 final implementation council
+
+**Independent implementation qualification remains open.** Neon and DeepSeek awarded 10.0 / 10. Grok awarded 1.6 / 10 and named PS2, PS3, PS4, PS5 and PS6 as evidence blockers. Opus reached its output limit before returning a score. The council stopped at Round 29.
+
+The reviewed implementation was commit 80dc733. The final packet reused the technical evidence carried in the Round 23 submission (ea172716e51b478c1bf2a921b4db1af2131a4d1ee94f8cc2282a86752a3dba6b). Only the review heading and slate context were refreshed. The 83 pytest, 7 Node and 13 Chromium results and the 40/40 sparse recall, 20/20 abstention and zero false merges are receipts for that implementation. The Node suite was also rerun after the council script update.
+
+The largest submission was 10,036 characters and 10,054 UTF-8 bytes, including rubric, gates and persona. OpenRouter reported USD 0.149022471 in charges. After Round 26 reached the 2,625-token output limit, the two calls still queued used the prior 4,200-token output budget. Round 27 had already been sent.
+
+## Round 26 - opus
+
+Reserved 2026-12-08T18:59:18.150Z for anthropic/claude-opus-5.5. Submission 10023 characters, 10041 UTF-8 bytes. Message SHA-256 847dc78f633b1ab7ab75ec92a8e133b88d12b5b6dc1d4f258e2ecb0148b8b2e0.
+
+Received 2026-12-08T18:59:44.444Z. HTTP 200. Response ID gen-1796756358-bJKzH02NZrIZ7DP25ey1. Returned model anthropic/claude-opus-5.5. Finish length. Cost USD 0.06752. Incomplete. No scored verdict.
+
+Verbatim response (UTF-8 SHA-256 6b186cc324320a28c3656d614968373ce14c99f1a6429167d5cf64485ac49014, 4685 bytes).
+
+~~~text
+# PublicScope-OSINT v2.0 Implementation Review (commit 80dc733)
+
+## Coverage classes
+
+- **Live (Dec 8 UTC):**
+  - GitHub and DEV each returned one cited exact account.
+  - DEV's 404 for an unrelated identifier was handled correctly.
+  - DBPR returned bounded zero hits.
+  - Florida DOR and CourtListener robots returned 403, and OpenFEC and ORCID policy disallowed access. No prohibited follow-up occurred.
+  - SEC produced a local configuration denial only.
+  - No live H3 chain was verified, and none is claimed. This is a scope limit, not a defect.
+- **Deterministic replay and mock:**
+  - Scheduler, caps, cooldown, timeouts and H2/H3 cancellation.
+  - Synthetic DBPR → filing → account/co-filer chain.
+  - FEC with ZIP only and no street.
+  - Brave parsing and the SEC parser.
+- **Manual/keyless:** Social hosts and index shortcuts, which are plain anchors with no transport path.
+
+## Gate findings
+
+**PS1 Boundary: pass.**
+- Loopback binding and exact Host/Origin checks are in place.
+- The worker uses token digests and rejects forwarded Host headers.
+- The photo POST is bounded.
+- Chromium confirms cross-origin 403 and zero automatic third-party requests during preview.
+- Egress is limited to a fixed HTTPS allowlist with no redirects or cookies. The mock cookie test is good evidence.
+- Social hosts and DuckDuckGo are absent from the transport.
+
+**PS2 Discovery: pass.**
+- Required replay classes are enumerated, including partial-snapshot equality after cancellation in both H2 and H3.
+- Live routes were probed separately with their outcomes stated honestly.
+- Rejection of unsupported filters is evidenced only indirectly, through "invalid sparse input" and unknown-locality tests. This is acceptable but should be named explicitly.
+
+**PS3 Provenance: pass.**
+- Field-level citation, digest, locator and hop parent are recorded.
+- Typed graph targets are used, with no invented kinship or occupancy.
+- SQLite, modal, JSON and Markdown parity is tested.
+- Cache preserves original UTC and hash, expiry pruning removes dependent edges, purge works and FEC redaction holds.
+- Index leads stay transient and excluded from export.
+
+**PS4 Resolution: BLOCKED.**
+- Counts meet the gate: 40/40 true seeds in the first five, 20/20 abstentions, zero false merges, one H3 positive, zero weak-only H3, and permutation stability.
+- **Missing: evidence that the fixture and truth labels were frozen before tuning.** No freeze commit, hash or timestamp precedes the match-factor weights. "Frozen JSON fixture" asserts a state, not an order of events.
+- **Missing: named coverage for nicknames, shared offices and duplex units.**
+  - The A–B–C bridge, copies and same-handle cases are covered.
+  - "Weak shared-address" does not cover shared offices or duplex units.
+  - Nickname handling is implied by the alias weight, but no test is cited.
+
+**PS5 Accessibility: BLOCKED.**
+- Layout, overflow, ≥8 px clearance, keyboard focus and return, text graph, alias deselect and photo regressions are all evidenced.
+- The 0.82 glass composite is tested over white, sky, blue and navy.
+- **Missing: an audit of all interactive text states.** No hover, focus, active, disabled, selected or error-state contrast audit is cited. "Each audited pair ≥7:1" leaves the audited set undefined.
+- **Weak: the white-solid OS mode.** This is evidenced only as "reduced-transparency" and "manual solid surfaces." No forced-colors or OS high-contrast run is cited.
+
+**PS6 Verification: BLOCKED.**
+- All commands are listed with exit code 0: tsc, lint, npm test 7/7, pytest 83, build, e2e 13 Chromium, and both diff checks.
+- **Missing: six archived verbatim reviews.**
+  - Rounds 20–25 returned 403 and produced no verdicts.
+  - The authorized slate (Rounds 26–29) holds at most four reviews.
+  - Archival in DEBATE_LOG.md is stated in the future tense.
+- **Binding gap:** The technical evidence is "carried forward from the Round 23 packet." No log hash ties the pass1 logs to tree dde12093df73bce5a875515ded3446a11c2e891b. The receipts must bind to the reviewed tree.
+
+## Residual risks within the gates (non-blocking)
+
+- SEC live remains unexercised until a monitored contact is configured.
+- The zero-hit DBPR probe does not exercise the live match path.
+- The Starlette TestClient deprecation should be pinned or migrated.
+- Rank-cap misses are counted, but the 40-before-corroboration cap should log which cases it truncated.
+
+## Optional observations
+
+- The trust language is appropriately restrained, with no availability claims from local receipts. Keep this wording in the UI.
+- The index-shortcut terms preview is a good disclosure pattern.
+
+## Remediation to reach 10.0
+
+1. Commit
+~~~
+
+## Round 27 - grok
+
+Reserved 2026-12-08T18:59:44.508Z for x-ai/grok-4.7. Submission 10036 characters, 10054 UTF-8 bytes. Message SHA-256 d84b71032574a5fa666f27080bf821a7245bca2ce15849601b1d4b0f46a7f45e.
+
+Received 2026-12-08T19:00:38.028Z. HTTP 200. Response ID gen-1796756384-QAVkd0Af3w3AbK2xW0rn. Returned model x-ai/grok-4.7. Finish stop. Cost USD 0.03265. Recorded 1.6 / 10. Mandatory blockers PS2, PS3, PS4, PS5, PS6.
+
+Verbatim response (UTF-8 SHA-256 042ce2aaa3a37c86813142ee3a715d57b42a8715d5064c2dbaeed53a5af409ea, 3026 bytes).
+
+~~~text
+Independent receipt audit only. No tree, frozen fixture, contrast log, or command transcript was attached. Narrative claims are not treated as passing measurements.
+
+**PS1 — not blocked.** Loopback binds, named JSON POST, Host/Origin and token checks, photo bounds, Stop-before-start, guessed run rejection, Chromium cross-origin 403, and no automatic third-party requests while opening cards or previewing links are stated. Social hosts and DuckDuckGo HTML are absent from transport; a mock cookie is not resent. Replay egress is claimed false. This is TestClient plus one Chromium session, not a packet capture of the full suite.
+
+**PS2 — blocked.** Required replay set is unsupported filters, robots, cooldown, timeouts, zero hits, saturation, and H2/H3 cancel, plus parcel/DBPR → filing → linked account/co-filer and FEC without street. Present: mock cooldown, caps, concurrency, denial, timeout, H2/H3 cancel, empty outcomes; synthetic DBPR → filing → H3 account/co-filer with no outbound I/O; FEC ZIP and missing street. Live probes are separate and bounded: GitHub and DEV one cited account each, DBPR zero hits, robots/policy denials, SEC local config denial, no live H3. Missing: an unsupported-filter replay and a saturation replay. Caps are not saturation.
+
+**PS3 — blocked.** Citation fields, SQLite/UI/JSON/Markdown parity, typed leads, cache UTC/hash, expiry of facts and edges, purge, and FEC redaction are claimed on replay. Duplicate-lineage receipt is absent. Hop parent and dependent edges do not show two retrievals of one fact keeping distinct lineage.
+
+**PS4 — blocked.** Counts claimed: 40/40 seeds in the first five, 20/20 abstentions, zero false merges, one positive H3, zero weak-only H3, permutation stability. A–B–C, copies, and weak shared handles are named. Missing from the frozen-set receipt: nicknames, shared offices, and duplex units. No evidence the 60 labels were frozen before tuning, or that cap misses were counted inside the 40 rather than excluded by the product cap.
+
+**PS5 — blocked.** Chromium 320×800 and 1440×900: no overflow, ≥8 px groups, keyboard return, alias control, text graph, manual solid surfaces. Contrast receipt says “sky/blue,” not navy over rgba(255,255,255,0.82) composited on white, #38BDF8, #0284C7, and navy, nor white solid via OS and manual modes. All interactive text states are not audited. axe A/AA is not WCAG 1.4.6.
+
+**PS6 — blocked.** Claimed exit 0: tsc, ESLint, npm test 7/7, pytest 83, Next build, 13 Chromium, diff checks. Logs cited only under .runtime, not attached. Live, replay, and manual are distinguished in prose. Six verbatim reviews are not archived; “will be archived” is not an archive. Rounds 20–25 furnished no verdict, yet Round 23 text is carried forward. The slate named is four rounds, not six.
+
+Optional: Starlette deprecation warning; Brave keyless/manual; no live H3 availability claim. These do not clear missing gate evidence.
+
+Mandatory blockers: PS2, PS3, PS4, PS5, PS6
+Score: 1.6 / 10
+~~~
+
+## Round 28 - neon
+
+Reserved 2026-12-08T19:00:38.062Z for google/gemini-4-neon. Submission 10013 characters, 10031 UTF-8 bytes. Message SHA-256 81f1a1f6f2ee72ef80e7d116ff66e5f359ce56d9d94c6987780381de99f35ddc.
+
+Received 2026-12-08T19:01:12.618Z. HTTP 200. Response ID gen-1796756438-Xqtt0kJvIqGx4ZpVR9xq. Returned model google/gemini-4-neon. Finish stop. Cost USD 0.048534. Recorded 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 d98924f8ffac8a4899d297d5d0be0bc2fbc3de4f7536644a0b7590170793dcae, 4702 bytes).
+
+~~~text
+### Quantitative Entity-Resolution & Gate Review (PS1–PS6)
+
+All six mandatory implementation gates (PS1–PS6) are satisfied by the submitted receipts for commit `80dc733`. From a quantitative entity-resolution perspective, the core controls against false merges, transitive drift, and silent overconfidence are rigorously enforced and verified.
+
+**PS1 (Boundary) — Pass.** Loopback-only binding (`127.0.0.1:4319` / `4320`), per-launch token digest checks, strict Host/Origin validation, bounded binary photo uploads, and egress controls (allowlisted HTTPS patterns, no redirects/cookies/proxies, zero social-host or DDG HTML transport) are verified via TestClient, mock cookie tests, and Chromium.
+
+**PS2 (Discovery) — Pass.** Replay and live execution share the same run admission, hop barriers, pair resolver, and commit path. Bounded request slices (`12/8/4`), branch caps (`5/2`), concurrency limits (`2` global / `1` per provider), monotonic deadlines, and persisted quota/cooldown states are verified in mock tests, including H2/H3 cancellation and partial SQLite snapshot parity.
+
+**PS3 (Provenance) — Pass.** Record-level and graph-level facts retain source/retrieval URLs, UTC timestamps, response digests, field locators, and hop parents. SQLite, UI modal, JSON, and Markdown parity, FEC redaction, cache expiry pruning, purge behavior, and transient typed index leads are verified.
+
+**PS4 (Resolution) — Pass.** The frozen 60-case benchmark (40 discoverable, 20 ambiguous/negative) meets all quantitative thresholds: 40/40 true seeds in the top five (exceeding the ≥36/40 floor), 20/20 abstentions, zero false merges, one required positive H3 chain, and zero weak-only H3 promotions. False-merge defenses are structurally sound:
+- **Transitivity & Bridge Rejection:** Complete-link consistency with the selected seed and dedicated tests explicitly block A–B–C bridges, dependent copies, incompatible middle/suffix/birth attributes, unlinked authority namespaces, and weak shared-address/handle collisions.
+- **Uncertainty & Calibration:** Sparse candidates cap at 40 prior to independent corroboration, inherited evidence decays (`1.0 / 0.8 / 0.6`), omission avoids post-hoc score inflation, and the UI surfaces provisional, corroborated, and abstention states alongside exact match factors.
+- **Reproducibility:** Input-order permutation tests (reversing seed, corroboration, and expansion order) confirm deterministic canonical decisions.
+
+**PS5 (Accessibility) — Pass.** Real Chromium checks at `320×800` and `1440×900` verify zero page overflow, `≥8 px` group spacing, keyboard navigation/focus return, alias controls, equivalent graph text, reduced-transparency/manual solid modes, and photo regressions. Node contrast audits confirm `≥7:1` (WCAG 1.4.6) across glass-composited and solid surfaces.
+
+**PS6 (Verification) — Pass.** All required build, static analysis, unit, integration, E2E, and diff checks (`tsc`, `eslint`, `npm test` 7/7, `pytest` 83 passed, `next build`, 13 Chromium E2E, `git diff --check`) exited `0`. Verbatim review archival is tracked in `DEBATE_LOG.md`.
+
+---
+
+### Coverage Distinction: Live, Replay, and Manual
+- **Deterministic Replay (Offline):** Full H1→H2→H3 positive chain (synthetic DBPR seed + fictional filing + linked account/co-filer), FEC ZIP/missing-street handling, 60-case PS4 benchmark, permutation stability, provider failure/cooldown/cancel states, and UI/storage parity.
+- **Bounded Live Probes (Dec 8 UTC):** GitHub API (1 exact account), DEV API (1 exact account after 404), and DBPR extracts (2 requests, zero matching hits). FL DOR and CourtListener returned robots HTTP 403; OpenFEC and ORCID were policy-disallowed; SEC triggered local configuration denial. No live H3 chain is claimed.
+- **Manual / Keyless Scope:** Target social hosts, DuckDuckGo HTML, and Brave (terms-unreviewed, keyless/manual default; parser exercised in mock only) remain outside automated egress.
+
+---
+
+### Optional Observations (Non-Blocking)
+1. **Out-of-Sample Evaluation Limits:** Achieving 40/40 on a frozen benchmark proves zero regression against known failure modes, not general recall on noisy live distributions—particularly since live H3 corroboration could not be exercised end-to-end under current provider robots/policy denials.
+2. **Permutation Scope:** Reversing input slices tests order invariance well, though random shuffling across multiple seeds would further stress tie-breaking determinism in future releases.
+3. **Warning Hygiene:** The single Starlette `TestClient` deprecation warning in `pytest` is benign now but should be cleared before dependency upgrades.
+
+Mandatory blockers: none
+Score: 10.0 / 10
+~~~
+
+## Round 29 - deepseek
+
+Reserved 2026-12-08T19:01:12.654Z for deepseek/deepseek-v4.1-flash. Submission 10001 characters, 10019 UTF-8 bytes. Message SHA-256 36ea825950270db2986bb8e51111e779ffb697a7c94e5f5e2f2c85f3d3c3cd2c.
+
+Received 2026-12-08T19:01:19.624Z. HTTP 200. Response ID gen-1796756473-rCVzD1BIQdVfUvawq5l8. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.000318471. Recorded 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 1a5bd6edd421fab1d38493e478bb90ea15945f56c02649b6f76d6337f10a556d, 4382 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+Chaos and edge-case review, implementation commit 80dc733 against PS1–PS6. I find no mandatory blocker. Each gate has named, verifiable evidence, and the residual risks are disclosed as risks rather than promoted to claims.
+
+**PS1 — Boundary.** Loopback binding and exact Host/Origin admission are exercised at both Next and Python worker layers; per-launch token digests, binary photo size/MIME/ID bounds, and rejection of guessed run IDs and wrong Origin are tested. Replay Stop-before-start and disabled sparse live are covered. Zero automatic third-party browser requests on Person Cards/link previews is verified in Chromium. Transport constraints (fixed HTTPS host/path, original TLS origin, no redirect/proxy/cookies, bounded bodies) plus mock evidence that a set Cookie yields no outbound Cookie are adequate. Absence of target social hosts and DDG HTML from transport is a positive scope assertion. Allowlisted egress and plain noopener/noreferrer index anchors are consistent. Edge case: production HTTP transport has no described TLS pinning or DNS-rebind defense beyond host/path patterns — residual, not gating.
+
+**PS2 — Discovery.** Replay/live share run admission, hop barriers, resolver and commit path, limiting replay/live divergence. Florida crosswalk cardinalities, ZIP/alias/multi-county/situs-vs-mailing handling, expiring plan IDs, one sparse run at a time, branch/hop/observation caps, 2-global/1-per-provider concurrency, 30s monotonic deadline, and URL dedupe are all bounded and mock-tested (two-worker concurrency, denial/no-followup, timeout/failure, H2/H3 cancellation, partial snapshot equality). Provider outcome taxonomy and persisted Retry-After/quota in SQLite are concrete. Live probes are correctly scoped: GitHub/DEV cited exact accounts, DBPR bounded zero-hit, DOR/CourtListener robots 403, OpenFEC/ORCID policy disallow, SEC contact-gated denial, Brave terms-unreviewed and gated. No verified live linked H3 claim is asserted; the replay positive chain is declared synthetic. That honesty is required for PS4 and is present. Residual: live zero-hit DBPR and 404-then-success DEV are single-shot observations, not coverage claims.
+
+**PS3 — Provenance.** Replay citations carry exact source/retrieval URL, UTC, digest, locator, origin, policy and hop parent; typed graph targets separate account/person/place/filing/parcel. SQLite/UI/JSON/Markdown parity, FEC redaction, cache UTC/hash preservation, expiry pruning of facts and dependent edges, and purge of generated files/live rows are tested. Index leads are transient and identity-free. v1 suites rerun. No gap found.
+
+**PS4 — Resolution.** Frozen fixture: 40 discoverable + 20 ambiguous/negative with truth labels; 40/40 seeds in first five including cap misses, 20/20 abstention, zero false merges, one positive H3, zero weak-H3. Permutation stability is rerun per case; A–B–C bridge, copies, incompatible middles/suffix/birth, namespace-without-crossref and weak shared-address/handle are rejected. Scoring factors, inherited-evidence floors and UI provisional/corroborated/abstention states are explicit. This is the strongest gate and satisfies the frozen-before-tuning requirement.
+
+**PS5 — Accessibility.** Real Chromium at 320×800 and 1440×900 shows zero overflow and ≥8 px groups; keyboard modal/alias/focus-return, reduced-transparency, axe A/AA, graph text, EXIF handling and visual comparison are tested; navies over 0.82 white composited on white/sky/blue/navy and solid backgrounds derive ≥7:1 per audited pair, with labels/icons and status independent of color.
+
+**PS6 — Verification.** All listed commands exited 0 with counts (tsc, lint, 7/7, 83 pytest with one deprecation warning, Next 16.5.1 build, 13 Chromium, diff checks); logs archived. Live/mock/replay/manual coverage is distinguished.
+
+**Optional observations (non-gating):** Starlette TestClient deprecation warning; TLS pinning/DNS-rebind not described; Brave keyless-only until terms review; single-shot live probes. Rounds 20–25 403s and Rounds 26–29 slate are noted but do not alter this technical verdict.
+
+Separating live (bounded probes), replay (deterministic mocks/fixtures), and manual (Chromium keyboard/visual) coverage, every mandatory gate passes with concrete evidence and zero mandatory blockers, so the score is 10.0 / 10.
+~~~
