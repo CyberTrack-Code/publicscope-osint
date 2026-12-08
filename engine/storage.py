@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -9,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
+
+from pydantic import ValidationError
 
 from .models import Candidate, Coverage, Fact, Record, Search, SearchResult
 
@@ -81,15 +85,31 @@ class Storage:
 
     def find_cache(self, key: str, now: int) -> list[Record] | None:
         with self.connect() as db:
-            row = db.execute("SELECT payload FROM registry_cache WHERE cache_key=? AND stored_at>?",
-                             (key, now - 900)).fetchone()
-        return [Record.model_validate(item) for item in json.loads(row[0])] if row else None
+            row = db.execute("SELECT payload FROM registry_cache WHERE cache_key=? AND stored_at>? AND stored_at<=?",
+                             (key, now - 900, now)).fetchone()
+            if row is None:
+                return None
+            try:
+                envelope = json.loads(row[0])
+                payload = envelope["records"]
+                expected = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+                if hmac.compare_digest(envelope["sha256"], expected):
+                    records = [Record.model_validate(item) for item in json.loads(payload)]
+                    if records:
+                        return records
+            except (ValueError, AttributeError, KeyError, TypeError, ValidationError, RecursionError):
+                pass
+            db.execute("DELETE FROM registry_cache WHERE cache_key=? AND payload=?", (key, row[0]))
+            return None
 
     def cache(self, key: str, now: int, records: list[Record]):
+        if not records:
+            return
         payload = json.dumps([record.model_dump(mode="json") for record in records])
+        envelope = json.dumps({"records": payload, "sha256": hashlib.sha256(payload.encode()).hexdigest()})
         with self.connect() as db:
             db.execute("DELETE FROM registry_cache WHERE stored_at<=?", (now - 900,))
-            db.execute("INSERT OR REPLACE INTO registry_cache VALUES (?, ?, ?)", (key, now, payload))
+            db.execute("INSERT OR REPLACE INTO registry_cache VALUES (?, ?, ?)", (key, now, envelope))
             db.execute("""DELETE FROM registry_cache WHERE cache_key IN (
                 SELECT cache_key FROM registry_cache ORDER BY stored_at DESC, cache_key LIMIT -1 OFFSET 256
             )""")
@@ -159,6 +179,8 @@ class Storage:
             lines.extend(["", "## Coverage", ""])
             for status in json.loads(row[2]):
                 lines.append(f"- {markdown_escape(status['provider'])} — {status['status']} ({status['count']} records)")
+                if detail := status.get("detail"):
+                    lines[-1] += f" · {markdown_escape(detail)}"
             content = "\n".join(lines) + "\n"
         dossier_id = uuid4().hex
         filename = f"publicscope-{dossier_id}.{format}"

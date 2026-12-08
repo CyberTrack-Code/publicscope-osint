@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { packet, roundPlan, scoreOf } from "../scripts/council-policy.mjs";
+import { declaredGates, packet, qualificationOf, roundPlan, scoreOf } from "../scripts/council-policy.mjs";
 
 test("the two passes have exactly six ordered model slots", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map(round => roundPlan(round).alias),
+  assert.deepEqual([7, 8, 9, 10, 11, 12].map(round => roundPlan(round).alias),
     ["sonnet", "neon", "deepseek", "sonnet", "neon", "deepseek"]);
-  for (const value of [0, 7, 1.1, NaN, Infinity]) assert.throws(() => roundPlan(value), RangeError);
+  for (const value of [0, 6, 13, 7.1, NaN, Infinity]) assert.throws(() => roundPlan(value), RangeError);
 });
 
 test("packet includes rubric, persona and body within byte and character bounds", () => {
-  const base = packet("sonnet", "x").map(message => message.content).join("").length - 1;
+  const base = Buffer.byteLength(packet("sonnet", "x").map(message => message.content).join(""), "utf8") - 1;
   assert.ok(packet("sonnet", "x".repeat(10_998 - base)));
   assert.throws(() => packet("sonnet", "x".repeat(10_999 - base)));
   assert.throws(() => packet("sonnet", "界".repeat(4000)));
@@ -22,6 +22,22 @@ test("verdict parsing preserves the reported score", () => {
   assert.equal(scoreOf("Score: 10.0 / 10"), "10.0");
   assert.equal(scoreOf("Score: 9.99 / 10"), null);
   assert.equal(scoreOf("Score: 10.0 / 10\nMissing evidence follows"), null);
+});
+
+test("council includes both governing files and enforces the blocker contract", () => {
+  const masterplan = readFileSync(new URL("../PUBLICSCOPE_MASTERPLAN.md", import.meta.url), "utf8");
+  const agents = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
+  const gates = declaredGates(masterplan, agents);
+  assert.match(gates, /\*\*PS1 Local operation\./);
+  assert.match(gates, /\*\*PS6 Verification\./);
+  assert.match(gates, /the reviewer MUST award 10\.0 \/ 10/);
+  assert.equal(qualificationOf("Mandatory blockers: none\nScore: 9.9 / 10"), null);
+  assert.equal(qualificationOf("Mandatory blockers: PS2\nScore: 10.0 / 10"), null);
+  assert.equal(qualificationOf("Mandatory blockers: PS7\nScore: 9.0 / 10"), null);
+  assert.deepEqual(qualificationOf("Mandatory blockers: PS2, PS3\nScore: 8.9 / 10"), { score: "8.9", blockers: ["PS2", "PS3"] });
+  assert.deepEqual(qualificationOf("Mandatory blockers: none\nScore: 10.0 / 10"), { score: "10.0", blockers: [] });
+  assert.match(packet("sonnet", "Evidence", gates)[0].content, /PS5 Workstation UX/);
+  assert.throws(() => packet("sonnet", "x".repeat(9000), gates));
 });
 
 function rgb(hex) {
@@ -50,5 +66,8 @@ test("text palettes clear 7:1 against glass, accents and solid surfaces", () => 
   }
   for (const background of [token("night"), "#143d61"]) {
     assert.ok(contrast(rgb("#ffffff"), rgb(background)) >= 7);
+  }
+  for (const badge of ["#e9f6ff", "#fff0db", "#edf0f7"]) {
+    assert.ok(contrast(rgb(token("ink")), rgb(badge)) >= 7, badge);
   }
 });

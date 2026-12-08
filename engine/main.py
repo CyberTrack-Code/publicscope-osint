@@ -84,7 +84,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "1.0.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "1.1.0", "ready": True}
 
     @app.post("/search", response_model=SearchResult)
     async def search(request: Request):

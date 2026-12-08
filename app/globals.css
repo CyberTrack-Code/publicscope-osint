@@ -92,6 +92,9 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
 .coverage li { border-top: 1px solid #c3d7e7; display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; padding: 8px 0; font-size: .85rem; overflow-wrap: anywhere; }
 .coverage li div { display: grid; gap: 1px; align-content: start; }
 .coverage li span { color: var(--muted); }
+.coverage-badge { justify-self: start; padding: 2px 8px; border-radius: 8px; background: #e9f6ff; color: var(--ink); }
+.coverage-blocked, .coverage-unavailable { background: #fff0db; }
+.coverage-manual, .coverage-skipped { background: #edf0f7; }
 .candidate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .candidate { display: grid; gap: 11px; padding: 16px; overflow-wrap: anywhere; }
 .candidate-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

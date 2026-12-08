@@ -218,7 +218,8 @@ def resolve(query: Search, records: list[Record], *, year: int | None = None) ->
         weights = [factor.weight for factor in factors]
         total = min(100, max(0, round(sum(weights))))
         facts = [
-            Fact(**field.model_dump(), source=record.source, record_key=record.key, factors=row_factors,
+            Fact(**field.model_dump(), source=record.field_sources.get(field.label, record.source),
+                 record_key=record.key, factors=row_factors,
                  weight=min(100, max(0, round(sum(f.weight for f in row_factors)))))
             for record, row_factors in group for field in evidence(record)
         ]

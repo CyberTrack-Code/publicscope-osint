@@ -3,30 +3,32 @@ from __future__ import annotations
 import asyncio
 import csv
 import hashlib
-import json
 import io
+import json
+import os
 import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote, urljoin, urlsplit
+from xml.etree import ElementTree
 
-from bs4 import BeautifulSoup, Tag
 from pydantic import ValidationError
 
 from .models import COUNTY_NUMBERS, Coverage, EvidenceField, Record, Search, Source, normalized
-from .resolve import NICKNAMES, county_name, name_similarity, parts
+from .resolve import NICKNAMES, county_name, middle_conflicts, name_similarity, parts
 from .storage import Storage
-from .transport import Page, RegistryClient, UpstreamError
+from .transport import Page, RegistryClient, UpstreamBlocked, UpstreamError
 
 SUNBIZ = "https://search.sunbiz.org"
-SUN_DETAIL = "/Inquiry/CorporationSearch/SearchResultDetail"
 PARCEL = "https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0"
 CMS = "https://npiregistry.cms.hhs.gov"
 FL_ELECTIONS = "https://dos.elections.myflorida.com"
 GITHUB = "https://api.github.com"
 DBPR = "https://www2.myfloridalicense.com"
+OPEN_FEC = "https://api.open.fec.gov/v1/schedules/schedule_a/"
+ORCID = "https://pub.orcid.org/v3.0/expanded-search"
+COURTLISTENER = "https://www.courtlistener.com"
 MAX_ROWS = 12
 
 CORPORATIONS = "Corporations"
@@ -64,6 +66,13 @@ def matching(query: Search, name: str) -> bool:
     return first >= 0.79 and last >= 0.86
 
 
+def surname_first(query: Search, name: str) -> str:
+    words = name.split()
+    if "," not in name and len(words) > 1 and not matching(query, name):
+        return f"{words[0]}, {' '.join(words[1:])}"
+    return name
+
+
 def objects(items, *, limit=MAX_ROWS):
     if not isinstance(items, list):
         raise UpstreamError("The provider response did not contain the expected record list.")
@@ -73,101 +82,6 @@ def objects(items, *, limit=MAX_ROWS):
 def source(provider: str, page: Page, *, url=None, kind="official") -> Source:
     return Source(provider=provider, url=url or page.url, retrieval_url=page.url if url and url != page.url else None,
                   retrieved_at=page.retrieved_at, response_sha256=page.sha256, kind=kind)
-
-
-def street_and_place(address: str) -> tuple[str, str, str, str]:
-    match = re.fullmatch(r"(.*?)\s*,\s*([^,]+?)\s*,?\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)", address)
-    return match.groups() if match else (address, "", "", "")
-
-
-def parse_sunbiz_detail(page: Page, query: Search) -> list[Record]:
-    soup = BeautifulSoup(page.body, "html.parser")
-    detail = soup.select_one(".detailSection")
-    if detail is None:
-        raise UpstreamError("Sunbiz returned an unrecognized corporate detail page.")
-    title_node = soup.select_one(".corporationName p:last-child")
-    company = title_node.get_text(" ", strip=True) if title_node else ""
-    facts_by_label = {}
-    for label in soup.select(".filingInformation label"):
-        sibling = label.find_next_sibling()
-        if sibling:
-            facts_by_label[label.get_text(" ", strip=True).casefold()] = sibling.get_text(" ", strip=True)
-    principal = soup.select_one(".principalAddress .detailSection div, .principalAddress div")
-    principal_text = " ".join(principal.stripped_strings) if principal else ""
-    agent_panel = soup.select_one(".registeredAgentName")
-    agent_name = ""
-    roles: list[tuple[str, str, str]] = []
-    if agent_panel:
-        agent_label = agent_panel.find(["span", "h2", "h3"])
-        if agent_label:
-            direct = " ".join(
-                line.strip() for line in agent_label.next_siblings
-                if isinstance(line, str) and line.strip()
-            )
-            agent_name = direct
-            agent_address = agent_panel.find("div", recursive=False)
-            if agent_name:
-                roles.append(("Registered agent", agent_name, agent_address.get_text(", ", strip=True) if agent_address else ""))
-    for panel in soup.select(".officerDirector"):
-        for descriptor in panel.find_all("span", recursive=False):
-            role = descriptor.get_text(" ", strip=True)
-            if not role.casefold().startswith("title "):
-                continue
-            name_lines = []
-            address = ""
-            for sibling in descriptor.next_siblings:
-                if isinstance(sibling, Tag):
-                    if sibling.name == "div":
-                        address = sibling.get_text(", ", strip=True)
-                        break
-                    if sibling.name == "span":
-                        break
-                elif sibling.strip():
-                    name_lines.append(sibling.strip())
-            if name_lines:
-                roles.append((role[6:], " ".join(name_lines), address))
-    doc_id = facts_by_label.get("document number", "")
-    output = []
-    for index, (role, name, address) in enumerate(roles):
-        if not matching(query, name):
-            continue
-        street, city, state, postal = street_and_place(address)
-        company_fields = fields("businesses", [
-            ("Business name", company), ("Filing status", facts_by_label.get("status")),
-            ("Role or title", role), ("Registered agent", agent_name),
-            ("Principal address", principal_text), ("Filing date", facts_by_label.get("date filed")),
-            ("Document number", doc_id),
-        ])
-        relationships = tuple(entry("relationships", "Co-officer on filing", other, "co-officer")
-                              for other_role, other, _ in roles
-                              if other_role != "Registered agent" and role != "Registered agent"
-                              and normalized(other) != normalized(name))
-        detail_id = hashlib.sha256(page.url.encode()).hexdigest()[:20]
-        output.append(Record(key=f"sunbiz:{doc_id or detail_id}:{index}", source=source("Florida Sunbiz", page),
-                             name=name, city=city, state=state, zip_code=postal, address=street,
-                             address_kind="business", co_officers=tuple(str(f.value) for f in relationships),
-                             fields=(*company_fields, *relationships)))
-    return output
-
-
-async def sunbiz(client: RegistryClient, query: Search) -> list[Record]:
-    first, last = names(query)
-    path = "/Inquiry/CorporationSearch/SearchResults/OfficerRegisteredAgentName/" + quote(f"{last} {first}", safe="")
-    results = await client.get(SUNBIZ + path)
-    soup = BeautifulSoup(results.body, "html.parser")
-    links = {}
-    for anchor in soup.select("a[href]"):
-        url = urljoin(SUNBIZ, anchor["href"])
-        parsed = urlsplit(url)
-        if parsed.netloc == urlsplit(SUNBIZ).netloc and parsed.path == SUN_DETAIL:
-            links[url] = None
-    if not links and not any(phrase in soup.get_text(" ", strip=True).casefold()
-                             for phrase in ("no records", "no results", "not found", "no matching")):
-        raise UpstreamError("Sunbiz returned an unrecognized search results page.")
-    records = []
-    for url in list(links)[:3]:
-        records.extend(parse_sunbiz_detail(await client.get(url), query))
-    return records
 
 
 async def edgar(client: RegistryClient, query: Search) -> list[Record]:
@@ -182,6 +96,7 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
     if not re.fullmatch(r"0*[1-9][0-9]*", cik) or len(cik) != 10:
         raise UpstreamError("EDGAR returned an invalid issuer identifier.")
     page = await client.get(f"https://data.sec.gov/submissions/CIK{cik}.json")
+    submission_source = source("SEC EDGAR", page)
     data = page.json()
     recent = (data.get("filings") or {}).get("recent") or {}
     forms = recent.get("form") or []
@@ -196,7 +111,6 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
             continue
         archive = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-', '')}/{filename}"
         filing = await client.get(archive)
-        from xml.etree import ElementTree
         if b"<!DOCTYPE" in filing.body.upper():
             raise UpstreamError("EDGAR returned an unsupported XML declaration.")
         try:
@@ -204,7 +118,8 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
         except ElementTree.ParseError:
             raise UpstreamError("EDGAR returned an unrecognized ownership form.") from None
         for owner in root.findall("./reportingOwner"):
-            name = text(owner.findtext("./reportingOwnerId/rptOwnerName"))
+            reported = text(owner.findtext("./reportingOwnerId/rptOwnerName"))
+            name = surname_first(query, reported)
             if not matching(query, name):
                 continue
             owner_id = text(owner.findtext("./reportingOwnerId/rptOwnerCik"))
@@ -214,7 +129,11 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
                 ("Filing date", dates[i]), ("Accession number", accession),
             ])
             records.append(Record(key=f"edgar:{accession}:{owner_id or len(records)}",
-                                  source=source("SEC EDGAR", filing), name=name, stable_id=owner_id, fields=reports))
+                                  source=source("SEC EDGAR", filing), name=name, reported_name=reported,
+                                  stable_id=owner_id, fields=reports, field_sources={
+                                      label: submission_source
+                                      for label in ("Filing form", "Filing date", "Accession number")
+                                  }))
     return records
 
 
@@ -233,11 +152,7 @@ def parse_parcels(page: Page, query: Search) -> list[Record]:
             continue
         for index, reported in enumerate(owner_names):
             # DOR publishes last-name-first without a comma. Preserve it as an additional fact.
-            words = reported.split()
-            if not matching(query, reported) and "," not in reported and len(words) > 1:
-                display_name = f"{words[0]}, {' '.join(words[1:])}"
-            else:
-                display_name = reported
+            display_name = surname_first(query, reported)
             if not matching(query, display_name):
                 continue
             registry = source("Florida DOR · County parcel roll", page, url=f"{PARCEL}/{oid}?f=pjson")
@@ -276,9 +191,12 @@ async def parcels(client: RegistryClient, query: Search) -> list[Record]:
     first, last = names(query)
     last, first = normalized(last).upper(), normalized(first)
     aliases = (first, NICKNAMES.get(first, first))
-    prefixes = tuple(dict.fromkeys((f"{last} {alias.upper()}" for alias in aliases)))
+    county_label = county_name(query.county)
+    # Broward publishes surname and given name separated by a comma without a space.
+    separator = "," if county_label == "broward" else " "
+    prefixes = tuple(dict.fromkeys(f"{last}{separator}{alias.upper()}" for alias in aliases))
     where = "(" + " OR ".join(f"OWN_NAME LIKE '{prefix}%'" for prefix in prefixes) + ")"
-    county = COUNTY_NUMBERS.get(county_name(query.county))
+    county = COUNTY_NUMBERS.get(county_label)
     if county is not None:
         where = f"CO_NO={county} AND {where}"
     page = await client.get(f"{PARCEL}/query", params={
@@ -373,57 +291,20 @@ async def dbpr(client: RegistryClient, query: Search) -> list[Record]:
     return await asyncio.to_thread(parse_dbpr, await client.get(f"{directory}/{dataset}"), query, specialty)
 
 
-def simple_table(page: Page, required_headers: set[str]):
-    root = BeautifulSoup(page.body, "html.parser")
-    for table in root.select("table"):
-        rows = table.find_all("tr", recursive=True)
-        for row_index, row in enumerate(rows):
-            header = [normalized(cell.get_text(" ", strip=True)) for cell in row.find_all(["th", "td"], recursive=False)]
-            if required_headers <= set(header):
-                for item in rows[row_index + 1:row_index + 1 + MAX_ROWS]:
-                    cells = item.find_all("td", recursive=False)
-                    if len(cells) == len(header):
-                        yield dict(zip(header, cells, strict=True))
-                return
-    if not re.search(r"no (?:records|contributions|results|matches)|0 records", root.get_text(" ", strip=True), re.I):
-        raise UpstreamError("The provider returned an unrecognized results table.")
-
-
-def parse_florida_finance(page: Page, query: Search) -> list[Record]:
-    rows = []
-    for i, cells in enumerate(simple_table(page, {"contributor name", "amount"})):
-        val = lambda key: cells[key].get_text(" ", strip=True) if key in cells else ""
-        name = val("contributor name")
-        if not matching(query, name):
-            continue
-        reports = fields("finance", [
-            ("Contribution amount as filed", val("amount")), ("Contribution date", val("date")),
-            ("Recipient as filed", val("candidate committee")), ("Filing ID", val("filing id")),
-            ("Reported occupation", val("occupation")), ("Reported employer", val("employer")),
-        ])
-        digest = hashlib.sha256(f"{page.url}|{name}|{i}".encode()).hexdigest()[:20]
-        rows.append(Record(key=f"flelections:{digest}", source=source("Florida Division of Elections", page),
-                           name=name, city=val("city"), state=val("state"), zip_code=val("zip"), fields=reports))
-    return rows
-
-
-async def florida_finance(client: RegistryClient, query: Search) -> list[Record]:
-    first, last = names(query)
-    page = await client.post_form(FL_ELECTIONS + "/cgi-bin/contrib.exe", data={
-        "search_on": "4", "cfname": first, "clname": last, "namesearch": "1", "cstate": query.state,
-        "ccity": query.city, "czipcode": query.zip_code, "rowlimit": str(MAX_ROWS), "queryformat": "1", "Submit": "Submit",
-    })
-    return parse_florida_finance(page, query)
-
-
 async def open_fec(client: RegistryClient, query: Search) -> list[Record]:
-    page = await client.get("https://api.open.fec.gov/v1/schedules/schedule_a/", params={
-        "api_key": "DEMO_KEY", "contributor_name": query.full_name,
-        "contributor_state": query.state, "per_page": MAX_ROWS,
-    })
+    key = os.environ.get("OPENFEC_API_KEY", "").strip() or "DEMO_KEY"
+    params = {"contributor_name": query.full_name, "per_page": MAX_ROWS}
+    if query.state:
+        params["contributor_state"] = query.state
+    page = await client.get(OPEN_FEC, params=params, headers={"X-Api-Key": key})
+    return parse_open_fec(page, query)
+
+
+def parse_open_fec(page: Page, query: Search) -> list[Record]:
     records = []
     for row in objects(page.json().get("results")):
-        name, filing = text(row.get("contributor_name")), text(row.get("file_number"))
+        reported, filing = text(row.get("contributor_name")), text(row.get("file_number"))
+        name = surname_first(query, reported)
         item = text(row.get("sub_id"))
         if not matching(query, name) or not item.isdecimal() or not filing.isdecimal():
             continue
@@ -434,7 +315,7 @@ async def open_fec(client: RegistryClient, query: Search) -> list[Record]:
             ("FEC transaction ID", row.get("transaction_id")), ("Employer as filed", row.get("contributor_employer")),
             ("Occupation as filed", row.get("contributor_occupation")),
         ])
-        records.append(Record(key=f"fec:{item}", source=original, name=name, city=text(row.get("contributor_city")),
+        records.append(Record(key=f"fec:{item}", source=original, name=name, reported_name=reported, city=text(row.get("contributor_city")),
                               state=text(row.get("contributor_state")), zip_code=text(row.get("contributor_zip")), fields=reports))
     return records
 
@@ -460,6 +341,79 @@ async def github(client: RegistryClient, query: Search) -> list[Record]:
     return output
 
 
+def parse_orcid(page: Page, query: Search) -> list[Record]:
+    data = page.json()
+    rows = data.get("expanded-result")
+    if rows is None and data.get("num-found") == 0:
+        return []
+    output = []
+    for row in objects(rows):
+        identifier = text(row.get("orcid-id"))
+        if not re.fullmatch(r"[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9X]", identifier):
+            continue
+        given, family = text(row.get("given-names")), text(row.get("family-names"))
+        credited = text(row.get("credit-name"))
+        name = f"{given} {family}" if given and family else credited
+        if not matching(query, name):
+            continue
+        affiliations = row.get("institution-name")
+        institutions = affiliations[:6] if isinstance(affiliations, list) else []
+        public_fields = fields("indexes", [
+            ("ORCID iD", identifier), ("Credit name as reported", credited),
+            *(("Self-reported institution", item) for item in institutions if isinstance(item, str)),
+        ])
+        output.append(Record(key=f"orcid:{identifier}", name=name, stable_id=identifier, fields=public_fields,
+                             source=source("ORCID", page, url=f"https://orcid.org/{identifier}", kind="open index")))
+    return output
+
+
+async def orcid(client: RegistryClient, query: Search) -> list[Record]:
+    first, last = names(query)
+    headers = {"Accept": "application/vnd.orcid+json"}
+    if token := os.environ.get("ORCID_ACCESS_TOKEN", "").strip():
+        headers["Authorization"] = f"Bearer {token}"
+    page = await client.get(ORCID, headers=headers, params={
+        "q": f'given-names:"{first}" AND family-name:"{last}"', "rows": MAX_ROWS,
+    })
+    return parse_orcid(page, query)
+
+
+def parse_courtlistener(page: Page, query: Search) -> list[Record]:
+    output = []
+    for row in objects(page.json().get("results")):
+        identifier = row.get("docket_id")
+        caption, number = text(row.get("caseName")), text(row.get("docketNumber"))
+        if not isinstance(identifier, int) or identifier <= 0 or not re.search(r"\bcv[-: ]", number, re.I):
+            continue
+        parties = re.split(r"\s+v(?:\.|s\.?)?\s+", caption, maxsplit=1, flags=re.I)
+        for name in parties if len(parties) == 2 else ():
+            name = re.sub(r",?\s+et al\.?$", "", name, flags=re.I)
+            first, last, _ = name_similarity(query.full_name, name)
+            expected_middle = normalized(query.middle) or parts(query.full_name)[1]
+            if first != 1 or last != 1 or middle_conflicts(expected_middle, parts(name)[1]):
+                continue
+            public_fields = fields("indexes", [
+                ("Civil docket caption", caption), ("Docket number", number),
+                ("Court as listed", row.get("court_citation_string") or row.get("court")),
+                ("Docket filing date", row.get("dateFiled")),
+            ])
+            direct = f"{COURTLISTENER}/docket/{identifier}/"
+            output.append(Record(key=f"courtlistener:{identifier}", source=source("CourtListener", page, url=direct, kind="open index"),
+                                 name=name, fields=public_fields))
+            break
+    return output
+
+
+async def courtlistener(client: RegistryClient, query: Search) -> list[Record]:
+    headers = {"Accept": "application/json"}
+    if token := os.environ.get("COURTLISTENER_API_TOKEN", "").strip():
+        headers["Authorization"] = f"Token {token}"
+    page = await client.get(f"{COURTLISTENER}/api/rest/v4/search/", headers=headers, params={
+        "type": "r", "case_name": query.full_name, "page_size": MAX_ROWS,
+    })
+    return parse_courtlistener(page, query)
+
+
 @dataclass(frozen=True)
 class Provider:
     name: str
@@ -470,22 +424,22 @@ class Provider:
 
 
 PROVIDERS = (
-    Provider("Florida Sunbiz", CORPORATIONS, SUNBIZ + "/Inquiry/CorporationSearch/ByOfficerOrRegisteredAgent", sunbiz),
+    Provider("Florida Sunbiz", CORPORATIONS, SUNBIZ + "/Inquiry/CorporationSearch/ByOfficerOrRegisteredAgent",
+             limitation="Open the official officer or registered agent lookup in your browser."),
     Provider("SEC EDGAR", CORPORATIONS, "https://www.sec.gov/edgar/search/", edgar),
     Provider("Florida DOR · County parcel roll", PROPERTY, PARCEL, parcels),
     Provider("CMS NPI Registry", LICENSES, CMS + "/search", npi),
     Provider("Florida DBPR", LICENSES, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee", dbpr),
     Provider("FAA Airmen Certification", LICENSES, "https://www.faa.gov/licenses_certificates/airmen_certification/releasable_airmen_download",
-             limitation="Manual public download. FAA omits certificate numbers and nonreleasable addresses."),
+             limitation="Open the official download. FAA omits certificate numbers and nonreleasable addresses."),
     Provider("FCC ULS", LICENSES, "https://www.fcc.gov/wireless/data/public-access-files-database-downloads",
-             limitation="Manual ULS public files. The workstation does not index the FCC bulk archives."),
+             limitation="Open the official ULS public files in your browser."),
     Provider("Federal Election Commission", FINANCE, "https://www.fec.gov/data/receipts/individual-contributions/", open_fec),
-    Provider("Florida Division of Elections", FINANCE, FL_ELECTIONS + "/campaign-finance/contributions/?vm=r", florida_finance),
+    Provider("Florida Division of Elections", FINANCE, FL_ELECTIONS + "/campaign-finance/contributions/?vm=r",
+             limitation="Open the official contribution search form in your browser."),
     Provider("GitHub public profiles", INDEXES, "https://github.com/search?type=users", github),
-    Provider("ORCID", INDEXES, "https://orcid.org/orcid-search/search",
-             limitation="Manual public lookup. ORCID API search requires a token and its robots policy disallows the path."),
-    Provider("CourtListener", INDEXES, "https://www.courtlistener.com/",
-             limitation="Manual public opinion and docket lookup. API search requires authentication."),
+    Provider("ORCID", INDEXES, "https://orcid.org/orcid-search/search", orcid),
+    Provider("CourtListener", INDEXES, "https://www.courtlistener.com/recap/", courtlistener),
 )
 
 
@@ -509,12 +463,12 @@ class Registries:
     async def _lookup_provider(self, provider: Provider, query: Search) -> tuple[list[Record], Coverage]:
         base = {"provider": provider.name, "family": provider.family, "url": provider.url}
         if provider.search is None:
-            return [], Coverage(**base, status="unavailable", detail=provider.limitation)
+            return [], Coverage(**base, status="manual", detail=provider.limitation)
         if provider.search is edgar and not query.keyword:
             return [], Coverage(**base, status="skipped", detail="Enter the exact issuer name or ticker to search recent ownership forms.")
         if provider.search is parcels and query.state and query.state != "FL":
             return [], Coverage(**base, status="skipped", detail="This parcel roll covers Florida.")
-        key = hashlib.sha256(("publicscope-1.0:" + provider.name + ":" + query.model_dump_json()).encode()).hexdigest()
+        key = hashlib.sha256(("publicscope-1.1:" + provider.name + ":" + query.model_dump_json()).encode()).hexdigest()
         now = int(time.time())
         data = await asyncio.to_thread(self.storage.find_cache, key, now)
         if data is not None:
@@ -522,14 +476,17 @@ class Registries:
         try:
             async with asyncio.timeout(24):
                 records = await provider.search(self.client, query)
+        except UpstreamBlocked as error:
+            return [], Coverage(**base, status="blocked", detail=str(error))
         except (UpstreamError, TimeoutError, ValidationError, KeyError, TypeError, ValueError, AttributeError) as error:
             detail = str(error) if isinstance(error, UpstreamError) else (
                 "The provider exceeded the search deadline." if isinstance(error, TimeoutError)
                 else "The provider returned an unrecognized record format."
             )
             return [], Coverage(**base, status="unavailable", detail=detail)
-        await asyncio.to_thread(self.storage.cache, key, now, records)
+        if records:
+            await asyncio.to_thread(self.storage.cache, key, int(time.time()), records)
         detail = "Bounded search of the available index."
         if provider.search is dbpr:
             detail = "Searches the auctioneer extract by default, or the electrical contractor extract with an electrical keyword."
-        return records, Coverage(**base, status="ok", count=len(records), detail=detail)
+        return records, Coverage(**base, status="ok" if records else "empty", count=len(records), detail=detail)

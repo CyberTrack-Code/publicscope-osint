@@ -34,7 +34,7 @@ export type Coverage = {
   provider: string;
   family: string;
   url: string;
-  status: "ok" | "cached" | "fixture" | "unavailable" | "skipped";
+  status: "ok" | "cached" | "fixture" | "empty" | "manual" | "blocked" | "unavailable" | "skipped";
   count: number;
   detail: string;
 };

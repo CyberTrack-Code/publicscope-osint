@@ -159,15 +159,17 @@ function CandidateCard({ candidate, inspect }: {
 }
 
 function CoveragePanel({ rows }: { rows: Coverage[] }) {
-  const available = rows.filter(row => ["ok", "cached", "fixture"].includes(row.status)).length;
+  const available = rows.filter(row => ["ok", "empty", "cached", "fixture"].includes(row.status)).length;
   const labels: Record<Coverage["status"], string> = {
-    ok: "Queried", cached: "From cache", fixture: "Fixture", unavailable: "Unavailable", skipped: "Skipped",
+    ok: "Live records", cached: "From cache", fixture: "Offline fixture", empty: "No matches",
+    manual: "Direct lookup", blocked: "Automated access blocked", unavailable: "Service unavailable", skipped: "Skipped",
   };
   return <details className="coverage surface">
-    <summary><strong>Source coverage</strong><span>{available} of {rows.length} available</span></summary>
+    <summary><strong>Source coverage</strong><span>{available} of {rows.length} searched</span></summary>
     <ul>{rows.map(row => <li key={row.provider}>
       <div>{sourceLink(row.url, row.provider)}<span>{row.family}</span></div>
-      <div><strong>{labels[row.status]} · {row.count}</strong><span>{row.detail}</span></div>
+      <div><strong className={`coverage-badge coverage-${row.status}`}>{labels[row.status]}
+        {["ok", "empty", "cached", "fixture"].includes(row.status) && ` · ${row.count}`}</strong><span>{row.detail}</span></div>
     </li>)}</ul>
   </details>;
 }

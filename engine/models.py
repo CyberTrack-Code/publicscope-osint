@@ -128,6 +128,7 @@ class Record(BaseModel):
     stable_id: str = ""
     co_officers: tuple[str, ...] = ()
     fields: tuple[EvidenceField, ...] = ()
+    field_sources: dict[str, Source] = Field(default_factory=dict)
 
     @field_validator("zip_code")
     @classmethod
@@ -140,7 +141,7 @@ class Coverage(BaseModel):
     provider: str
     family: str
     url: str
-    status: Literal["ok", "cached", "fixture", "unavailable", "skipped"]
+    status: Literal["ok", "cached", "fixture", "empty", "manual", "blocked", "unavailable", "skipped"]
     count: int = 0
     detail: str = ""
 

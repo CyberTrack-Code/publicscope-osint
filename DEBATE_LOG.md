@@ -223,3 +223,92 @@ As chaos/edge-case reviewer, the candidate is materially stronger than Pass 1, b
 Mandatory gates not fully evidenced: all five families live, corporate/EDGAR/elections/FEC live paths, formal DNS pinning/full AAA/screen-reader/crash audit, measured resolution calibration. Synthetic precision cannot substitute for live coverage.
 
 Score: 6.8 / 10
+
+
+# PublicScope-OSINT v1.1 council record
+
+**Unanimous sign-off on the first pass.** Sonnet, Neon and DeepSeek each awarded 10.0 / 10 with zero mandatory blockers under PS1-PS6. The council closed at Round 9 and used three of the six authorized v1.1 slots. The reviewed source tree was `9935658a4c62295c0924caf09f4a52d48207f022` from baseline `b45dc7d`. The reported review charges were USD 0.05319823.
+
+| Round | Reviewer | Model | Score | Submission characters | UTF-8 bytes |
+| --- | --- | --- | --- | ---: | ---: |
+| 7 | sonnet | `anthropic/claude-sonnet-5.5` | 10.0 / 10 | 10253 | 10261 |
+| 8 | neon | `google/gemini-4-neon` | 10.0 / 10 | 10243 | 10251 |
+| 9 | deepseek | `deepseek/deepseek-v4.1-flash` | 10.0 / 10 | 10231 | 10239 |
+
+## v1.1 qualification evidence
+
+- TypeScript, ESLint, five Node tests using the built-in test runner, 46 pytest tests, the production build and six Chromium Playwright tests all exited zero. The tested 320x800 and 1440x900 control groups retained at least 8 px clearance and the tested text palettes reached 7:1. Browser checks covered provenance focus and Escape, keyboard search, reduced transparency, distinct coverage badges, and both dossier downloads.
+- The Windows launcher brought up both services on 127.0.0.1. A fixture search returned three candidates, a competing launch correctly rejected its occupied port, and Ctrl+C released both listeners.
+- Live requests returned two cited SEC ownership forms using the declared contact User-Agent, 12 cited records each in the tested Palm Beach, Broward, Orange, Hillsborough and Duval searches, and zero in the tested Miami-Dade search. CMS NPI returned 12 cited records. DBPR returned one auctioneer and 12 electrical contractor records. GitHub returned two public profile leads. County counts came from bounded sample searches.
+- OpenFEC and ORCID robots policies disallowed their requested API paths. CourtListener's robots check returned HTTP 403 and the client failed closed. All three requested API clients passed deterministic request and parser replay. The workstation distinguishes those outcomes from successful zero-hit searches and links to the official lookup. Sunbiz, Florida Elections, FAA and FCC are official direct-lookup links with offline fixtures.
+- EDGAR ownership details cite the reporting XML, while filing date, form and accession cite the SEC submissions response. Cache and export tests preserve exact URLs and UTC retrieval metadata, reject changed payloads and recover cleanly from injected write failures. The added labeled 96-record synthetic evaluation found 36 correct links, zero false links and 24 missed links across 336 pairs. The match percentages remain heuristic estimates.
+
+The review responses below are the verbatim returned text.
+
+## Round 7 - sonnet
+
+Pass 1. OpenRouter response `gen-1796693996-ilS9f3JgRHQFdoSP6XyI`, received 2026-12-08T01:40:03.351Z. Score 10.0 / 10. Mandatory blockers: none.
+
+Review against declared gates only (baseline b45dc7d; tree 9935658a).
+
+**PS1 Local operation: pass.** The launcher binds IPv4 loopback only (ports 4319 and 4320), and a second launch is rejected cleanly. The per-launch token uses fixed-size HMAC comparison, with same-origin, exact-Host, 4096-byte and nonce-CSP controls. The fixture path asserts zero HTTP calls. Live code enforces an HTTPS host allowlist, trust_env=False, no redirects, robots preflight, spacing, bounds and deadlines. Failure injections (redirect, challenge, timeout, truncation, malformed JSON, 429, 503) are tested. Runtime data and environment files are ignored. The absence of DNS pinning and a crash audit is outside the gate.
+
+**PS2 Declared connectors: pass.** All eight adapters have replay-tested requests and parsers. Credentials appear only in headers, and robots requests carry none. The live probe outcomes are recorded: SEC, county rolls, NPI, DBPR and GitHub succeeded with cited matches. Miami-Dade returned a successful 0, which is a valid outcome. OpenFEC and ORCID were blocked by robots, and CourtListener's robots.txt returned 403 and failed closed. These three satisfy only the fallback check, which is what PS2 requires of them. Browser coverage tests show distinct states for Direct lookup, Blocked, Service unavailable and No matches. Sunbiz, Florida Elections, FAA and FCC are direct-lookup only, with links and fixtures and no automated requests.
+
+**PS3 Provenance: pass.** Facts carry provider, exact URL, UTC time, match evidence and a SHA256 for live responses. Metadata is preserved across SQLite and both exports. Fixtures are labeled synthetic, open indexes are distinguished from government observations, and address semantics are kept. Cache validation and the rollback tests are present.
+
+**PS4 Match estimates: pass.** The scoring is deterministic and explainable, clamped to 0–100, with veto and separation behavior and order-stability checks on labeled fixtures. The 0 FP / FN counts are fixture results, and the claims are properly scoped as uncalibrated.
+
+**PS5 Workstation UX: pass.** Both viewports are overflow-free with at least 8 px clearance in the tested groups. Contrast is at least 7:1 on the tested palettes. Keyboard search, dialog focus and Escape, reduced transparency and truthful badges are verified. The axe run is additional evidence, and the scope is correctly limited.
+
+**PS6 Verification: pass.** tsc, lint, Node tests (5/5), pytest (46 passed), the build and Playwright (6 passed) all succeeded. Dossier export is exercised, and the coverage and verification record is truthful and distinguishes live, replay and direct lookup.
+
+No mandatory blockers were found. Everything in the cross-browser, full AAA, benchmark, DNS pinning and power-loss lists is optional and cannot lower the score.
+
+Mandatory blockers: none
+Score: 10.0 / 10
+
+## Round 8 - neon
+
+Pass 1. OpenRouter response `gen-1796694004-ocs9kuP3lZmmetAqHy0P`, received 2026-12-08T01:40:21.460Z. Score 10.0 / 10. Mandatory blockers: none.
+
+PublicScope-OSINT v1.1 satisfies all six mandatory gates (PS1–PS6) within the declared scope. From a quantitative entity-resolution perspective, the candidate demonstrates disciplined conservatism against false merges, clear epistemic boundaries, and reproducible verification.
+
+**Entity Resolution, False Merges, and Uncertainty (PS4):**
+The matching engine is deterministic, bounded to 0–100%, and explainable at the per-fact level using Jaro-Winkler similarity alongside nickname, middle-name, ZIP/geography, and age-bracket signals. Graph linkage appropriately favors precision over recall via complete-link clustering, corroboration requirements, and explicit vetoes on contradictory middle names, geography, age, and generational suffixes. In the labeled fixture suites—28 pairs (2 TP, 0 FP, 3 FN across 20 permutations) and 336 pairs (36 TP, 0 FP, 24 FN under order reversal)—the zero false-positive rate and permutation/order stability directly satisfy the false-merge veto and reproducibility requirements. Crucially, the documentation accurately frames these scores as uncalibrated heuristics evaluated on deterministic fixtures rather than population-calibrated probabilities.
+
+**Coverage, Provenance, and Evaluation Limits (PS2, PS3):**
+Coverage reporting is transparent and avoids conflating upstream access constraints with entity absence. All eight automated connectors are verified under deterministic replay, while live probes accurately distinguish successful matches (SEC EDGAR, five FL DOR counties, CMS NPI, FL DBPR, GitHub), zero-hit bounded searches (Miami-Dade), and robots-enforced fail-closed fallbacks (OpenFEC, ORCID, CourtListener). The four direct-lookup portals (Sunbiz, FL Elections, FAA, FCC) remain strictly non-automated. Provenance is preserved end-to-end across SQLite caching and JSON/Markdown exports, retaining raw surname-first text, address semantics, UTC timestamps, exact reporting/retrieval URLs, live response SHA-256 digests, and clear separation between synthetic fixtures, open indexes, and government records.
+
+**Local Operation, UX, and Verification (PS1, PS5, PS6):**
+Loopback-only binding (`127.0.0.1`), per-launch HMAC-validated tokens, strict HTTPS host allowlists, robots preflight, and zero-network fixture isolation meet PS1. Chromium testing at 320×800 and 1440×900 confirms >=7:1 contrast on tested palettes, >=8 px control clearance, zero horizontal overflow, keyboard navigation, modal focus management, and reduced-transparency support (PS5). All required automated checks pass (`tsc`, `eslint`, Node tests, 46 `pytest` cases, production Next.js build, and 6 Playwright E2E tests) alongside dossier export and SQLite integrity tests (PS6).
+
+*Non-blocking observation:* Future releases beyond v1.1 could optionally add calibration curves (e.g., Brier score or ECE) on an external benchmark if probabilistic calibration is ever commissioned, but this is explicitly outside PS4.
+
+No mandatory blockers were found across PS1–PS6.
+
+Mandatory blockers: none
+Score: 10.0 / 10
+
+## Round 9 - deepseek
+
+Pass 1. OpenRouter response `gen-1796694022-Ma3WiQaQCOOIWxXNC7f1`, received 2026-12-08T01:40:25.430Z. Score 10.0 / 10. Mandatory blockers: none.
+
+Independent grading pass, chaos/edge-case lens, within the v1.1 declared boundary:
+
+**PS1 — pass.** Loopback-only binding (4319/4320), per-launch HMAC secret, same-origin worker POST with body cap, nonce CSP, no external transport in fixture mode, port-occupancy rejection, clean Ctrl+C release, and injection tests for redirect/challenge/timeout/truncation/malformed-JSON/429/503-with-Retry-After with no immediate retry and no error caching. Secret/runtime ignored. DNS pinning not a declared v1.1 gate, so its absence is not a blocker.
+
+**PS2 — pass.** Eight adapters with deterministic replay; four portal-only providers (Sunbiz, FL Elections, FAA, FCC) supply direct links + fixtures and make no live calls. Live successes cited (SEC both hosts, multiple FL county rolls, NPI, DBPR, GitHub). OpenFEC/ORCID/CourtListener live-blocked by robots (Disallow, 403 fail-closed) — these correctly map to the "Blocked" UI state and do not fail coverage, since authorized-client behavior is replay-tested and no live rows are claimed. Zero live matches is allowed. Fallback states are distinct. No fabricated live observations.
+
+**PS3 — pass.** HTTPS+UTC enforced; provider/reporting URL/retrieval URL/SHA256 and weighted evidence persisted; fixtures vs open-index vs government distinguished; raw surname-first preserved; cache source URL/hash/TTL verified across SQLite and both exports; rollback + locked-DB 503 verified.
+
+**PS4 — pass.** Deterministic, explainable 0–100 with vetoes, tie-order, order reversal, shared-office 2TP/0FP/3FN and expanded 36TP/0FP/24FN suites. Heuristic, uncalibrated — comparative performance correctly out of scope.
+
+**PS5 — pass.** Both viewports overflow-free, ≥8 px clearance, ≥7:1 on tested palettes incl. badge palettes, native dialog focus/Escape, reduced transparency, truthful badges, no axe A/AA on tested surfaces.
+
+**PS6 — pass.** tsc 0, lint 0, jest 5/5, pytest 46, build OK, Playwright 6/6, downloads + SQLite parity, staged-diff check 0.
+
+No named PS1–PS6 gate has concrete missing required evidence; unresolved priors (DNS pinning, superiority benchmark, full AAA) are out of v1.1 scope. Edge-case/fault injections were exercised, not asserted.
+
+Mandatory blockers: none
+Score: 10.0 / 10

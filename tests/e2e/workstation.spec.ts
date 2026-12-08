@@ -138,3 +138,30 @@ test("keyboard search, accessibility scans, and reduced transparency", async ({ 
   await expect(page.getByRole("dialog")).toBeVisible();
   expect((await analyzer().analyze()).violations.map(issue => issue.id)).toEqual([]);
 });
+
+test("blocked APIs and official portal links are distinct from an empty live result", async ({ page }) => {
+  await page.route("**/api/search", route => route.fulfill({ json: {
+    id: "coverage-fixture", mode: "live", candidates: [],
+    coverage: [
+      { provider: "Florida Sunbiz", family: "Corporations", status: "manual", count: 0,
+        url: "https://search.sunbiz.org/Inquiry/CorporationSearch/ByOfficerOrRegisteredAgent", detail: "Open the official lookup." },
+      { provider: "Federal Election Commission", family: "Campaign finance", status: "blocked", count: 0,
+        url: "https://www.fec.gov/data/receipts/individual-contributions/", detail: "Provider robots policy blocks this endpoint." },
+      { provider: "CourtListener", family: "Open indexes", status: "unavailable", count: 0,
+        url: "https://www.courtlistener.com/recap/", detail: "Provider connection failed." },
+      { provider: "CMS NPI Registry", family: "Licenses and identifiers", status: "empty", count: 0,
+        url: "https://npiregistry.cms.hhs.gov/", detail: "Bounded search of the available index." },
+    ],
+  } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Load sample" }).click();
+  await page.getByRole("radio", { name: "Live public registries" }).check();
+  await page.getByRole("button", { name: "Search records" }).click();
+  await page.getByText("Source coverage").click();
+  const rows = page.locator(".coverage li");
+  await expect(rows.filter({ hasText: "Florida Sunbiz" })).toContainText("Direct lookup");
+  await expect(rows.filter({ hasText: "Federal Election Commission" })).toContainText("Automated access blocked");
+  await expect(rows.filter({ hasText: "CourtListener" })).toContainText("Service unavailable");
+  await expect(rows.filter({ hasText: "CMS NPI Registry" })).toContainText("No matches");
+  await expect(page.getByRole("link", { name: "Florida Sunbiz" })).toHaveAttribute("href", /^https:\/\/search\.sunbiz\.org\//);
+});

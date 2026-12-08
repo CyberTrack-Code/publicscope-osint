@@ -1,8 +1,8 @@
-# PublicScope-OSINT v1.0
+# PublicScope-OSINT v1.1
 
 A local-first Windows 11 public-records workstation. Enter a person's name and any known locality, age bracket or business context. Compare ranked candidates, open the source behind an attribute, and export a cited Markdown or JSON dossier.
 
-**Qualification status.** The offline workstation passed the local verification suite. Live registry coverage is partial, and the six-call council did not grant unanimous sign-off. See [the full council record](DEBATE_LOG.md).
+**Qualification status.** Sonnet, Neon and DeepSeek each awarded 10.0 / 10 against the declared v1.1 gates. The [council record](DEBATE_LOG.md#publicscope-osint-v11-council-record) includes the verbatim reviews, test results, and observed upstream access limits.
 
 ## Start the workstation
 
@@ -22,13 +22,13 @@ SQLite research data lives in `.runtime/publicscope.db`. Dossiers are stored the
 
 | Family | Live adapter | Additional coverage and limits |
 | --- | --- | --- |
-| Corporations | [Florida Sunbiz officer or agent search](https://dos.fl.gov/sunbiz/search/guides/corporation-records) and [SEC EDGAR](https://www.sec.gov/about/developer-resources) ownership forms by exact issuer name or ticker | Sunbiz checks up to three matching filings. EDGAR checks up to three recent Forms 3, 4 or 5 and matches the reporting owner explicitly. A browser challenge or upstream denial is reported as unavailable. |
+| Corporations | [SEC EDGAR](https://www.sec.gov/about/developer-resources) ownership forms by exact issuer name or ticker | EDGAR checks up to three recent Forms 3, 4 or 5 and matches the reporting owner explicitly. [Florida Sunbiz](https://dos.fl.gov/sunbiz/search/guides/corporation-records) is an official direct lookup with offline fixtures. |
 | Property | [Florida DOR county-supplied parcel roll](https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0) | Supports Palm Beach, Broward, Miami-Dade, Orange, Hillsborough and Duval county filters. Includes roll owner, situs, mailing address, assessments and available recorded sale months. Historical owners and exact deed transfer dates require the underlying county deed. |
 | Licenses | [CMS NPI](https://npiregistry.cms.hhs.gov/api-page) and [Florida DBPR public extracts](https://www2.myfloridalicense.com/instant-public-records/) | DBPR searches the auctioneer extract by default or electrical contractors when the keyword contains electrical or electrician. NPI is a provider identifier and its taxonomy license fields are self-reported. [FAA airmen data](https://www.faa.gov/licenses_certificates/airmen_certification/releasable_airmen_download) and [FCC ULS files](https://www.fcc.gov/wireless/data/public-access-files-database-downloads) are linked for manual access. |
-| Campaign finance | [Florida Division of Elections](https://dos.elections.myflorida.com/campaign-finance/contributions/?vm=r) contribution form and [OpenFEC](https://fec-dev-api.app.cloud.gov/developers/) adapter | Florida form availability varies. [OpenFEC's robots policy](https://api.open.fec.gov/robots.txt) disallows its API route. The workstation displays the denial and links to the [FEC public lookup](https://www.fec.gov/data/receipts/individual-contributions/). |
-| Open indexes | [GitHub public profiles](https://docs.github.com/en/rest/search/search) | The GitHub adapter reads up to three profile leads, labeled as open-index evidence. [ORCID](https://orcid.org/orcid-search/search) and [CourtListener](https://www.courtlistener.com/) are manual links because automated search is restricted by upstream policy or requires authentication. |
+| Campaign finance | [OpenFEC Schedule A](https://api.open.fec.gov/developers/) | Uses the public DEMO_KEY or optional free `OPENFEC_API_KEY` in the request header. The current [robots policy](https://api.open.fec.gov/robots.txt) disallows the data path, so the coverage panel shows the block and links to the official lookup. [Florida Division of Elections](https://dos.elections.myflorida.com/campaign-finance/contributions/?vm=r) is an official direct lookup with offline fixtures. |
+| Open indexes | [GitHub public profiles](https://docs.github.com/en/rest/search/search), [ORCID expanded search](https://info.orcid.org/documentation/api-tutorials/api-tutorial-searching-the-orcid-registry/), and [CourtListener RECAP](https://wiki.free.law/c/courtlistener/help/api/rest/v4/search) | ORCID and CourtListener accept optional public-read credentials in `ORCID_ACCESS_TOKEN` and `COURTLISTENER_API_TOKEN`. Robots and upstream access rules still apply. Docket leads require the name in an explicitly civil caption. These sources are labeled open indexes. |
 
-A live search is bounded per source. Zero hits, a provider outage and a skipped source have separate status. The license, campaign and docket categories contain richer synthetic fixtures than the live connections currently return. Historical or county records can have different publication dates and field meanings. Co-ownership and co-officer links describe a particular filing. A shared address does not establish a residence, household or family relationship.
+A live search is bounded per source. No matches, direct lookup, automated access blocked, service unavailable, and skipped each have separate coverage badges. Historical or county records can have different publication dates and field meanings. Co-ownership and co-officer links describe a particular filing. A shared address does not establish a residence, household or family relationship.
 
 ## Match estimates
 

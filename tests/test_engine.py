@@ -13,8 +13,7 @@ from fastapi.testclient import TestClient
 from engine.main import FIXTURE, create_app
 from engine.models import Record, Search, Source
 from engine.registries import (
-    CMS, DBPR, FL_ELECTIONS, GITHUB, PARCEL, SUNBIZ, Registries,
-    parse_dbpr, parse_florida_finance, parse_npi, parse_parcels, parse_sunbiz_detail,
+    CMS, DBPR, GITHUB, PARCEL, Registries, parse_dbpr, parse_npi, parse_parcels,
 )
 from engine.resolve import jaro_winkler, name_similarity, resolve
 from engine.storage import Storage, markdown_escape
@@ -126,6 +125,45 @@ def test_labeled_shared_office_and_household_benchmark():
         assert pairs(permuted) == observed
 
 
+def test_labeled_nickname_and_shared_address_cohorts():
+    names = (
+        ("Robert", "Bob", "Valefinch"), ("William", "Bill", "Larkbriar"),
+        ("Michael", "Mike", "Brightquill"), ("Elizabeth", "Liz", "Willowcote"),
+        ("James", "Jim", "Wrenfield"), ("Richard", "Rick", "Finchwood"),
+        ("Joseph", "Joe", "Birchvale"), ("Margaret", "Meg", "Reedway"),
+        ("Jennifer", "Jen", "Petaltree"), ("Patrick", "Pat", "Ashcroft"),
+        ("Thomas", "Tom", "Fieldwell"), ("Katherine", "Kate", "Rosebriar"),
+    )
+    true_links = false_links = missed_links = 0
+    for formal, nickname, surname in names:
+        label = Source(provider="Example initial publisher", url="https://publicscope.example/golden/initial",
+                       retrieved_at=NOW, kind="synthetic fixture")
+        second = label.model_copy(update={"provider": "Example second publisher", "url": "https://publicscope.example/golden/second"})
+        common = dict(address="8 Example Road", address_kind="business", city="Orlando", state="FL", zip_code="32801")
+        data = [
+            ("a1", "A", f"{formal} Harper {surname} Jr", label, 1980, "", common),
+            ("a2", "A", f"{nickname} Harper {surname} Jr", second, 1980, "", common),
+            ("a3", "A", f"{formal} H {surname}", second, None, "", common),
+            ("b1", "B", f"{formal} Harper {surname} Sr", label, 1950, "", common),
+            ("b2", "B", f"{nickname} Harper {surname} Sr", second, 1950, "", common),
+            ("c1", "C", f"{formal} {surname}", label, None, "", common),
+            ("d1", "D", f"{formal} Jordan {surname}", label, 1985, f"example-{surname}", {}),
+            ("d2", "D", f"{nickname} J {surname}", label, 1985, f"example-{surname}", {}),
+        ]
+        query = Search(full_name=f"{formal} {surname}", city="Orlando", state="FL")
+        rows = [Record(key=k, source=s, name=n, birth_year=y, stable_id=i, **context)
+                for k, _, n, s, y, i, context in data]
+        expected = {frozenset((a[0], b[0])) for a, b in combinations(data, 2) if a[1] == b[1]}
+        observed = {frozenset((a.key, b.key)) for _, cluster in resolve(query, rows, year=2026)
+                    for a, b in combinations(cluster, 2)}
+        true_links += len(expected & observed)
+        false_links += len(observed - expected)
+        missed_links += len(expected - observed)
+        assert observed == {frozenset((a.key, b.key)) for _, cluster in resolve(query, rows[::-1], year=2026)
+                            for a, b in combinations(cluster, 2)}
+    assert (true_links, false_links, missed_links) == (36, 0, 24)
+
+
 def test_offline_does_not_use_registry_network(tmp_path):
     calls = []
     mock = httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(404))
@@ -143,29 +181,6 @@ def test_offline_does_not_use_registry_network(tmp_path):
         "Corporations", "Property", "Licenses and identifiers", "Campaign finance", "Open indexes",
     }
     assert all(item.status == "fixture" and item.count for item in coverage)
-
-
-def test_corporation_detail_maps_officer_status_and_peer():
-    url = SUNBIZ + "/Inquiry/CorporationSearch/SearchResultDetail?aggregateId=example"
-    body = """
-    <div class=detailSection>
-      <div class=corporationName><p>Florida LLC</p><p>Example Heron LLC</p></div>
-      <div class=filingInformation><label>Document Number</label><span>L000000</span>
-         <label>Status</label><span>ACTIVE</span><label>Date Filed</label><span>04/01/2026</span></div>
-      <div class=principalAddress><div>17 Example Heron Lane</div></div>
-      <div class=registeredAgentName><span>Registered Agent Name & Address</span>Example Counsel<br><div>Boca Raton, FL 33432</div></div>
-      <div class=officerDirector><span>Officer/Director Detail</span>
-        <span>Title MGR</span><br>Valefinch, Robert Miles<br><div>17 Example Heron Lane<br>Boca Raton, FL 33432</div>
-        <span>Title P</span><br>Brightquill, Evelyn<br><div>2 Example Lane</div>
-      </div>
-    </div>"""
-    record, = parse_sunbiz_detail(page(url, body), QUERY)
-    facts = {fact.label: fact.value for fact in record.fields}
-    assert facts["Business name"] == "Example Heron LLC"
-    assert facts["Filing status"] == "ACTIVE"
-    assert facts["Registered agent"] == "Example Counsel"
-    assert facts["Co-officer on filing"] == "Brightquill, Evelyn"
-    assert record.source.url == url
 
 
 def test_parcel_preserves_roll_subject_and_address_semantics():
@@ -194,19 +209,6 @@ def test_npi_and_dbpr_preserve_different_verification_semantics():
     csv_row = "48,AE,\"Valefinch, Robert M\",,,17 Example Heron Lane,,,Boca Raton,FL,33432,60,EX01,C,A,02/01/2020,,09/20/2027,,,AE888,"
     dbpr_record, = parse_dbpr(page(f"{DBPR}/extracts/example.csv", csv_row), QUERY, "Auctioneers")
     assert {fact.value for fact in dbpr_record.fields} >= {"AE888", "Auctioneers", "09/20/2027"}
-
-
-def test_florida_finance_keeps_exact_endpoint_and_omits_missing_fields():
-    url = FL_ELECTIONS + "/cgi-bin/contrib.exe"
-    fixture = """
-    <table><tr><th>Contributor Name</th><th>Amount</th><th>Filing ID</th><th>Occupation</th><th>City</th></tr>
-    <tr><td>Valefinch, Robert</td><td>$45.70</td><td>EX-22</td><td>Analyst</td><td>Boca Raton</td></tr></table>
-    """
-    row, = parse_florida_finance(page(url, fixture), QUERY)
-    assert row.source.url == url
-    assert row.city == "Boca Raton"
-    assert "EX-22" in [item.value for item in row.fields]
-    assert not any(item.label == "Reported employer" for item in row.fields)
 
 
 def test_public_index_parser_ignores_profile_url_from_untrusted_payload():
@@ -254,7 +256,7 @@ def test_transport_rejects_redirect_and_blocks_challenge(monkeypatch):
 
     def handler(request):
         called.append(str(request.url))
-        if request.url.host == "search.sunbiz.org":
+        if request.url.host == "www.courtlistener.com":
             return httpx.Response(403, headers={"cf-mitigated": "challenge"})
         if request.url.path == "/robots.txt":
             return httpx.Response(404)
@@ -266,11 +268,11 @@ def test_transport_rejects_redirect_and_blocks_challenge(monkeypatch):
             with pytest.raises(UpstreamError, match="HTTP 302"):
                 await network.get(f"{CMS}/api")
             with pytest.raises(UpstreamError, match="challenge"):
-                await network.get(f"{SUNBIZ}/inquiry")
+                await network.get("https://www.courtlistener.com/api/rest/v4/search/")
         finally:
             await network.close()
     asyncio.run(run())
-    assert called == [f"{CMS}/robots.txt", f"{CMS}/api", f"{SUNBIZ}/robots.txt"]
+    assert called == [f"{CMS}/robots.txt", f"{CMS}/api", "https://www.courtlistener.com/robots.txt"]
 
 
 def test_cache_preserves_retrieval_timestamp_and_expiration(tmp_path):

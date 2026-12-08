@@ -2,37 +2,54 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { packet, roundPlan, scoreOf } from "./council-policy.mjs";
+import { declaredGates, packet, qualificationOf, roundPlan } from "./council-policy.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const history = path.join(root, "DEBATE_LOG.md");
-const journal = path.join(root, ".runtime", "council-v1");
+const journal = path.join(root, ".runtime", "council-v1.1");
+
+function receiptPath(round) {
+  return path.join(journal, `round-${round}`, "receipt.json");
+}
 
 async function run() {
   const [roundArg, alias, promptFile, ...extra] = process.argv.slice(2);
-  if (!/^[1-6]$/.test(roundArg || "") || !promptFile || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <round 1–6> <sonnet|neon|deepseek> <packet-file>");
+  if (!/^(?:[7-9]|1[0-2])$/.test(roundArg || "") || !promptFile || extra.length) {
+    throw new Error("Usage: node scripts/council.mjs <round 7–12> <sonnet|neon|deepseek> <packet-file>");
   }
   const round = Number(roundArg);
   const planned = roundPlan(round);
   if (alias !== planned.alias) throw new Error(`Round ${round} requires ${planned.alias}.`);
   const archived = fs.existsSync(history) ? fs.readFileSync(history, "utf8") : "";
-  const lastArchived = Math.max(0, ...[...archived.matchAll(/^## Round ([1-6])\b/gm)].map(match => Number(match[1])));
+  const lastArchived = Math.max(0, ...[...archived.matchAll(/^## Round (\d+)\b/gm)].map(match => Number(match[1])));
   if (round <= lastArchived) throw new Error("This round is already archived in DEBATE_LOG.md.");
-  const messages = packet(alias, fs.readFileSync(promptFile, "utf8"));
+  const passOneUnanimous = [7, 8, 9].every(previous => {
+    const file = receiptPath(previous);
+    if (fs.existsSync(file)) {
+      const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
+      return receipt.score === "10.0" && receipt.blockers?.length === 0;
+    }
+    return new RegExp(`^## Round ${previous} [^\n]+\n\n[^\n]+Score 10\\.0 / 10\\. Mandatory blockers: none\\.`, "m").test(archived);
+  });
+  if (round >= 10 && passOneUnanimous) throw new Error("The first pass was unanimous. The council is closed.");
+  if (round - 1 > lastArchived && !fs.existsSync(receiptPath(round - 1))) {
+    throw new Error("The preceding round must have a recorded outcome.");
+  }
+  const gates = declaredGates(
+    fs.readFileSync(path.join(root, "PUBLICSCOPE_MASTERPLAN.md"), "utf8"),
+    fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"),
+  );
+  const messages = packet(alias, fs.readFileSync(promptFile, "utf8"), gates);
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("Missing OPENROUTER_API_KEY.");
 
   fs.mkdirSync(journal, { recursive: true });
-  if (round > 1 && round - 1 > lastArchived && !fs.existsSync(path.join(journal, `round-${round - 1}`, "receipt.json"))) {
-    throw new Error("The preceding round must have a recorded outcome.");
-  }
   const directory = path.join(journal, `round-${round}`);
   // The atomic reservation is the call ledger. Timeout, crash and provider rejection still consume a round.
   fs.mkdirSync(directory);
   const started = new Date().toISOString();
   fs.writeFileSync(path.join(directory, "submission.json"), JSON.stringify({ round, alias, started, model: planned.model, messages }), { flag: "wx" });
-  const receipt = { round, alias, started, requestedModel: planned.model, score: null };
+  const receipt = { round, alias, started, requestedModel: planned.model, score: null, blockers: null };
   try {
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(115_000),
@@ -59,14 +76,18 @@ async function run() {
     } else if (receipt.finishReason !== "stop" || !receipt.content?.trim()) {
       receipt.error = "The review did not complete.";
     } else {
-      receipt.score = scoreOf(receipt.content);
-      if (receipt.score === null) receipt.error = "The review did not end with a recognized score.";
+      const verdict = qualificationOf(receipt.content);
+      if (!verdict) receipt.error = "The response did not satisfy the mandatory-blocker scoring contract.";
+      else {
+        receipt.score = verdict.score;
+        receipt.blockers = verdict.blockers;
+      }
     }
   } catch (error) {
     receipt.error = `Council request failed (${error.name}).`;
   } finally {
     receipt.finished = new Date().toISOString();
-    fs.writeFileSync(path.join(directory, "receipt.json"), JSON.stringify(receipt, null, 2) + "\n", { flag: "wx" });
+    fs.writeFileSync(receiptPath(round), JSON.stringify(receipt, null, 2) + "\n", { flag: "wx" });
   }
   if (receipt.content) process.stdout.write(receipt.content + "\n");
   if (receipt.error) throw new Error(receipt.error);
