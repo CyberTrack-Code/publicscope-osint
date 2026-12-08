@@ -445,3 +445,263 @@ OpenRouter response `gen-1796695273-wMeauWFbDMmoMITKGBa3`, received 2026-12-08T0
 
 Mandatory blockers: none
 Score: 10.0 / 10
+
+
+# PublicScope-OSINT V2 architecture council
+
+Baseline c201f8b. The tracked history and local council ledgers end at Round 12. Round 13 is outside the V2 slate. These reviews assess the blueprint against PS1 through PS6. Implementation qualification requires separate evidence.
+
+**Architecture qualified unanimously.** Sonnet, Neon and DeepSeek each awarded 10.0 / 10 with zero mandatory blockers in both passes. Six outbound attempts completed, ending at Round 19. The largest submission was 10,833 characters and 10,873 UTF-8 bytes. OpenRouter reported USD 0.148512535 in charges. The published blueprint is the Pass 2 submission. The optional observations in that pass remain in the verbatim record for implementation.
+
+### Pass 1 submission
+
+Blueprint SHA-256 6e31ec096a570f67b4d95333d2618b5431dc45d985d8eae7e7eed39988b23305. The full blueprint was submitted with the architecture rubric and each reviewer persona.
+
+## Round 14 - sonnet
+
+Reserved 2026-12-08T15:09:37.950Z for anthropic/claude-sonnet-5.5. Submission 10831 characters, 10871 UTF-8 bytes. Message SHA-256 7b2ae4dbc6ab76da71d6c865bb40624c946a6a0bd53b9ddb6074ed5768b7cbeb.
+
+Received 2026-12-08T15:09:51.559Z. HTTP 200. Response ID gen-1796742578-9vAvTDJGvHj9C8YoyRek. Returned model anthropic/claude-sonnet-5.5. Finish stop. Cost USD 0.024842. Recorded 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 df535e48184636c9241b858fb2d3400ace8a7a8761e3dd786fb6350a304d4209, 4555 bytes).
+
+~~~text
+**Review: PublicScope-OSINT V2 (Pass 1, Security/UI), architecture only**
+
+**Gate assessment**
+
+- **PS1 Local boundary: pass.** Per-field egress allowlist, minimum-necessary transmission (name/locality or public ID), streets kept local, explicit live start, fixture isolation, manual-only social, loopback/same-origin/per-launch secret, and adversarial outbound test requirements are all specified. Suppressed fields cannot be recovered through other sources, which closes the derived-pivot egress path.
+- **PS2 Discovery and policy: pass.** Hops, budgets, deadlines, concurrency, dedup and truncation reporting are bounded. Each H1 provider has a viable path or a manual fallback. Brave is disabled by default. Robots and terms fail closed. Denial, rate-limit, timeout, zero-hit and saturation replays are required, and reachability is reported separately.
+- **PS3 Provenance: pass.** Node and edge citations carry the full field set. Generated hypotheses derive citations from members. Parity is required from raw record to display and export, including cache, index leads and withheld fields.
+- **PS4 Resolution: pass.** Merging requires pairwise authoritative IDs or an explicit cross-reference. Vetoes, no weight transfer, a sparse cap, a ban on score-only promotion, and A–B–C bridge and copied-claim tests guard against false merges. The 60-case corpus has quantified thresholds (≥90% recall on 40, zero false merges, abstain on all 20).
+- **PS5 Accessibility: pass.** Viewports, overflow, spacing, focus, modal return, text graph equivalent and 7:1 composite contrast with glass and solid modes are all testable.
+- **PS6 Verification: pass.** Toolchain, logs, live/replay/manual separation and the six archived reviews are specified. Qualification is correctly deferred to actual receipts.
+
+**Attack results (no mandatory blockers)**
+
+- *Data egress:* Search terms and the DuckDuckGo shortcut are shown before the operator opens them, with no automatic SERP fetch. Snippets carry zero weight. Sparse live is off pending verification.
+- *Provider rules:* FEC restrictions, the SEC User-Agent and cross-host pacing, DEMO_KEY limits, `Retry-After` and quota reset are covered. Per-provider concurrency of 1 plus a global cap of 2 is consistent.
+- *False merges:* Co-roles, shared addresses and handles are leads with zero union weight. Mirrors are deduplicated by originating assertion.
+- *Operator clarity:* The UI shows competing names, why matched, hop trail, coverage and the uncalibrated score with its factors.
+
+**Optional improvements (non-blocking)**
+
+1. **Alias collisions:** `Alex` → `Alexander` and `Alexandra` crosses genders and can inflate the competing-leads list. Show the alias used on each card and let the operator deselect one alias before the second search.
+2. **Egress preview:** Add a pre-dispatch panel listing exact outbound parameters per provider for each hop, with a one-click abort. This makes PS1 operator-visible rather than only test-verified.
+3. **Dispatch accounting:** Say whether the 24-dispatch cap reserves slots for H2/H3 so H1 pagination cannot starve corroboration. Reserve a floor, for example 8 for H2 and 4 for H3.
+4. **Pagination ordering:** The ranking rule "distinct seeds ahead of repeat rows" can bury a strong exact match on page 2. Define how the two-page cap interacts with it, and surface "page 2 not fetched" in coverage.
+5. **Score display:** The 0–100 score may be read as a probability even with the "uncalibrated" label. Consider a banded label (lead / corroborated / authoritative) as the primary indicator and the number as secondary.
+6. **Cache and policy expiry:** Define cache invalidation when provider policy expires or terms change, so cached data from a now-disallowed provider is hidden or flagged.
+7. **Retention and export:** State a default retention period and a purge action for `.runtime/publicscope.db` and dossiers. FEC-derived exports are default off, so show why in the UI.
+8. **Locality ambiguity:** The prompt for state, county or ZIP should explain why it is asked, to avoid operators guessing and inadvertently widening scope.
+9. **Visual cues:** Add non-color indicators (icon and text) for live, replay, cache and manual states so the distinction survives color-vision differences and the solid modes.
+
+**Proposed concise fixes**
+
+- Add the egress preview, dispatch floors and cache-expiry rule to §2 and §3, and add one test each under PS1, PS2 and PS3.
+- Add an alias-deselect control to §1 and its e2e test.
+
+Mandatory blockers: none
+Score: 10.0 / 10
+~~~
+
+## Round 15 - neon
+
+Reserved 2026-12-08T15:09:51.560Z for google/gemini-4-neon. Submission 10833 characters, 10873 UTF-8 bytes. Message SHA-256 34d12c7c47472a0ea72fe426918ad9b7bc2dd8a754007d37793cc8890fa7380b.
+
+Received 2026-12-08T15:10:17.728Z. HTTP 200. Response ID gen-1796742591-rVLkg5HfUnNteQ1eR5Jt. Returned model google/gemini-4-neon. Finish stop. Cost USD 0.053292. Recorded 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 802618f7c3aedd860677e91c4efd2ce8f3f15615a218e2a0efa740ad8bf16895, 3795 bytes).
+
+~~~text
+### Entity-Resolution Architecture Review (Pass 1)
+
+The V2 blueprint is architecturally sound against **PS1–PS6** with **no mandatory blockers**. From an entity-resolution perspective, it closes the primary failure modes that typically corrupt sparse OSINT pipelines:
+
+- **No transitive bridge merges (PS4):** Requiring every cross-pair in a candidate merge to independently share an authoritative subject ID (same namespace) or explicit subject-bound cross-reference—combined with hard vetoes on conflicting IDs, suffixes, middle names, and birth facts—blocks A–B–C chaining and shared-address/co-role false positives.
+- **Controlled fanout and weak-evidence gating (PS2, PS4):** Hard budgets (5 H2 branches, 2 H3 branches, 24 dispatches, 30 s deadline), cross-hop request deduplication, strict H3 gating on independent H2 direct subject corroboration, and a 40-point sparse-only cap prevent noisy expansion and score inflation from copied claims or snippets.
+- **Provenance and boundary discipline (PS1, PS3):** Separating people, accounts, instruments, parcels, and typed places, preserving field-level redaction and originating-assertion lineage, and keeping social/SERP lookups manual-only satisfy local boundary and raw-to-export parity requirements.
+- **Accessibility and verification (PS5, PS6):** The frozen 60-case synthetic benchmark (with permutation invariance), WCAG 1.4.6 7:1 contrast targets, keyboard/text-graph requirements, and explicit receipt separation between live, replay, and manual coverage are well-specified.
+
+---
+
+### Optional Improvements (Non-Blocking)
+
+1. **Clarify "floor" in hop-decay scoring (§4):**
+   - *Issue:* "Floor inherited support at multipliers 1.0, 0.8 and 0.6 for H1–H3" can be read either as `math.floor(weight * multiplier)` (integer truncation) or as a lower bound.
+   - *Fix:* State explicitly: `integer_weight = floor(base_factor * hop_multiplier)` with `hop_multiplier ∈ {1.0, 0.8, 0.6}`.
+
+2. **Define the exact H1-to-H2 seed-selection tie-breaker under saturation (§1, §2, PS4):**
+   - *Issue:* H1 ranks distinct seeds ahead of repeat rows and orders by evidence tier, provider, record key, and pivot key, while H2 caps at 5 branches. When a common first name + city yields >5 distinct H1 seeds with identical evidence tier, provider-name ordering could bias which 5 seeds enter H2 and affect the ≥90% top-five seed recall metric.
+   - *Fix:* Specify that H1 seed selection prioritizes literal given-name matches over alias matches, then exact municipality/ZIP locality matches, before falling back to deterministic `(evidence_tier, provider, record_key, pivot_key)` ordering, and explicitly surface "capped competing seeds" in the UI when >5 distinct seeds tie.
+
+3. **Distinguish "abstain" vs. "competing leads" in UI and API contracts (§1, §4, PS4):**
+   - *Issue:* PS4 requires abstaining on all 20 ambiguous/negative cases, while §1 returns competing leads on cap/tie ambiguity. Without an explicit status enum, the UI could blur a zero-evidence abstain with a multi-candidate disambiguation prompt.
+   - *Fix:* Emit an explicit resolution state (`resolved`, `provisional_leads`, `abstained_ambiguous`, `abstained_no_match`) on the run summary and Person Card header so operators immediately see why no identity was promoted.
+
+4. **Make middle-name/suffix veto rules explicit for initial-vs-full tokens (§4):**
+   - *Issue:* "Conflicting ... middle names" can over-veto when one record publishes `J.` and another publishes `James`.
+   - *Fix:* Specify that a middle initial matching the prefix of a full middle name is compatible (non-vetoing, zero bonus), whereas mismatched initials (`J.` vs `M.`) or mismatched full middle names (`James` vs `John`) trigger a hard veto.
+
+Mandatory blockers: none
+Score: 10.0 / 10
+~~~
+
+## Round 16 - deepseek
+
+Reserved 2026-12-08T15:10:17.729Z for deepseek/deepseek-v4.1-flash. Submission 10821 characters, 10861 UTF-8 bytes. Message SHA-256 67be944c1c3d3b1f60f4a488d58790251ffe28467e9d5e7e7f47a32079738eae.
+
+Received 2026-12-08T15:10:24.587Z. HTTP 200. Response ID gen-1796742617-Be4eHQQ2FXOFx7EzXXHo. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.001044435. Explicit score 10.0 / 10. Mandatory blockers none. The reviewer placed the verdict before the analysis.
+
+Verbatim response (UTF-8 SHA-256 1d40cbb9b14599c3a1f63af1d4e579fde5dd820cfe66a9e4b92cb2204d928743, 3746 bytes).
+
+~~~text
+Mandatory blockers: none
+
+Score: 10.0 / 10
+
+Optional improvements (not gate-failing):
+
+1. **§2 budget arithmetic vs §3 manual handoff.** 24 dispatches, 2 pages/provider/hop, 5 H2 / 2 H3 branches, and 3 tokens can interact so that page 2 of a provider is often truncated by deadline before §3's manual search shortcut is surfaced. Fix: define an explicit "manual handoff" counter decremented at branch creation, and reserve 2 dispatches for robots.txt preflight so truncation is deterministic and reported rather than deadline-dependent.
+
+2. **§1 alias pinning under §2 dedup.** `(provider, route, normalized parameters)` dedup can collapse a literal-name dispatch and an alias dispatch when normalization maps both to the same string after §1 NFKC/alias rules. Fix: include `query_mode ∈ {literal, alias_1, alias_2}` in the dedup key so two pinned aliases are never silently merged.
+
+3. **§4 merge veto vs §1 ambiguity cap.** The sparse-only cap of 40 and the merge rule ("every cross-pair independently has a shared authoritative subject ID") are correct, but the blueprint does not state what happens when one cross-pair is authoritative and another is unknown (not contradictory). Fix: state explicitly that unknown ≠ qualifying; clusters stay separate until every cross-pair qualifies, otherwise A–B–C bridges can silently join via the known edge.
+
+4. **§3 Brave disabled state and §2 coverage.** "Fail closed for expired/unclear permission" is stated, but coverage reporting does not name a distinct `policy_disabled` state separate from `blocked`. Fix: add `policy_disabled` and `terms_unreviewed` to the §3 state enumeration so §2 coverage cannot conflate a permission refusal with a network denial.
+
+5. **§5 PS5 glass contrast.** `rgba(255,255,255,0.82)` over `#38BDF8`/`#0284C7` accents and navy ink is asserted at 7:1 on audited composites but the blueprint does not bind the audit to a specific composite set. Fix: enumerate the exact composite pairs (glass over each accent, glass over navy ink, glass over OS solid) so the PS5 receipt is reproducible.
+
+6. **§2 SEC pacing across hosts vs global 2-concurrent / 1-per-provider.** "Pacing across SEC hosts" and "strictest provider/configured rate across runs" can conflict when `www.sec.gov` and `data.sec.gov` are treated as one provider for concurrency but two hosts for pacing. Fix: state the pacing key (host) and concurrency key (provider) explicitly to avoid an ambiguous strictest-wins resolution.
+
+7. **§4 provenance for index leads.** §3 says snippets "supply no facts or pivots" and index-observed links are evidence only as link records; §4 requires node/edge citations for generated hypotheses. Fix: state that a §3 index lead produces a `lead` node with the retrieval URL and target URL but no identity-edge eligibility, so §4 clustering cannot consume it.
+
+8. **§2 cancellation partial snapshot vs §5 diff checks.** "Commits a labeled partial snapshot" on cancellation is defined, but §5 diff checks do not name a partial-snapshot fixture. Fix: add one fixture that cancels mid-H2 and one that cancels mid-H3 to freeze partial-snapshot semantics across migrations.
+
+None of the above are mandatory blockers under PS1–PS6: PS1 boundaries, PS2 policy/bounded hops, PS3 provenance parity, PS4 frozen 60-case resolution with zero false merges and abstention, PS5 accessibility floors, and PS6 verification receipts are all specified as design requirements with the necessary invariants (field allowlists, per-hop barriers, cross-pair authoritative-ID merge veto, 7:1 composite text, and log/receipt distinction). The blueprint therefore earns 10.0 as architecture; implementation qualification still depends on the receipts §5 already demands.
+~~~
+
+### Pass 1 revisions
+
+- Alias controls and attribution, deterministic literal/locality ranking after admitted pages, tied-seed abstention, explicit result states and exact integer hop decay.
+- Preflight recipients and field categories, visible queued terms and Stop, per-hop dispatch budgets including robots, page-skip coverage, independent manual handoff and cancel-at-hop replay. Identical outbound requests run once with every variant tag retained.
+- Policy expiry and purge, separate policy/robots outcomes, per-host pacing with an SEC aggregate cap, and index lead nodes excluded from identity edges.
+- Complete-link unknown-pair rejection, initial compatibility, a frozen positive H3 case alongside negative fixtures, exact glass composites, and text/icon coverage labels.
+
+### Pass 2 submission
+
+Blueprint SHA-256 cc23f59c731ddf1ff35f496b07240d65430c265b39c831a4a82d3e9adf498db8. The full blueprint was submitted with the architecture rubric and each reviewer persona.
+
+## Round 17 - sonnet
+
+Reserved 2026-12-08T15:13:07.337Z for anthropic/claude-sonnet-5.5. Submission 10644 characters, 10681 UTF-8 bytes. Message SHA-256 dad367c55111b9753fe7e4d6be271be6fe43cfad6404e6232eb24b232fd30f41.
+
+Received 2026-12-08T15:13:18.109Z. HTTP 200. Response ID gen-1796742787-EdQG3dFgEPfoVmv1PvY7. Returned model anthropic/claude-sonnet-5.5. Finish stop. Cost USD 0.019946. Recorded 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 30e0c95d45f310947ac1a0df7dabc31889200567c06c2a82df4673577bb81ec9, 3220 bytes).
+
+~~~text
+**Review: PublicScope-OSINT V2 (Pass 2, security/UI), architecture only**
+
+**Verdict:** The design is rigorous on egress, provider terms, merge safety and operator clarity. I attacked each area and found no design that fails a gate as written.
+
+**Attack results**
+
+- **Data egress (PS1):** Egress is covered by the preview with Stop, minimum name/locality/public ID, and street kept local. Per-field permissions carry through pivots. The design also fixes HTTPS routes, public addresses only, no redirects and bounded bodies. Replay and manual hosts make no app-initiated network calls, and FEC derived egress/export is disabled by default. Pass.
+- **Provider rules (PS1/PS2):** Permissions are versioned and fail closed when stale. Robots checks use the actual UA, SEC pacing takes the tighter limit, and quota and cooldown persist across restarts. Brave and DEMO_KEY use is gated. Search-engine results stay as leads with zero merge weight. Pass.
+- **False merges (PS4):** Merging requires pairwise authoritative IDs or an explicit cross-reference. Unknown pairs fail, with vetoes and lineage dedup. Sparse-only scores are capped at 40. The tests cover bridges, shared offices, duplexes, same handles and copies. Pass.
+- **Operator clarity (PS5):** The design shows the matched variant and competing leads. It uses status-first display, distinct unavailable states, text labels with icons, a text graph, and contrast audits across glass and solid modes. Pass.
+- **Provenance and cache (PS3):** Policy is reapplied at cache read, display and export. Purge is local, and replay is isolated. Pass.
+
+**Optional improvements (non-blocking)**
+
+1. **Preview binding:** Hash the previewed query set and bind it to dispatch, so any later drift forces a re-preview. Add a PS1 test asserting that dispatched queries equal previewed queries.
+2. **Alias tie-break:** The ≥36/40 first-five metric could hide the hit-rate cost of alias deselection. Report literal-only and alias-assisted recall separately.
+3. **Cap transparency:** When ties at the branch cap block pivots, record the reason code in the export so a downstream reader sees why the branch was not expanded.
+4. **Manual-link privacy:** Show a one-line notice that opening a DuckDuckGo or social link discloses the query to that third party, since the app does not control it after the click.
+5. **Contrast fallback:** Pre-declare the solid-white fallback as the default for any text state that fails 7:1, so a failed audit cannot ship in glass mode.
+6. **Purge verification:** Add a PS3 test that SQLite free pages and WAL files are cleared after purge (VACUUM/checkpoint), not just rows deleted.
+7. **Clock safety:** Specify that the as-of UTC and the monotonic deadline come from separate clocks, and that expiry checks use the as-of UTC rather than wall-clock drift.
+
+**Concise fixes if the owner wants them folded in:** add the preview-hash binding to §2, the VACUUM/WAL purge test to PS3, and the alias-split recall metric to PS4. None of these is a gate failure.
+
+**Scope note:** This grades the design only. Per PS6, implementation still needs receipts (test logs, six archived reviews, live/replay/manual labeling).
+
+Mandatory blockers: none
+Score: 10.0 / 10
+~~~
+
+## Round 18 - neon
+
+Reserved 2026-12-08T15:13:18.110Z for google/gemini-4-neon. Submission 10646 characters, 10683 UTF-8 bytes. Message SHA-256 6f2daa71090e50d68a21186e3636446140908ddc9d85668b9fd12105c5908588.
+
+Received 2026-12-08T15:13:45.215Z. HTTP 200. Response ID gen-1796742798-949i0MZiWAPkdNe4KsEv. Returned model google/gemini-4-neon. Finish stop. Cost USD 0.048117. Recorded 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 46d4d127e2c7b77f697b2cc923005c62be03fedb6dfd89cc28df5c413933ce1e, 3273 bytes).
+
+~~~text
+### Architectural Review (Pass 2 — Entity Resolution)
+
+The blueprint is architecturally sound across PS1–PS6 and directly neutralizes the primary entity-resolution failure modes in sparse OSINT: weak-evidence promotion, transitive A–B–C false merges, noisy fanout, and misleading confidence UI.
+
+- **Weak evidence & merge rigor (§4, PS4):** Requiring all cross-pairs in a merged component to independently share a namespaced authoritative person ID or explicit subject cross-reference prevents transitive bridge merges. Explicitly stripping union weight from co-roles, shared addresses, equal handles, copied claims, intermediaries, and document IDs—combined with lineage deduplication and hard vetoes on ID/middle/suffix/birth conflicts—eliminates weak-evidence conflation.
+- **Noisy fanout & ranking (§1–§2, PS2):** Bounding sparse expansion to literal plus two operator-deselectable aliases, 2 pages/provider/hop, 12/8/4 dispatches, 5 H2 branches, and 2 H3 branches keeps fanout strictly bounded. Freezing frontiers at hop barriers and blocking tied pivots that cross the branch cap prevents arbitrary truncation of competing leads.
+- **Metrics & UI clarity (§4–§5, PS4–PS5):** Capping sparse-only evidence at 40, decoupling scores from promotion authority, displaying the 0–100 score as uncalibrated and secondary to the four explicit resolution states (`corroborated`, `provisional`, `abstained ambiguous`, `abstained no-match`), and freezing a 40+20 benchmark (including cap misses and permutation invariance) before tuning directly prevents metric gaming and UI overstatement.
+
+No mandatory blockers were found against PS1–PS6.
+
+### Optional Improvements
+
+1. **Clarify semantic tie-blocking vs. deterministic sort (§1):** §1 ranks seeds by evidence tier, literal-before-alias, municipality/ZIP specificity, and then stable provider/record/pivot keys, while also stating that ties crossing the branch cap block tied pivots. *Fix:* Explicitly specify that tie-blocking evaluates equality on the semantic tuple *before* applying the stable display tie-breaker; otherwise, the stable key will break all ties and prevent the cap-boundary block from firing.
+2. **Define multi-record card score aggregation (§4):** §4 defines pair scoring and max-per-factor rules, which is clear for pairs but slightly implicit for a merged multi-record card. *Fix:* State explicitly that a merged card's 0–100 score is computed via max-per-factor over the union of admitted evidence in the component (preserving permutation invariance).
+3. **Tighten middle-name veto boundary (§4):** §4 notes that disagreeing published middles veto while a compatible middle initial adds zero. *Fix:* Explicitly note that an incompatible initial (e.g., `J` vs. `K`) triggers the veto, whereas a compatible initial (`J` vs. `James`) neither vetoes nor awards the 10-point middle/suffix factor.
+4. **Surface cap-blocked tie state in UI (§1, §5):** When ties at the 5-branch H2 cap block pivots, operators need to distinguish "not expanded due to tie" from "no corroboration found." *Fix:* Add an explicit UI label/reason (`blocked by tie at cap`) on affected competing cards alongside the prompt for surname, ZIP, or employer.
+
+Mandatory blockers: none
+Score: 10.0 / 10
+~~~
+
+## Round 19 - deepseek
+
+Reserved 2026-12-08T15:13:45.215Z for deepseek/deepseek-v4.1-flash. Submission 10634 characters, 10671 UTF-8 bytes. Message SHA-256 1d0af5a9eb787564e128c8077fa519e9c6dd370676e7ad6751312af115c6bd6a.
+
+Received 2026-12-08T15:13:50.991Z. HTTP 200. Response ID gen-1796742825-n5Pq4NrOZrICNub77sQh. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.0012711. Recorded 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 e234c5d928bdcada859d87e4877c36409f6c683918dc2cc83eddf6c0599e6a9f, 4512 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+## 1. Gate-by-gate verdict
+
+**PS1 Boundary — pass.** Loopback only, launch-secret POST, same-origin, replay/manual network-off, allowlisted egress, photo/export guards, preview+Stop. No design-level escape.
+
+**PS2 Discovery — pass.** Replay matrix covers unsupported filters, robots, cooldown, timeout, zero hits, saturation, H2/H3 cancel. Reserve dispatches (12/8/4) count robots, failures, cancels; late writes discarded at barrier. Bounded body/time, fixed HTTPS, no redirects, no proxy rotation, no auth/cookies. FEC street absence handled. Manual-only for TikTok/Reddit.
+
+**PS3 Provenance — pass.** Every node/edge carries publisher, record/field, exact HTTPS source/retrieval, UTC, observed dates, policy, lineage, hop parent, hash, live/replay/cache. Policy re-applied at read, display, export. 30-day cap with local purge, snapshot isolation, replay isolation.
+
+**PS4 Resolution — pass.** Truth set frozen before tuning (40 discoverable, 20 ambiguous), ≥36/40 true seeds in top five, zero false merges, H3 chain explicit, abstention on all 20, permutation-stable. Merge gated on namespaced authoritative ID or explicit subject cross-reference; unknown pairs fail; conflict and suffix/middle/birth vetoes present. Factor caps 100; missing = 0, never shifts; sparse-only capped at 40; scores never authorize promotion; 0–100 uncalibrated secondary.
+
+**PS5 Accessibility — pass.** 320×800 and 1440×900, zero overflow, ≥8px groups, keyboard focus/return, text graph, alias controls, WCAG 1.4.6 7:1 audited against the specific glass/navy/Sky/blue surfaces with white compositing; OS+manual modes tested.
+
+**PS6 Verification — pass.** Toolchain, receipts, six verbatim reviews, live/replay/manual separation, design graded, implementation gated on receipts.
+
+## 2. Attack surface — budget, merge, quota, provenance, cancellation
+
+- **Budget:** 3 tokens, 200 obs, 5 H2/2 H3, 50/page, 2 pages/provider/hop, 30 s monotonic. Concurrency 2 global / 1 per provider. Dedup by provider/route/encoded params. No retries. Exhaustion closes dispatch, skips recorded, partial commit atomically. Sound.
+- **Merge:** Zero-weight edges (co-roles, equal addresses, shared handles, document IDs) cannot merge. Lineage dedup stops copied claims. Unknown origin adds no independence. Middle-initial compatibility adds zero (no false boost). Missing/historical addresses cannot veto — prevents runaway splits.
+- **Quota:** Persisted across restarts, honors `Retry-After` and reset, per-host pacing with tighter SEC-vs-aggregate rule, `DEMO_KEY` restricted to evaluation. Distinct states (unreviewed, disabled, blocked, rate-limited, unavailable, empty, capped, cached, replay, manual) prevent silent fail-open.
+- **Provenance:** Source/retrieval URLs, hashes, lineage, hop parent, policy version, live/replay/cache flag; raw-text retention plus NFKC-visible match; export re-applies policy and explains withheld fields.
+- **Cancellation:** Dispatch close at cancel/deadline, late writes discarded, skipped work recorded, admitted results committed partially, `Validate` failure short-circuits to zero dispatch and returns the field error. Resolve is restricted to the run's admitted evidence.
+
+## 3. Optional improvements (non-blocking)
+
+1. **Monotonic-deadline skew under suspend.** Persist a monotonic wall-clock anchor per run so sleep/resume cannot extend the 30 s budget.
+2. **Cross-namespace ID ambiguity.** Add a rule that two different authoritative namespaces sharing a token (e.g., shared last+middle) can never merge; only same-namespace equality or explicit cross-reference does.
+3. **ZIP ambiguity UX.** When a ZIP crosses two counties, show both candidates with county FIPS and require the county selector before seeding; currently the disambiguation is prose.
+4. **Permission expiry mid-run.** If a provider's permission/robots flips mid-run, evict queued jobs and mark already-fetched pages as `stale-policy` in export rather than reusing them.
+5. **H2 branch cap collision.** Log the tied pivots' stable keys when the cap forces a tie-break so audit can reconstruct why the excluded pivot was dropped.
+
+Concise fixes: (1) persist `run_started_monotonic` + `run_started_wall` in `.runtime/publicscope.db`; (2) extend §4 merge rule with a namespace-distinctness clause; (3) add a county-FIPS selector in the Sparse UI; (4) add `policy_epoch` to fetched records and re-check on read; (5) emit `cap_tiebreak` events with the full competing key set.
+~~~
