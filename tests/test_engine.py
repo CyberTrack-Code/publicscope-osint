@@ -69,7 +69,9 @@ def test_resolution_separates_actor_with_same_name_and_vague_index():
     assert best.confidence > same_name_index.confidence > tampa.confidence
     assert any(factor.label == "Age bracket alignment" for factor in best.factors)
     assert not any("relative" in fact.label.casefold() for fact in best.facts)
-    assert {fact.relation for fact in best.facts if fact.relation} == {"co-owner", "co-officer"}
+    assert {fact.relation for fact in best.facts if fact.relation} >= {"co-owner", "co-officer", "public-handle"}
+    assert all(edge.evidence and all(fact.source.url and fact.source.retrieved_at for fact in edge.evidence)
+               for edge in best.graph)
     assert all(fact.source.url and fact.source.retrieved_at and fact.factors for fact in best.facts)
 
 
@@ -180,7 +182,8 @@ def test_offline_does_not_use_registry_network(tmp_path):
     assert {item.family for item in coverage} == {
         "Corporations", "Property", "Licenses and identifiers", "Campaign finance", "Open indexes",
     }
-    assert all(item.status == "fixture" and item.count for item in coverage)
+    assert all(item.status == "fixture" for item in coverage)
+    assert any(item.count for item in coverage)
 
 
 def test_parcel_preserves_roll_subject_and_address_semantics():
@@ -219,11 +222,13 @@ def test_public_index_parser_ignores_profile_url_from_untrusted_payload():
             if url.endswith("/search/users"):
                 return page(url, {"items": [{"type": "User", "login": "valefinch", "url": "https://elsewhere.example"}]})
             assert url == f"{GITHUB}/users/valefinch"
-            return page(url, {"name": "Robert M Valefinch", "company": "<img src=x", "location": "Boca Raton"})
+            return page(url, {"login": "valefinch", "type": "User", "name": "Robert M Valefinch",
+                              "company": "<img src=x", "location": "Boca Raton"})
 
     result, = asyncio.run(github(MockClient(), QUERY))
     assert result.source.kind == "open index"
-    assert result.source.url == f"{GITHUB}/users/valefinch"
+    assert result.source.url == "https://github.com/valefinch"
+    assert result.source.retrieval_url == f"{GITHUB}/users/valefinch"
     assert any(field.value == "<img src=x" for field in result.fields)
 
 

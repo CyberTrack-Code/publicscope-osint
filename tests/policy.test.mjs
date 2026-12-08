@@ -2,11 +2,28 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { declaredGates, packet, qualificationOf, roundPlan, scoreOf } from "../scripts/council-policy.mjs";
+import { socialLinks } from "../components/social-links.mjs";
 
-test("the two passes have exactly six ordered model slots", () => {
-  assert.deepEqual([7, 8, 9, 10, 11, 12].map(round => roundPlan(round).alias),
-    ["sonnet", "neon", "deepseek", "sonnet", "neon", "deepseek"]);
-  for (const value of [0, 6, 13, 7.1, NaN, Infinity]) assert.throws(() => roundPlan(value), RangeError);
+test("the remaining council slots retain their order and the round 12 cap", () => {
+  assert.deepEqual([10, 11, 12].map(round => roundPlan(round).alias), ["sonnet", "neon", "deepseek"]);
+  for (const value of [0, 6, 7, 8, 9, 13, 10.1, NaN, Infinity]) assert.throws(() => roundPlan(value), RangeError);
+});
+
+test("official social matrix URLs preserve the search and reject path injection", () => {
+  const rows = socialLinks("@exact.handle", "Taylor O'River", "Boca Raton", "FL");
+  assert.equal(rows.length, 7);
+  assert.equal(rows[0].profile, "https://www.instagram.com/exact.handle");
+  assert.equal(rows[1].profile, "https://www.tiktok.com/@exact.handle");
+  assert.equal(rows[2].profile, "https://x.com/exact.handle");
+  assert.equal(rows[3].profile, "https://www.linkedin.com/in/exact.handle");
+  assert.equal(rows[4].profile, "https://www.facebook.com/exact.handle");
+  assert.equal(rows[5].profile, "https://www.youtube.com/@exact.handle");
+  assert.equal(rows[6].profile, "https://www.reddit.com/user/exact.handle");
+  for (const entry of rows) {
+    assert.ok([...new URL(entry.byHandle).searchParams.values()].includes("@exact.handle"));
+    assert.ok([...new URL(entry.byName).searchParams.values()].includes("Taylor O'River Boca Raton FL"));
+  }
+  assert.ok(socialLinks("../elsewhere", "", "", "").every(row => !(row.profile || row.byHandle || row.byName)));
 });
 
 test("packet includes rubric, persona and body within byte and character bounds", () => {
@@ -36,7 +53,7 @@ test("council includes both governing files and enforces the blocker contract", 
   assert.equal(qualificationOf("Mandatory blockers: PS7\nScore: 9.0 / 10"), null);
   assert.deepEqual(qualificationOf("Mandatory blockers: PS2, PS3\nScore: 8.9 / 10"), { score: "8.9", blockers: ["PS2", "PS3"] });
   assert.deepEqual(qualificationOf("Mandatory blockers: none\nScore: 10.0 / 10"), { score: "10.0", blockers: [] });
-  assert.match(packet("sonnet", "Evidence", gates)[0].content, /PS5 Workstation UX/);
+  assert.match(packet("sonnet", "Evidence", gates)[0].content, /PS5 Workstation and photo/);
   assert.throws(() => packet("sonnet", "x".repeat(9000), gates));
 });
 
@@ -67,7 +84,7 @@ test("text palettes clear 7:1 against glass, accents and solid surfaces", () => 
   for (const background of [token("night"), "#143d61"]) {
     assert.ok(contrast(rgb("#ffffff"), rgb(background)) >= 7);
   }
-  for (const badge of ["#e9f6ff", "#fff0db", "#edf0f7"]) {
+  for (const badge of ["#e9f6ff", "#fff0db", "#edf0f7", "#e3f3fe", "#f4faff"]) {
     assert.ok(contrast(rgb(token("ink")), rgb(badge)) >= 7, badge);
   }
 });

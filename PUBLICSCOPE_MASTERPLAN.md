@@ -1,4 +1,4 @@
-# PublicScope-OSINT v1.1 master plan
+# PublicScope-OSINT v1.3 master plan
 
 ## Workstation and evidence
 
@@ -12,10 +12,18 @@ The five families are corporations, parcel records, professional identifiers and
 
 | Access model | Sources |
 | --- | --- |
-| Automated live lookup and synthetic fixtures | SEC EDGAR, Florida DOR's county-supplied parcel layer for Palm Beach, Broward, Miami-Dade, Orange, Hillsborough and Duval, CMS NPI, Florida DBPR, GitHub, OpenFEC Schedule A, ORCID expanded search, and CourtListener civil RECAP docket search |
+| Automated live lookup and synthetic fixtures | SEC EDGAR, Florida DOR's county-supplied parcel layer for Palm Beach, Broward, Miami-Dade, Orange, Hillsborough and Duval, CMS NPI, Florida DBPR, OpenFEC Schedule A, CourtListener civil RECAP, GitHub, ORCID, Gravatar, Wikipedia, Wikidata and DEV Community |
 | Official direct-lookup links and synthetic fixtures | Florida Sunbiz, Florida Division of Elections, FAA Airmen Certification, and FCC ULS |
 
-EDGAR sends the declared research User-Agent to both SEC hosts. OpenFEC sends the public DEMO_KEY or optional OPENFEC_API_KEY through the documented X-Api-Key header. ORCID and CourtListener accept optional public-read credentials via ORCID_ACCESS_TOKEN and COURTLISTENER_API_TOKEN. Robots rules, authentication, permissions and service availability still govern automated requests. Public-read credentials travel only in the applicable provider header. For a blocked source, the workstation shows the policy or service outcome and the corresponding official lookup. A successful bounded search returning zero candidates has its own status. Open-index names and civil captions are identity leads.
+EDGAR sends PublicScope-OSINT/1.3 (local-research@localhost) to both SEC hosts. OpenFEC sends the public DEMO_KEY or optional OPENFEC_API_KEY through X-Api-Key. Public profile APIs and CourtListener use anonymous requests. Robots, provider limits and access rules still apply. The coverage panel distinguishes blocked automation, unavailable service, successful zero hits, cache and official direct lookup.
+
+## Public presence and relationships
+
+Search by full name, public handle, or both. Exact publisher-reported handles are account evidence. GitHub, DEV and Gravatar look up exact public identifiers. Wikimedia queries exact user accounts or exact name titles/items. ORCID can look up a supplied ORCID iD or run a name search where permitted. Bio, declared location, avatar URL and websites are publisher observations. Keep independent accounts separate when a string matches without an explicit link. Open Instagram, TikTok, X, LinkedIn, Facebook, YouTube and Reddit links manually. Never scrape or prefetch those platforms, use login/session data, or automate biometric crawling.
+
+Connect the Dots clusters edges by their documented role. Co-ownership, co-officer and co-filer edges cite the shared reporting record. Practice sites, published license addresses and published public links cite the fields that establish them. Shared-address comparisons require separate published facts and preserve each citation. Surname similarity and an address can help a user investigate a household lead. Only an explicit record supports a kinship or co-resident edge. SVG edges open provenance and the equivalent buttons expose each supporting citation.
+
+Reference photos are bounded single-frame JPEG, PNG or WebP. Decode locally, inspect EXIF without exposing its values, respect orientation and write fresh PNG pixels under .runtime/photos/. Keep audit metadata in SQLite. Public avatars are fetched only on request from an eligible GitHub or Gravatar record over a fixed host and path. They are shown side by side for manual comparison. Exports include graph citations, handle evidence and sanitized image metadata without image bytes.
 
 ## Resolution
 
@@ -33,6 +41,7 @@ SQLite uses WAL, foreign keys, busy timeout and parameterized statements.
 | entity_attributes | Attributed, individually cited facts linked to their raw records |
 | entity_links | Typed edges supported by a raw record |
 | dossiers | Local export format, exact content, entity ID and creation time |
+| reference_photos | Candidate-scoped sanitized PNG identifier and audit metadata |
 | registry_cache | Bounded positive provider response reuse with original retrieval metadata |
 
 A search snapshot is written atomically. Export reconstructs an already persisted candidate by ID and writes the resulting Markdown or JSON to SQLite and the local dossiers directory. Export paths derive from generated IDs. Registry data is always text, and Markdown content is escaped. Browser-origin checks, exact loopback Host checks, request size limits and an internal secret protect local state. The live transport enforces HTTPS host allowlisting, robots policy, deadlines, byte limits, throttling and no redirects.
@@ -43,9 +52,9 @@ Use rgba(255,255,255,0.82) porcelain glass, #38BDF8 and #0284C7 accents and dark
 
 ## Mandatory release gates
 
-- **PS1 Local operation.** Windows launcher and workstation use IPv4 loopback, a per-launch worker secret, local SQLite/dossiers, and a network-free fixture path. Live requests use fixed HTTPS hosts, checked robots policies, bounded traffic and credential headers. Runtime data and private credentials stay out of source control.
-- **PS2 Declared connectors.** Eight automated adapters issue the specified policy-compliant requests and parse relevant source records under deterministic replay. Verify accessible providers with bounded live probes and record actual outcomes. Validate fallback for robots, authentication, timeouts and service errors through distinct UI coverage states. Sunbiz, Florida Elections, FAA and FCC supply official direct-lookup links plus fixtures and make no automated live requests. Blocked or unsuccessful upstream probes satisfy the corresponding fallback check only. A successful live probe may report zero matches.
-- **PS3 Provenance.** Displayed and exported registry facts cite the reporting source, exact source URL, UTC retrieval time and match evidence. Preserve retrieval metadata across caching and exports, keep source semantics and distinguish fixtures and open indexes from government observations.
-- **PS4 Match estimates.** Produce deterministic, explainable 0–100% probabilistic match estimates with name and nickname evidence, available middle, age and geographic context, and conservative graph linkage. Verify false-merge vetoes, same-name separation and order stability in labeled fixtures. The estimates are heuristic and uncalibrated. Comparative or population-wide performance is outside the gate.
-- **PS5 Workstation UX.** All tested text palettes reach at least 7:1, with no overflow and at least 8 px clearance in tested control groups at 320×800 and 1440×900 Chromium viewports. Verify keyboard search, modal focus and dismissal, reduced transparency and truthful source badges.
-- **PS6 Verification.** TypeScript, ESLint, Node tests, pytest, a production build and Chromium Playwright pass. Exercise local dossier export and publish a truthful coverage and verification record.
+- **PS1 Local operation.** Loopback and worker authentication protect local SQLite, photo and dossier operations. Fixture mode has no network. Live requests honor fixed HTTPS hosts, robots, transport bounds and provider access rules. Social platforms are manual links only. Reference photo bytes stay local.
+- **PS2 Declared connectors.** Support name and exact handle lookup through the declared public APIs. Check response parsing under deterministic replay and probe reachable providers. Keep official portals, robots/authentication blocks, unavailable service and zero matches distinct. External denials satisfy fallback tests only.
+- **PS3 Provenance and graph.** Every fact and graph edge has cited reporting evidence with exact source URL and UTC time. Verify co-owner/co-filer and professional/public-link evidence and ensure no unstated kinship or ownership inference. Preserve citations and source types across SQLite and exports.
+- **PS4 Match evidence.** Keep explainable 0–100 estimates, false-merge vetoes, deterministic ordering and same-handle separation across publishers. Test all three entry modes. Scores are heuristic.
+- **PS5 Workstation and photo.** Test the presence matrix, keyboard-accessible SVG provenance, local image EXIF stripping, manual side-by-side comparison and metadata export. Verify 7:1 on tested palettes and at least 8 px clearance without horizontal overflow in tested controls at 320×800 and 1440×900.
+- **PS6 Verification.** TypeScript, ESLint, Node tests, pytest, production build and Chromium Playwright pass. Publish truthful live coverage and verbatim council receipts.

@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { DossierTools } from "./dossier-tools";
 import type { Candidate, Coverage, Fact, Mode, SearchResult, Section } from "./types";
 
 const GROUPS: [Section, string][] = [
@@ -79,14 +80,18 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
   </button>;
 }
 
-function CandidateCard({ candidate, inspect }: {
+type QueryContext = { full_name: string; handle: string; city: string; state: string };
+
+function CandidateCard({ candidate, context, inspect }: {
   candidate: Candidate;
-  inspect: (fact: Fact, button: HTMLButtonElement) => void;
+  context: QueryContext;
+  inspect: (fact: Fact, button: HTMLElement | SVGElement) => void;
 }) {
   const [exportState, setExportState] = useState("");
   const [format, setFormat] = useState<"md" | "json">("md");
   const [exporting, setExporting] = useState(false);
-  const source = candidate.facts.find(fact => fact.label === "Name as reported");
+  const source = candidate.facts.find(fact => fact.label === "Name as reported") ??
+    candidate.facts.find(fact => fact.relation === "public-handle");
   const current = candidate.facts.filter(fact => fact.label === "Source-reported current residence");
   const currentAddresses = new Set(current.map(fact => String(fact.value).toLocaleLowerCase().trim()));
   const location = source && candidate.facts.filter(fact => fact.record_key === source.record_key &&
@@ -145,6 +150,7 @@ function CandidateCard({ candidate, inspect }: {
           <li key={factor.label}>{factor.label} <b>{factor.weight >= 0 ? "+" : ""}{factor.weight} pts</b></li>)}</ul>
       </details>
     </div>
+    <DossierTools candidate={candidate} context={context} inspect={inspect} />
     <div className="export-controls">
       <label className="sr-only" htmlFor={`format-${candidate.id}`}>Dossier format for {candidate.name}</label>
       <select id={`format-${candidate.id}`} value={format} onChange={event => setFormat(event.target.value as "md" | "json")}>
@@ -177,15 +183,16 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
 export default function Workstation() {
   const [mode, setMode] = useState<Mode>("offline");
   const [result, setResult] = useState<SearchResult>();
+  const [context, setContext] = useState<QueryContext>({ full_name: "", handle: "", city: "", state: "" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Fact>();
   const [solid, setSolid] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const owner = useRef<HTMLButtonElement>(null);
+  const owner = useRef<HTMLElement | SVGElement>(null);
   const request = useRef<AbortController | null>(null);
 
-  function inspect(fact: Fact, button: HTMLButtonElement) {
+  function inspect(fact: Fact, button: HTMLElement | SVGElement) {
     owner.current = button;
     setSelected(fact);
   }
@@ -198,7 +205,7 @@ export default function Workstation() {
   function populateFixture() {
     const fields = form.current?.elements;
     if (!fields) return;
-    const sample = { full_name: "Robert Valefinch", city: "Boca Raton", county: "Palm Beach", state: "FL", zip_code: "33432", middle: "M" };
+    const sample = { full_name: "Robert Valefinch", handle: "", city: "Boca Raton", county: "Palm Beach", state: "FL", zip_code: "33432", middle: "M" };
     for (const [key, value] of Object.entries(sample)) (fields.namedItem(key) as HTMLInputElement).value = value;
     (fields.namedItem("full_name") as HTMLInputElement).focus();
     setMode("offline");
@@ -209,6 +216,12 @@ export default function Workstation() {
     if (request.current) return;
     const body = new FormData(event.currentTarget);
     const text = (key: string) => String(body.get(key) ?? "").trim();
+    const submitted = { full_name: text("full_name"), handle: text("handle"), city: text("city"), state: text("state") };
+    if (!submitted.full_name && !submitted.handle) {
+      setError("Enter a first and last name or a public handle.");
+      setResult(undefined);
+      return;
+    }
     const age = (key: string) => text(key) ? Number(text(key)) : null;
     const controller = new AbortController();
     request.current = controller;
@@ -219,12 +232,13 @@ export default function Workstation() {
       const response = await fetch("/api/search", {
         method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          full_name: text("full_name"), city: text("city"), county: text("county"), state: text("state"),
+          ...submitted, county: text("county"),
           zip_code: text("zip_code"), middle: text("middle"), age_min: age("age_min"), age_max: age("age_max"),
           keyword: text("keyword"), mode,
         }),
       });
       if (!response.ok) throw new Error(await requestError(response));
+      setContext(submitted);
       setResult(await response.json() as SearchResult);
     } catch (error) {
       if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "Search failed.");
@@ -258,7 +272,10 @@ export default function Workstation() {
           <legend className="sr-only">Search fields</legend>
           <div className="search-primary">
             <label className="field name-field">Full name
-              <input name="full_name" placeholder="First and last name" autoComplete="off" required minLength={3} maxLength={100} />
+              <input name="full_name" placeholder="First and last name" autoComplete="off" minLength={3} maxLength={100} />
+            </label>
+            <label className="field handle-field">@Username / Social Handle
+              <input name="handle" placeholder="@username" autoComplete="off" maxLength={40} />
             </label>
             <label className="field">City<input name="city" placeholder="City" autoComplete="off" maxLength={64} /></label>
             <label className="field">County<input name="county" placeholder="County" autoComplete="off" maxLength={64} /></label>
@@ -308,7 +325,7 @@ export default function Workstation() {
             "No candidates in the records searched. Check coverage for unavailable sources."}</p>
           <CoveragePanel rows={result.coverage} />
           <div className="candidate-grid">{result.candidates.map(candidate =>
-            <CandidateCard key={candidate.id} candidate={candidate} inspect={inspect} />)}</div>
+            <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} />)}</div>
         </>}
       </section>
     </main>

@@ -11,14 +11,15 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree
 
 from pydantic import ValidationError
 
-from .models import COUNTY_NUMBERS, Coverage, EvidenceField, Record, Search, Source, normalized
+from .models import COUNTY_NUMBERS, Coverage, EvidenceField, Record, Search, Source, normalized, public_url
 from .resolve import NICKNAMES, county_name, middle_conflicts, name_similarity, parts
 from .storage import Storage
-from .transport import Page, RegistryClient, UpstreamBlocked, UpstreamError
+from .transport import Page, RegistryClient, UpstreamBlocked, UpstreamError, UpstreamNotFound
 
 SUNBIZ = "https://search.sunbiz.org"
 PARCEL = "https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0"
@@ -62,6 +63,8 @@ def names(query: Search) -> tuple[str, str]:
 
 
 def matching(query: Search, name: str) -> bool:
+    if not query.full_name:
+        return False
     first, last, _ = name_similarity(query.full_name, name)
     return first >= 0.79 and last >= 0.86
 
@@ -117,7 +120,8 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
             root = ElementTree.fromstring(filing.body)
         except ElementTree.ParseError:
             raise UpstreamError("EDGAR returned an unrecognized ownership form.") from None
-        for owner in root.findall("./reportingOwner"):
+        owners = root.findall("./reportingOwner")
+        for owner in owners:
             reported = text(owner.findtext("./reportingOwnerId/rptOwnerName"))
             name = surname_first(query, reported)
             if not matching(query, name):
@@ -128,9 +132,12 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
                 ("Officer title", owner.findtext("./reportingOwnerRelationship/officerTitle")),
                 ("Filing date", dates[i]), ("Accession number", accession),
             ])
+            co_filers = tuple(fact for peer in owners if peer is not owner
+                              if (fact := entry("relationships", "Co-reporting owner on filing",
+                                                text(peer.findtext("./reportingOwnerId/rptOwnerName")), "co-filer")))
             records.append(Record(key=f"edgar:{accession}:{owner_id or len(records)}",
                                   source=source("SEC EDGAR", filing), name=name, reported_name=reported,
-                                  stable_id=owner_id, fields=reports, field_sources={
+                                  stable_id=owner_id, fields=(*reports, *co_filers), field_sources={
                                       label: submission_source
                                       for label in ("Filing form", "Filing date", "Accession number")
                                   }))
@@ -321,6 +328,14 @@ def parse_open_fec(page: Page, query: Search) -> list[Record]:
 
 
 async def github(client: RegistryClient, query: Search) -> list[Record]:
+    if query.handle:
+        if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", query.handle):
+            return []
+        page = await client.get(f"{GITHUB}/users/{query.handle}")
+        row = page.json()
+        if text(row.get("login")).casefold() != query.handle.casefold() or row.get("type") != "User":
+            return []
+        return [github_profile(page, row)]
     page = await client.get(f"{GITHUB}/search/users", params={"q": f'"{query.full_name}" in:fullname type:user', "per_page": 3})
     output = []
     for item in objects(page.json().get("items"), limit=3):
@@ -332,12 +347,118 @@ async def github(client: RegistryClient, query: Search) -> list[Record]:
         name = text(data.get("name"))
         if not matching(query, name):
             continue
-        index_facts = fields("indexes", [
-            ("GitHub username", login), ("Public bio", data.get("bio")),
-            ("Self-reported affiliation", data.get("company")), ("Self-reported location", data.get("location")),
-        ])
-        output.append(Record(key=f"github:{login.casefold()}", source=source("GitHub public profiles", profile, kind="open index"),
-                             name=name, stable_id=login.casefold(), fields=index_facts))
+        if text(data.get("login")).casefold() == login.casefold() and data.get("type") == "User":
+            output.append(github_profile(profile, data))
+    return output
+
+
+def optional_url(value: object) -> str:
+    url = text(value, 800)
+    try:
+        return public_url(url)
+    except ValueError:
+        return ""
+
+
+def profile_record(provider: str, page: Page, url: str, handle: str, name: str, *,
+                   bio="", location="", website="", avatar="", links=(), extra=()) -> Record:
+    profile_facts = list(fields("indexes", [
+        ("Public bio", bio), ("Self-reported location", location), *extra,
+    ]))
+    for label, value, relation in (
+        ("Public handle", f"@{handle}" if handle else "", "public-handle"),
+        ("Published website", optional_url(website), "published-website"),
+        ("Public avatar URL", optional_url(avatar), "public-avatar"),
+        *(("Published profile link", optional_url(link), "published-profile") for link in links),
+    ):
+        if fact := entry("indexes", label, value, relation):
+            profile_facts.append(fact)
+    identifier = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+    return Record(
+        key=f"profile:{provider}:{identifier}", source=source(provider, page, url=url, kind="open index"),
+        name=name or f"@{handle}", handle=handle, stable_id=identifier, fields=tuple(profile_facts),
+    )
+
+
+def github_profile(page: Page, row: dict) -> Record:
+    login = text(row.get("login"))
+    return profile_record("GitHub public profiles", page, f"https://github.com/{login}", login,
+                          text(row.get("name")), bio=row.get("bio"), location=row.get("location"),
+                          website=row.get("blog"), avatar=row.get("avatar_url"),
+                          extra=(("GitHub username", login), ("Self-reported affiliation", row.get("company"))))
+
+
+async def gravatar(client: RegistryClient, query: Search) -> list[Record]:
+    page = await client.get(f"https://api.gravatar.com/v3/profiles/{query.handle}")
+    row = page.json()
+    profile_url = optional_url(row.get("profile_url"))
+    parsed = urlsplit(profile_url)
+    if (parsed.hostname not in {"gravatar.com", "www.gravatar.com"}
+            or parsed.path.strip("/").casefold() != query.handle.casefold()):
+        return []
+    links = [item.get("url") for item in objects(row.get("verified_accounts") or [], limit=6)]
+    return [profile_record("Gravatar", page, profile_url, parsed.path.strip("/"), text(row.get("display_name")),
+                           bio=row.get("description"), location=row.get("location"),
+                           website=row.get("website"),
+                           avatar=row.get("avatar_url"), links=links)]
+
+
+async def devto(client: RegistryClient, query: Search) -> list[Record]:
+    page = await client.get("https://dev.to/api/users/by_username", params={"url": query.handle},
+                            headers={"Accept": "application/json"})
+    row = page.json()
+    handle = text(row.get("username"))
+    if handle.casefold() != query.handle.casefold():
+        return []
+    return [profile_record("DEV Community", page, f"https://dev.to/{handle}", handle, text(row.get("name")),
+                           bio=row.get("summary"), location=row.get("location"), website=row.get("website_url"),
+                           avatar=row.get("profile_image"))]
+
+
+async def wiki_account(client: RegistryClient, query: Search, host: str, provider: str) -> list[Record]:
+    page = await client.get(f"https://{host}/w/api.php", params={
+        "action": "query", "list": "users", "ususers": query.handle, "format": "json", "formatversion": "2",
+    })
+    rows = objects((page.json().get("query") or {}).get("users"), limit=1)
+    for row in rows:
+        name = text(row.get("name"))
+        if "missing" not in row and "invalid" not in row and name.replace(" ", "_").casefold() == query.handle.casefold():
+            user_page = quote("User:" + name.replace(" ", "_"), safe=":")
+            return [profile_record(provider, page, f"https://{host}/wiki/{user_page}", query.handle, "",
+                                   extra=(("Account name as published", name),))]
+    return []
+
+
+async def wikipedia(client: RegistryClient, query: Search) -> list[Record]:
+    if query.handle:
+        return await wiki_account(client, query, "en.wikipedia.org", "Wikipedia")
+    page = await client.get("https://en.wikipedia.org/w/api.php", params={
+        "action": "query", "prop": "pageprops|info", "inprop": "url", "titles": query.full_name,
+        "format": "json", "formatversion": "2",
+    })
+    rows = objects((page.json().get("query") or {}).get("pages"), limit=1)
+    for row in rows:
+        title = text(row.get("title"))
+        props = row.get("pageprops") or {}
+        url = optional_url(row.get("canonicalurl"))
+        if row.get("ns") == 0 and "missing" not in row and normalized(title) == normalized(query.full_name) \
+                and urlsplit(url).hostname == "en.wikipedia.org" and "disambiguation" not in props:
+            return [profile_record("Wikipedia", page, url, "", title, extra=(("Exact article title", title),))]
+    return []
+
+
+async def wikidata(client: RegistryClient, query: Search) -> list[Record]:
+    if query.handle:
+        return await wiki_account(client, query, "www.wikidata.org", "Wikidata")
+    page = await client.get("https://www.wikidata.org/w/api.php", params={
+        "action": "wbsearchentities", "search": query.full_name, "language": "en", "limit": 5, "format": "json",
+    })
+    output = []
+    for row in objects(page.json().get("search"), limit=5):
+        name, identifier = text(row.get("label")), text(row.get("id"))
+        if re.fullmatch(r"Q[1-9][0-9]*", identifier) and normalized(name) == normalized(query.full_name):
+            output.append(profile_record("Wikidata", page, f"https://www.wikidata.org/wiki/{identifier}",
+                                         "", name, extra=(("Wikidata item", identifier), ("Item description", row.get("description")))))
     return output
 
 
@@ -368,10 +489,17 @@ def parse_orcid(page: Page, query: Search) -> list[Record]:
 
 
 async def orcid(client: RegistryClient, query: Search) -> list[Record]:
-    first, last = names(query)
     headers = {"Accept": "application/vnd.orcid+json"}
-    if token := os.environ.get("ORCID_ACCESS_TOKEN", "").strip():
-        headers["Authorization"] = f"Bearer {token}"
+    if re.fullmatch(r"[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9Xx]", query.handle):
+        identifier = query.handle.upper()
+        page = await client.get(f"https://pub.orcid.org/v3.0/{identifier}/person", headers=headers)
+        row = page.json()
+        name = row.get("name") or {}
+        given = text((name.get("given-names") or {}).get("value"))
+        family = text((name.get("family-name") or {}).get("value"))
+        bio = text((row.get("biography") or {}).get("content"))
+        return [profile_record("ORCID", page, "https://orcid.org/" + identifier, identifier, " ".join(filter(None, (given, family))), bio=bio)]
+    first, last = names(query)
     page = await client.get(ORCID, headers=headers, params={
         "q": f'given-names:"{first}" AND family-name:"{last}"', "rows": MAX_ROWS,
     })
@@ -406,8 +534,6 @@ def parse_courtlistener(page: Page, query: Search) -> list[Record]:
 
 async def courtlistener(client: RegistryClient, query: Search) -> list[Record]:
     headers = {"Accept": "application/json"}
-    if token := os.environ.get("COURTLISTENER_API_TOKEN", "").strip():
-        headers["Authorization"] = f"Token {token}"
     page = await client.get(f"{COURTLISTENER}/api/rest/v4/search/", headers=headers, params={
         "type": "r", "case_name": query.full_name, "page_size": MAX_ROWS,
     })
@@ -421,6 +547,8 @@ class Provider:
     url: str
     search: Callable[[RegistryClient, Search], Awaitable[list[Record]]] | None = None
     limitation: str = ""
+    handles: bool = False
+    handle_required: bool = False
 
 
 PROVIDERS = (
@@ -437,9 +565,13 @@ PROVIDERS = (
     Provider("Federal Election Commission", FINANCE, "https://www.fec.gov/data/receipts/individual-contributions/", open_fec),
     Provider("Florida Division of Elections", FINANCE, FL_ELECTIONS + "/campaign-finance/contributions/?vm=r",
              limitation="Open the official contribution search form in your browser."),
-    Provider("GitHub public profiles", INDEXES, "https://github.com/search?type=users", github),
-    Provider("ORCID", INDEXES, "https://orcid.org/orcid-search/search", orcid),
+    Provider("GitHub public profiles", INDEXES, "https://github.com/search?type=users", github, handles=True),
+    Provider("ORCID", INDEXES, "https://orcid.org/orcid-search/search", orcid, handles=True),
     Provider("CourtListener", INDEXES, "https://www.courtlistener.com/recap/", courtlistener),
+    Provider("Gravatar", INDEXES, "https://gravatar.com/", gravatar, handles=True, handle_required=True),
+    Provider("DEV Community", INDEXES, "https://dev.to/", devto, handles=True, handle_required=True),
+    Provider("Wikipedia", INDEXES, "https://en.wikipedia.org/", wikipedia, handles=True),
+    Provider("Wikidata", INDEXES, "https://www.wikidata.org/", wikidata, handles=True),
 )
 
 
@@ -452,7 +584,8 @@ class Registries:
 
     async def lookup(self, query: Search) -> tuple[list[Record], list[Coverage]]:
         if query.mode == "offline":
-            records = [record for record in self.fixture if matching(query, record.name)]
+            records = [record for record in self.fixture if matching(query, record.name)
+                       or query.handle and record.handle.casefold() == query.handle.casefold()]
             coverage = [Coverage(provider=p.name, family=p.family, url=p.url, status="fixture",
                                  count=sum(record.source.provider == p.name for record in records),
                                  detail="Synthetic source citation. No network request.") for p in PROVIDERS]
@@ -464,11 +597,17 @@ class Registries:
         base = {"provider": provider.name, "family": provider.family, "url": provider.url}
         if provider.search is None:
             return [], Coverage(**base, status="manual", detail=provider.limitation)
+        if provider.handle_required and not query.handle:
+            return [], Coverage(**base, status="skipped", detail="Enter a public handle for this lookup.")
+        if not query.full_name and (not provider.handles or (
+            provider.search is orcid and not re.fullmatch(r"[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9Xx]", query.handle)
+        )):
+            return [], Coverage(**base, status="skipped", detail="This lookup needs a full name or a supported registry identifier.")
         if provider.search is edgar and not query.keyword:
             return [], Coverage(**base, status="skipped", detail="Enter the exact issuer name or ticker to search recent ownership forms.")
         if provider.search is parcels and query.state and query.state != "FL":
             return [], Coverage(**base, status="skipped", detail="This parcel roll covers Florida.")
-        key = hashlib.sha256(("publicscope-1.1:" + provider.name + ":" + query.model_dump_json()).encode()).hexdigest()
+        key = hashlib.sha256(("publicscope-1.3:" + provider.name + ":" + query.model_dump_json()).encode()).hexdigest()
         now = int(time.time())
         data = await asyncio.to_thread(self.storage.find_cache, key, now)
         if data is not None:
@@ -476,6 +615,8 @@ class Registries:
         try:
             async with asyncio.timeout(24):
                 records = await provider.search(self.client, query)
+        except UpstreamNotFound as error:
+            return [], Coverage(**base, status="empty" if provider.handles else "unavailable", detail=str(error))
         except UpstreamBlocked as error:
             return [], Coverage(**base, status="blocked", detail=str(error))
         except (UpstreamError, TimeoutError, ValidationError, KeyError, TypeError, ValueError, AttributeError) as error:

@@ -5,7 +5,7 @@ from datetime import date
 from itertools import combinations
 from uuid import uuid4
 
-from .models import Candidate, EvidenceField, Fact, Factor, Record, Search, normalized
+from .models import Candidate, EvidenceField, Fact, Factor, GraphEdge, Record, Search, normalized
 
 NICKNAMES = {
     alias: formal
@@ -103,13 +103,23 @@ def county_name(value: str) -> str:
 
 
 def score(query: Search, record: Record, year: int) -> list[Factor]:
+    exact_handle = bool(query.handle and record.handle.casefold() == query.handle.casefold())
+    handle_factor = Factor(label="Exact handle reported by publisher", weight=60)
+    if not query.full_name:
+        return [handle_factor] if exact_handle else []
     first, last, nickname = name_similarity(query.full_name, record.name)
     if first < 0.79 or last < 0.86:
-        return []
+        if not exact_handle:
+            return []
+        if record.name.startswith("@"):
+            return [handle_factor]
+        return [handle_factor, Factor(label="Published name conflicts with query", weight=-25)]
     factors = [
         Factor(label="Given name (nickname equivalence)" if nickname else "Given name", weight=round(25 * first, 1)),
         Factor(label="Surname", weight=round(32 * last, 1)),
     ]
+    if exact_handle:
+        factors.append(Factor(label=handle_factor.label, weight=22))
     middle = normalized(query.middle) or parts(query.full_name)[1]
     reported = parts(record.name)[1]
     if middle and reported:
@@ -172,7 +182,8 @@ def shared_context(left: Record, right: Record, year: int) -> str | None:
 
 
 def evidence(record: Record):
-    yield EvidenceField(section="identity", label="Name as reported", value=record.reported_name or record.name)
+    if not record.name.startswith("@"):
+        yield EvidenceField(section="identity", label="Name as reported", value=record.reported_name or record.name)
     for field, label in (
         ("city", "Reported city"), ("county", "Reported county"), ("state", "Reported state"),
         ("zip_code", "Reported ZIP"), ("birth_year", "Reported birth year"),
@@ -190,8 +201,77 @@ def evidence(record: Record):
         if record.current_address and record.address_kind == "residence":
             label = "Source-reported current residence"
         yield EvidenceField(section="addresses", label=label, value=record.address)
+        if record.source.provider in {"CMS NPI Registry", "Florida DBPR"}:
+            address = ", ".join(filter(None, (record.address, record.city, " ".join(filter(None, (record.state, record.zip_code))))))
+            kind = "Practice location as listed" if record.source.provider == "CMS NPI Registry" else "License mailing address as listed"
+            yield EvidenceField(section="licenses", label=kind, value=address, relation="practice-location")
     for field in record.fields:
-        yield field
+        if field.section == "businesses" and field.label in {"Business name", "Issuer"}:
+            yield field.model_copy(update={"relation": "organization"})
+        else:
+            yield field
+
+
+def relationship_graph(facts: list[Fact]) -> list[GraphEdge]:
+    categories = {
+        "co-owner": "Property and household records", "reported-relative": "Property and household records",
+        "reported-co-resident": "Property and household records", "co-officer": "Business and professional affiliations",
+        "organization": "Business and professional affiliations", "practice-location": "Business and professional affiliations",
+        "co-filer": "Business and professional affiliations",
+        "public-handle": "Public accounts and websites", "published-website": "Public accounts and websites",
+        "published-profile": "Public accounts and websites",
+    }
+    grouped: dict[tuple[str, str, str], list[Fact]] = {}
+    for fact in facts:
+        if fact.relation not in categories:
+            continue
+        target = str(fact.value)
+        # Individual roles stay scoped to their filing. Identical published sites may share a node.
+        scope = fact.record_key if fact.relation in {"co-owner", "co-officer", "co-filer", "reported-relative", "reported-co-resident", "public-handle"} else ""
+        key = (fact.label, target.casefold(), scope)
+        grouped.setdefault(key, []).append(fact)
+    return [
+        GraphEdge(label=group[0].label, target=str(group[0].value), category=categories[group[0].relation],
+                  strength="Multiple citations" if len({fact.source.url for fact in group}) > 1 else (
+                      "Publisher-reported" if group[0].source.kind == "open index" else "Direct record"
+                  ), evidence=group)
+        for group in grouped.values()
+    ]
+
+
+def shared_address_edges(results: list[tuple[Candidate, list[Record]]]) -> None:
+    sites: dict[tuple[str, str], list[tuple[Candidate, Fact]]] = {}
+    for candidate, records in results:
+        by_key = {record.key: record for record in records}
+        for fact in candidate.facts:
+            record = by_key[fact.record_key]
+            if fact.relation == "practice-location":
+                kind = "Business and professional affiliations"
+            elif fact.label == "Source-reported current residence":
+                kind = "Property and household records"
+            else:
+                continue
+            if not (record.address and record.city and record.state and record.zip_code):
+                continue
+            address = normalized(" ".join((record.address, record.city, record.state, record.zip_code)))
+            sites.setdefault((kind, address), []).append((candidate, fact))
+    for (kind, _), members in sites.items():
+        if len({candidate.id for candidate, _ in members}) < 2:
+            continue
+        for a, b in combinations(members, 2):
+            left, left_fact = a
+            right, right_fact = b
+            if (left.id == right.id or normalized(left.name) == normalized(right.name)
+                    or left_fact.source == right_fact.source):
+                continue
+            household = kind == "Property and household records"
+            if household and parts(left.name)[2] != parts(right.name)[2]:
+                continue
+            label = "Shared source-reported residential address" if household else "Shared address in professional records"
+            for start, target, a_fact, b_fact in ((left, right, left_fact, right_fact), (right, left, right_fact, left_fact)):
+                if not any(edge.label == label and edge.target == target.name for edge in start.graph):
+                    start.graph.append(GraphEdge(label=label, target=target.name, category=kind,
+                                                strength="Multiple citations", evidence=[a_fact, b_fact]))
 
 
 def resolve(query: Search, records: list[Record], *, year: int | None = None) -> list[tuple[Candidate, list[Record]]]:
@@ -224,5 +304,8 @@ def resolve(query: Search, records: list[Record], *, year: int | None = None) ->
             for record, row_factors in group for field in evidence(record)
         ]
         results.append((Candidate(id=uuid4().hex, name=anchor.name, confidence=total,
-                                  records=len(group), factors=factors, facts=facts), [r for r, _ in group]))
+                                  records=len(group), factors=factors, facts=facts,
+                                  handles=list(dict.fromkeys(r.handle for r, _ in group if r.handle)),
+                                  graph=relationship_graph(facts)), [r for r, _ in group]))
+    shared_address_edges(results)
     return sorted(results, key=lambda row: (-row[0].confidence, -row[0].records, row[0].name))

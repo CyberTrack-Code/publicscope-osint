@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS dossiers (
   id TEXT PRIMARY KEY, entity_id TEXT NOT NULL REFERENCES resolved_entities ON DELETE CASCADE,
   format TEXT NOT NULL CHECK (format IN ('md','json')), created_at TEXT NOT NULL, content TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS reference_photos (
+  entity_id TEXT PRIMARY KEY REFERENCES resolved_entities ON DELETE CASCADE,
+  file_id TEXT NOT NULL, metadata TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS registry_cache (
   cache_key TEXT PRIMARY KEY, stored_at INTEGER NOT NULL, payload TEXT NOT NULL
 );
@@ -147,14 +151,17 @@ class Storage:
                 return None
             attributes = db.execute("SELECT payload FROM entity_attributes WHERE entity_id=? ORDER BY position",
                                     (entity_id,)).fetchall()
+            photo = db.execute("SELECT metadata FROM reference_photos WHERE entity_id=?", (entity_id,)).fetchone()
+        metadata = json.loads(photo[0]) if photo else None
         candidate = Candidate.model_validate({
             **json.loads(row[0]), "facts": [Fact.model_validate_json(value) for value, in attributes],
         })
         created_at = timestamp()
         if format == "json":
             content = json.dumps({
-                "schema_version": 1, "created_at": created_at, "mode": row[1],
+                "schema_version": 2, "created_at": created_at, "mode": row[1],
                 "candidate": candidate.model_dump(mode="json"), "coverage": json.loads(row[2]),
+                "reference_photo": metadata,
                 "score_interpretation": "Heuristic match estimate. Source evidence and identity linkage are distinct.",
             }, ensure_ascii=False, indent=2) + "\n"
         else:
@@ -176,6 +183,22 @@ class Storage:
                 if fact.source.retrieval_url:
                     retrieval = fact.source.retrieval_url.replace("<", "%3C").replace(">", "%3E")
                     lines[-1] += f" · Retrieved from <{retrieval}>"
+            lines.extend(["", "## Public handle observations", "",
+                          *(f"- @{markdown_escape(handle)}" for handle in candidate.handles),
+                          "", "## Connect the Dots", "",
+                          "| Link | Evidence strength | Citations |", "| --- | --- | --- |"])
+            for edge in candidate.graph:
+                citations = "<br>".join(
+                    f"<{fact.source.url.replace('<', '%3C').replace('>', '%3E').replace('|', '%7C')}> ({fact.source.retrieved_at.isoformat()})"
+                    for fact in edge.evidence
+                )
+                lines.append(f"| {markdown_escape(edge.label)} · {markdown_escape(edge.target)} | {edge.strength} | {citations} |")
+            lines.extend(["", "## Reference photo metadata", ""])
+            if metadata:
+                lines.extend(f"- {markdown_escape(key.replace('_', ' ').title())} — {markdown_escape(value)}"
+                             for key, value in metadata.items())
+            else:
+                lines.append("No photo attached.")
             lines.extend(["", "## Coverage", ""])
             for status in json.loads(row[2]):
                 lines.append(f"- {markdown_escape(status['provider'])} — {status['status']} ({status['count']} records)")
@@ -202,3 +225,61 @@ class Storage:
             destination.unlink(missing_ok=True)
             raise
         return filename, content
+
+    def attach_photo(self, entity: str, contents: bytes, metadata: dict) -> dict | None:
+        directory = self.directory / "photos"
+        directory.mkdir(exist_ok=True)
+        if directory.resolve().parent != self.directory.resolve():
+            raise ValueError("The local photos directory must stay inside the runtime directory.")
+        identifier = uuid4().hex
+        path = directory / f"{identifier}.png"
+        old = None
+        committed = False
+        created = False
+        try:
+            with self.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if not db.execute("SELECT 1 FROM resolved_entities WHERE id=?", (entity,)).fetchone():
+                    return None
+                prior = db.execute("SELECT file_id FROM reference_photos WHERE entity_id=?", (entity,)).fetchone()
+                old = prior[0] if prior else None
+                with path.open("xb") as stream:
+                    created = True
+                    stream.write(contents)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                metadata = {**metadata, "attached_at": timestamp(), "comparison": "Manual visual comparison"}
+                db.execute("INSERT OR REPLACE INTO reference_photos VALUES (?, ?, ?)", (entity, identifier, json.dumps(metadata)))
+            committed = True
+        finally:
+            if created and not committed:
+                path.unlink(missing_ok=True)
+        if old and re.fullmatch(r"[a-f0-9]{32}", old):
+            try:
+                (directory / f"{old}.png").unlink(missing_ok=True)
+            except OSError:
+                pass
+        return metadata
+
+    def read_photo(self, entity: str) -> tuple[bytes, dict] | None:
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT file_id, metadata FROM reference_photos WHERE entity_id=?", (entity,)).fetchone()
+            if not row or not re.fullmatch(r"[a-f0-9]{32}", row[0]):
+                return None
+            directory = self.directory / "photos"
+            path = directory / f"{row[0]}.png"
+            if directory.resolve().parent != self.directory.resolve() or path.is_symlink() or not path.is_file():
+                return None
+            metadata = json.loads(row[1])
+            with path.open("rb") as stream:
+                contents = stream.read(8 * 1024 * 1024 + 1)
+            if hashlib.sha256(contents).hexdigest() != metadata.get("sha256"):
+                return None
+            return contents, metadata
+
+    def avatar_facts(self, entity: str) -> list[Fact]:
+        with self.connect() as db:
+            rows = db.execute("SELECT payload FROM entity_attributes WHERE entity_id=? ORDER BY position", (entity,)).fetchall()
+        return [fact for value, in rows if (fact := Fact.model_validate_json(value)).relation == "public-avatar"
+                and fact.source.kind == "open index"]

@@ -312,3 +312,136 @@ No named PS1–PS6 gate has concrete missing required evidence; unresolved prior
 
 Mandatory blockers: none
 Score: 10.0 / 10
+
+
+# PublicScope-OSINT v1.3 council record
+
+**Two complete 10.0 / 10 verdicts. Unanimity remains unconfirmed.** Sonnet and DeepSeek reported zero mandatory blockers and completed their scores. Neon marked all six gates passed and reported no mandatory blockers. The response hit the 2,400-token output limit and stopped at `Score: 10.`, leaving its score incomplete under the declared contract. The council stopped at Round 12. These were the three remaining slots confirmed by the operator.
+
+The reviewed application source tree was `54190bc5e365c28115aeb7c3a8ed81208e35cebe` from baseline `bea18db`. The reported council charges were USD 0.06351296.
+
+| Round | Reviewer | Model | Score | Finish reason | Characters | UTF-8 bytes |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| 10 | sonnet | `anthropic/claude-sonnet-5.5` | 10.0 / 10 | stop | 9250 | 9258 |
+| 11 | neon | `google/gemini-4-neon` | Incomplete | length | 9240 | 9248 |
+| 12 | deepseek | `deepseek/deepseek-v4.1-flash` | 10.0 / 10 | stop | 9228 | 9236 |
+
+## v1.3 verification evidence
+
+- TypeScript, ESLint, six built-in Node tests, 65 pytest tests, the Next.js production build and nine Chromium Playwright tests exited zero. The exercised controls fit at 320x800 and 1440x900, retained the tested 8 px clearances and met the 7:1 palette contrast checks.
+- The browser suite exercised handle-only and combined searches, manual social links, keyboard SVG provenance, local photo upload, the absence state and the side-by-side comparison, and dossier downloads. Python tests verified the actual avatar boundary and verified orientation and metadata stripping for JPEG, PNG and WebP. Photo bytes and original EXIF values are absent from exports.
+- Bounded live probes returned two cited SEC filings, 12 Broward parcel records, 12 NPI records, one Florida DBPR record, one GitHub account and one DEV Community account. The cited GitHub avatar returned HTTP 200 and was sanitized into a 460x460 PNG. The browser comparison used a deterministic avatar mock distinct from that live probe.
+- OpenFEC, ORCID, Gravatar, Wikipedia and Wikidata were blocked by the applicable robots directives. CourtListener's robots request returned HTTP 403 and the engine failed closed. The provider paths are replay-tested and show their fallback states. Major social media platforms use manual links only. Shared properties and professional locations remain source-backed leads. The graph requires explicit evidence to label kinship or co-residence.
+
+The following responses are preserved verbatim, including the truncated final line of Round 11.
+
+## Round 10 - sonnet
+
+OpenRouter response `gen-1796695240-QiFT63xs1UOAPhhjKZrS`, received 2026-12-08T02:00:48.970Z. Recorded score: 10.0 / 10. Finish reason: `stop`.
+
+Grading is against the declared PS1–PS6 gates only. Everything below rests on the receipts you supplied. I have not seen the repository, and I did not re-run any test.
+
+**PS1 Local operation: pass.**
+- Both listeners are on loopback, with exact Host/origin checks, allowlists and a nonce CSP on the Next side.
+- The worker rejects browser Origin and forwarded Host, authenticates a per-launch secret and repeats input bounds.
+- Fixture mode makes zero internet requests.
+- Live requests are limited to fixed HTTPS hosts, check robots, use no redirects and are bounded in time and body size.
+- A test shows the engine cannot request social hosts and that handle-mode browsers send no third-party request.
+- The seven social platforms are ordinary outbound anchors that the operator opens.
+- Photo bytes stay local under an ignored `.runtime/photos/` path with generated keys, and uploads never call a public service.
+- The public avatar is one operator-selected GitHub or Gravatar URL, validated by provider and host/path before fetch.
+- The OpenFEC DEMO_KEY is a documented public default, not a credential or social session.
+
+**PS2 Declared connectors: pass.**
+- Live probes: SEC EDGAR returned 2 cited ownership forms, Broward DOR 12/12, CMS NPI 12/12, DBPR 1/1, and GitHub and DEV each 1/1 on exact handle.
+- Six providers are disclosed as blocked live: OpenFEC, ORCID, Gravatar, Wikipedia and Wikidata by robots, and CourtListener by a fail-closed 403 on its robots check.
+- Replay and mock paths cover only parsing and the intended request path for those six. They are not claimed as live receipts, which is the distinction the gate requires.
+- The blocked, empty, unavailable and manual states are kept distinct.
+- The portal-only fixtures are Sunbiz, Florida Elections, FAA and FCC.
+- External denials satisfy the fallback tests only, as the gate allows.
+
+**PS3 Provenance and graph: pass.**
+- Facts and edges carry source URL and UTC time, and every edge has a non-empty evidence list.
+- Relationship labels derive from the supporting fact, and the shared-address and professional-site edges explicitly disclaim kinship and ownership inference.
+- Citations and source types persist through SQLite, Markdown and JSON.
+- A browser test opens an edge by keyboard and checks the exact citation and UTC time.
+
+**PS4 Match evidence: pass.**
+- The score is an explainable 0–100 heuristic and is labeled uncalibrated.
+- Vetoes, conservative complete-link merging and permutation checks are retained.
+- All three entry modes are tested.
+- Handle-only replay keeps four same-handle accounts as separate candidates.
+
+**PS5 Workstation and photo: pass.**
+- Sanitization is tested for JPEG, PNG and WebP, with EXIF and PNG text chunks removed and orientation corrected.
+- Wrong MIME, animated data and oversized uploads are rejected.
+- The export test confirms no EXIF values or asset bytes appear in the metadata.
+- A Chromium side-by-side comparison runs at 1440, and a 320 absence state is verified.
+- 8 px spacing, no horizontal overflow at 320×800 and 1440×900, palette ratios of at least 7:1, keyboard focus and axe A/AA are all reported as covered.
+- The live avatar fetch was verified separately from the mocked Chromium comparison, and the receipts keep the two distinct.
+
+**PS6 Verification: pass.**
+- tsc and lint exit 0, Node tests are 6/6, pytest is 65 passed, the production build succeeds and Playwright is 9/9.
+- Coverage disclosures are truthful, and the debate log preserves the prior rounds verbatim.
+
+**Residual observations (non-blocking, optional):**
+- The pytest run has one Starlette deprecation warning.
+- Several providers have no live receipt, and this is disclosed rather than hidden.
+
+All declared gates pass with no mandatory blockers, so a score of 10.0 is required.
+
+Mandatory blockers: none
+Score: 10.0 / 10
+
+## Round 11 - neon
+
+OpenRouter response `gen-1796695249-C4ynwwuSXuoxPMyHZ5vT`, received 2026-12-08T02:01:12.373Z. Recorded score: Incomplete. Finish reason: `length`.
+
+### Quantitative Entity-Resolution Review — PublicScope-OSINT v1.3
+
+Evaluated strictly against mandatory gates **PS1–PS6** for staged candidate tree `54190bc5e365c28115aeb7c3a8ed81208e35cebe` (baseline `bea18db`), focusing on false-merge control, uncertainty representation, reproducibility, live vs. replay coverage, and evaluation limits.
+
+---
+
+#### Gate-by-Gate Assessment
+
+* **PS1 — Local Operation (PASS)**
+  * The loopback boundary (`127.0.0.1:4319` Next.js, `127.0.0.1:4320` FastAPI worker) with exact Host/Origin checks, per-launch worker secret, nonce CSP, and no remote image origins properly isolates local SQLite, photo, and dossier state.
+  * Fixture mode makes zero network requests. Live requests enforce fixed HTTPS allowlists, `robots.txt` compliance, rate/cooldown limits, no redirects, and bounded bodies/timeouts.
+  * Reference photo bytes remain local under `.runtime/photos/` with no biometric automation, embeddings, or similarity scoring; operator-selected public avatars (GitHub/Gravatar) are validated before fetch and sanitized in memory. All seven social platforms remain manual outbound links with verified zero third-party browser/engine requests.
+
+* **PS2 — Declared Connectors & Coverage Limits (PASS)**
+  * Live coverage is truthfully bounded and separated from deterministic replay: SEC EDGAR (2 cited forms), Broward FL DOR (12/12), CMS NPI (12/12), FL DBPR (1/1), GitHub exact handle (1/1), DEV Community exact handle (1/1), and one operator-selected GitHub avatar (HTTP 200, re-encoded to 460×460 PNG).
+  * Six providers blocked live by `robots.txt` or HTTP 403 fail-closed (OpenFEC, ORCID, Gravatar, Wikipedia, Wikidata, CourtListener) are explicitly disclosed as blocked; mock HTTP tests exercise request/parse paths and disallow enforcement without conflating replay with live receipt.
+  * Official portal-only fixtures (Sunbiz, FL Elections, FAA, FCC), blocked states, unavailable states, zero matches, and manual social links remain distinct.
+
+* **PS3 — Provenance & Graph Semantics (PASS)**
+  * Every fact and graph edge carries a nonempty evidence list with exact source URL, UTC timestamp, evidence weight, and retrieval metadata, preserved across SQLite, JSON, and Markdown exports.
+  * Entity-resolution graph semantics avoid false-equivalence and kinship over-inference: co-owners/co-filers and dual-cited exact city/state/ZIP professional site associations are labeled strictly by reported source facts; shared residential address/surname is treated as a lead rather than kinship or concurrent occupancy; shared account text never implies account ownership.
+
+* **PS4 — Match Evidence, False Merges, Uncertainty & Reproducibility (PASS)**
+  * **False-merge control:** Retains Jaro-Winkler name scoring, nickname/middle/geography/age checks, explicit conflict vetoes, and conservative complete-link clustering. Exact handle is treated as sourced evidence rather than identity equivalence; handle-only replay properly separates four distinct candidate accounts sharing a common synthetic handle, and combined-mode conflicts apply a signed deduction.
+  * **Reproducibility:** Deterministic ordering and labeled false-merge and permutation-invariance checks pass across all three entry modes.
+  * **Uncertainty & evaluation limits:** The 0–100 score is explicitly documented as heuristic and uncalibrated rather than a calibrated posterior probability—appropriate given the absence of ground-truth labeled training corpora for calibration.
+
+* **PS5 — Workstation & Photo Handling (PASS)**
+  * Verified in Chromium across `320×800` and `1440×900` with no horizontal overflow, ≥8 px spacing on tested controls, ≥7:1 contrast on tested palettes, keyboard-accessible SVG provenance (Enter/Escape focus restoration), and axe A/AA checks.
+  * JPEG/PNG/WebP orientation correction and EXIF/text-chunk stripping are verified, with raw asset bytes and EXIF absent from exports. Manual side-by-side comparison and empty/absence states render cleanly.
+
+* **PS6 — Verification (PASS)**
+  * All required checks pass cleanly: `tsc --noEmit` (0), `npm run lint` (0), Node tests (6/6), `pytest` (65 passed, 1 Starlette deprecation warning), production Next.js 16.5.1 build, Chromium Playwright E2E (9/9 in 4.8s), `pip check`, `npm audit --omit=dev` (0 vulnerabilities), and `git diff --check`.
+
+---
+
+#### Non-Blocking Methodological Notes (Optional)
+* Because the 0–100 match score is heuristic and uncalibrated, future work (if ground-truth adjudication datasets become available) could evaluate empirical false-merge/false-split curves per connector pair to inform weight tuning. This is outside the v1.3 scope and does not affect any mandatory gate.
+
+Mandatory blockers: none
+Score: 10.
+
+## Round 12 - deepseek
+
+OpenRouter response `gen-1796695273-wMeauWFbDMmoMITKGBa3`, received 2026-12-08T02:01:13.143Z. Recorded score: 10.0 / 10. Finish reason: `stop`.
+
+Mandatory blockers: none
+Score: 10.0 / 10

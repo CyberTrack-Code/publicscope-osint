@@ -378,8 +378,15 @@
         "section": "indexes",
         "label": "Self-reported affiliation",
         "value": "Example Heron Analytics LLC"
+      },
+      {
+        "section": "indexes",
+        "label": "Public handle",
+        "value": "@example-valefinch",
+        "relation": "public-handle"
       }
-    ]
+    ],
+    "handle": "example-valefinch"
   },
   {
     "key": "orcid:EX-ORCID-923",
@@ -611,6 +618,82 @@
         "section": "licenses",
         "label": "Status",
         "value": "Active"
+      }
+    ]
+  },
+  {
+    "key": "gravatar:publicscope-example",
+    "name": "PublicScope Example",
+    "handle": "publicscope-example",
+    "source": {
+      "provider": "Gravatar",
+      "url": "https://publicscope.example/fixtures/gravatar/publicscope-example",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "fields": [
+      {
+        "section": "indexes",
+        "label": "Public handle",
+        "value": "@publicscope-example",
+        "relation": "public-handle"
+      }
+    ]
+  },
+  {
+    "key": "devto:publicscope-example",
+    "name": "PublicScope Example",
+    "handle": "publicscope-example",
+    "source": {
+      "provider": "DEV Community",
+      "url": "https://publicscope.example/fixtures/devto/publicscope-example",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "fields": [
+      {
+        "section": "indexes",
+        "label": "Public handle",
+        "value": "@publicscope-example",
+        "relation": "public-handle"
+      }
+    ]
+  },
+  {
+    "key": "wikipedia:publicscope-example",
+    "name": "@publicscope-example",
+    "handle": "publicscope-example",
+    "source": {
+      "provider": "Wikipedia",
+      "url": "https://publicscope.example/fixtures/wikipedia/publicscope-example",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "fields": [
+      {
+        "section": "indexes",
+        "label": "Public handle",
+        "value": "@publicscope-example",
+        "relation": "public-handle"
+      }
+    ]
+  },
+  {
+    "key": "wikidata:publicscope-example",
+    "name": "@publicscope-example",
+    "handle": "publicscope-example",
+    "source": {
+      "provider": "Wikidata",
+      "url": "https://publicscope.example/fixtures/wikidata/publicscope-example",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "fields": [
+      {
+        "section": "indexes",
+        "label": "Public handle",
+        "value": "@publicscope-example",
+        "relation": "public-handle"
       }
     ]
   }

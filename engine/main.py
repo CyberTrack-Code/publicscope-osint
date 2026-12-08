@@ -12,29 +12,42 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .models import Search, SearchResult
+from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
 from .registries import Registries
 from .resolve import resolve
 from .storage import ROOT, Storage
-from .transport import RegistryClient
+from .transport import RegistryClient, UpstreamError
 
 FIXTURE = ROOT / "tests" / "fixtures" / "records.json"
 BODY_LIMIT = 4096
 
 
-class ExportRequest(BaseModel):
+class EntityRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     entity_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class ExportRequest(EntityRequest):
     format: Literal["md", "json"]
+
+
+class AvatarRequest(EntityRequest):
+    provider: Literal["GitHub public profiles", "Gravatar"]
+
+
+async def bounded_body(request: Request, limit: int) -> bytes:
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > limit:
+            raise HTTPException(413, "Request is too large.")
+        body.extend(chunk)
+    return bytes(body)
 
 
 async def parse_request(request: Request, model: type[BaseModel]):
     if request.headers.get("content-type", "").split(";")[0].lower().strip() != "application/json":
         raise HTTPException(415, "Submit JSON.")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > BODY_LIMIT:
-            raise HTTPException(413, "Request is too large.")
-        body.extend(chunk)
+    body = await bounded_body(request, BODY_LIMIT)
     try:
         return model.model_validate_json(body)
     except ValidationError as error:
@@ -53,6 +66,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         try:
             app.state.token_digest = hashlib.sha256(key.encode("ascii")).digest()
             app.state.store = Storage(runtime)
+            app.state.client = client
             app.state.registries = Registries(client, app.state.store, FIXTURE)
             app.state.live = asyncio.Lock()
             yield
@@ -84,7 +98,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "1.1.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "1.3.0", "ready": True}
 
     @app.post("/search", response_model=SearchResult)
     async def search(request: Request):
@@ -110,6 +124,51 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         filename, contents = saved
         return Response(contents, media_type="application/json" if spec.format == "json" else "text/markdown",
                         headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+    @app.post("/photo")
+    async def photo(request: Request):
+        try:
+            spec = EntityRequest(entity_id=request.headers.get("x-publicscope-entity", ""))
+        except ValidationError:
+            raise HTTPException(422, "Supply a valid candidate ID.") from None
+        kind = request.headers.get("content-type", "").split(";")[0].lower().strip()
+        if kind not in FORMATS.values():
+            raise HTTPException(415, "Choose a JPEG, PNG or WebP file.")
+        body = await bounded_body(request, PHOTO_LIMIT)
+        try:
+            image, metadata = await asyncio.to_thread(clean_image, body, kind)
+            attached = await asyncio.to_thread(app.state.store.attach_photo, spec.entity_id, image, metadata)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        if not attached:
+            raise HTTPException(404, "This candidate could not be found.")
+        return attached
+
+    @app.post("/photo-preview")
+    async def photo_preview(request: Request):
+        spec = await parse_request(request, EntityRequest)
+        image = await asyncio.to_thread(app.state.store.read_photo, spec.entity_id)
+        if not image:
+            raise HTTPException(404, "No local reference photo is attached.")
+        contents, metadata = image
+        return Response(contents, media_type="image/png", headers={
+            "X-PublicScope-Photo-EXIF": "removed" if metadata["input_had_exif"] else "absent",
+        })
+
+    @app.post("/avatar")
+    async def avatar(request: Request):
+        spec = await parse_request(request, AvatarRequest)
+        facts = await asyncio.to_thread(app.state.store.avatar_facts, spec.entity_id)
+        endpoint = next((url for fact in facts if fact.source.provider == spec.provider
+                         and (url := avatar_endpoint(spec.provider, str(fact.value)))), None)
+        if not endpoint:
+            raise HTTPException(404, "No eligible public avatar was published for this candidate.")
+        try:
+            page = await app.state.client.get(endpoint)
+            image, _ = await asyncio.to_thread(clean_image, page.body)
+        except (UpstreamError, ValueError):
+            raise HTTPException(503, "The public avatar could not be loaded from its publisher.") from None
+        return Response(image, media_type="image/png")
 
     return app
 

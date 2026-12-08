@@ -19,6 +19,15 @@ export type Fact = {
   weight: number;
   record_key: string;
   factors: Factor[];
+  relation?: string | null;
+};
+
+export type GraphEdge = {
+  label: string;
+  target: string;
+  category: string;
+  strength: string;
+  evidence: Fact[];
 };
 
 export type Candidate = {
@@ -28,6 +37,8 @@ export type Candidate = {
   records: number;
   facts: Fact[];
   factors: Factor[];
+  handles: string[];
+  graph: GraphEdge[];
 };
 
 export type Coverage = {

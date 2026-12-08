@@ -3,10 +3,10 @@ const ROSTER = [
   { alias: "neon", model: "google/gemini-4-neon", persona: "Review as a quantitative entity-resolution specialist. Examine false merges, uncertainty, reproducibility, coverage and evaluation limits." },
   { alias: "deepseek", model: "deepseek/deepseek-v4.1-flash", persona: "Review as a chaos and edge-case engineer. Examine faults, conflicting data, retries, unavailable sources and operating limits." },
 ];
-const RUBRIC = "Independently grade PublicScope-OSINT v1.1 strictly against the mandatory gates from PUBLICSCOPE_MASTERPLAN.md and AGENTS.md below. If all declared gates pass with zero mandatory blockers, you MUST award 10.0 / 10. A lower score requires at least one named PS1–PS6 gate and concrete failing or missing required evidence. Respect the declared distinction between live, replay, and direct lookup. Do not invent gates, assume zero hits mean absence, or count permitted upstream fallback as failed coverage if PS2 is met. Optional improvements cannot reduce the score. Keep feedback under 500 words. End with these two plain lines, replacing the values: Mandatory blockers: none (or a comma-separated list of blocked gate IDs); Score: X.X / 10.";
+const RUBRIC = "Independently grade PublicScope-OSINT v1.3 strictly against the mandatory gates from PUBLICSCOPE_MASTERPLAN.md and AGENTS.md below. If all declared gates pass with zero mandatory blockers, you MUST award 10.0 / 10. A lower score requires at least one named PS1–PS6 gate and concrete failing or missing required evidence. Respect the distinction between live, deterministic replay, and manual links. Optional improvements cannot reduce the score. End with two consecutive plain lines: Mandatory blockers: none (or comma-separated blocked gate IDs); Score: X.X / 10.";
 
 export function roundPlan(round) {
-  if (!Number.isInteger(round) || round < 7 || round > 12) throw new RangeError("PublicScope v1.1 is limited to rounds 7 through 12.");
+  if (!Number.isInteger(round) || round < 10 || round > 12) throw new RangeError("PublicScope v1.3 uses only the remaining rounds 10 through 12.");
   return ROSTER[(round - 1) % ROSTER.length];
 }
 

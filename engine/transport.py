@@ -16,13 +16,15 @@ import httpx
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/1.1 (+https://github.com/CyberTrack-Code/publicscope-osint)"
-SEC_USER_AGENT = "PublicScope-OSINT/1.1 (local-research@localhost)"
+USER_AGENT = AGENT + "/1.3 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+SEC_USER_AGENT = "PublicScope-OSINT/1.3 (local-research@localhost)"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
 HOSTS = frozenset({
     *SEC_HOSTS, "services9.arcgis.com",
     "npiregistry.cms.hhs.gov", "www2.myfloridalicense.com", "api.open.fec.gov",
-    "api.github.com", "pub.orcid.org", "www.courtlistener.com",
+    "api.github.com", "pub.orcid.org", "www.courtlistener.com", "api.gravatar.com", "dev.to",
+    "en.wikipedia.org", "www.wikidata.org", "avatars.githubusercontent.com",
+    "gravatar.com", "secure.gravatar.com", "www.gravatar.com",
 })
 ROBOTS_TTL = 1800
 RESPONSE_LIMIT = 2_000_000
@@ -34,6 +36,10 @@ class UpstreamError(Exception):
 
 class UpstreamBlocked(UpstreamError):
     """The provider declined automated access, authentication, or request rate."""
+
+
+class UpstreamNotFound(UpstreamError):
+    """An exact public identifier did not resolve."""
 
 
 def retry_delay(value: str, minimum: int) -> float:
@@ -166,6 +172,8 @@ class RegistryClient:
             page = await self._request(host, target, headers=headers, delay=delay)
             if page.status in {401, 403}:
                 raise UpstreamBlocked(f"The provider denied the API request (HTTP {page.status}).")
+            if page.status == 404:
+                raise UpstreamNotFound("The public identifier was not found.")
             if not 200 <= page.status < 300:
                 raise UpstreamError(f"The provider returned HTTP {page.status}.")
             return page

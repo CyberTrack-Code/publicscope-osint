@@ -61,7 +61,7 @@ def test_edgar_custom_agent_on_policy_index_submissions_and_archives():
 
     record, = run_with_transport(edgar, handler, QUERY.model_copy(update={"keyword": "HERON"}))
     assert len(trace) == 5 and {user_agent for _, _, user_agent in trace} == {SEC_USER_AGENT}
-    assert SEC_USER_AGENT == "PublicScope-OSINT/1.1 (local-research@localhost)"
+    assert SEC_USER_AGENT == "PublicScope-OSINT/1.3 (local-research@localhost)"
     assert record.name == "Valefinch, Robert Miles"
     assert record.reported_name == "Valefinch Robert Miles"
     assert record.source.url.endswith("/form4.xml") and record.source.response_sha256
@@ -146,7 +146,7 @@ def test_orcid_expanded_search_replay_without_email(monkeypatch):
             assert "authorization" not in request.headers
             return httpx.Response(404)
         assert request.url.path == "/v3.0/expanded-search"
-        assert request.headers["authorization"] == "Bearer unit-test-bearer"
+        assert "authorization" not in request.headers
         assert request.headers["accept"] == "application/vnd.orcid+json"
         assert request.url.params["q"] == 'given-names:"Robert" AND family-name:"Valefinch"'
         return httpx.Response(200, json={"expanded-result": [
@@ -172,7 +172,7 @@ def test_courtlistener_replay_only_reads_explicit_civil_captions(monkeypatch):
             return httpx.Response(404)
         assert request.url.path == "/api/rest/v4/search/"
         assert request.url.params["type"] == "r" and request.url.params["case_name"] == QUERY.full_name
-        assert request.headers["authorization"] == "Token unit-test-court"
+        assert "authorization" not in request.headers
         return httpx.Response(200, json={"results": [
             {"docket_id": 1, "docketNumber": "1:24-cv-00001", "caseName": "Robert M. Valefinch v. Example Services",
              "court_citation_string": "S.D. Fla.", "absolute_url": "https://elsewhere.example/wrong"},

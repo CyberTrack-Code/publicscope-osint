@@ -37,7 +37,8 @@ def public_url(value: str) -> str:
 
 class Search(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    full_name: Annotated[str, Field(min_length=3, max_length=100)]
+    full_name: Annotated[str, Field(max_length=100)] = ""
+    handle: Annotated[str, Field(max_length=40)] = ""
     city: Annotated[str, Field(max_length=64)] = ""
     county: Annotated[str, Field(max_length=64)] = ""
     state: Annotated[str, Field(max_length=2)] = ""
@@ -65,10 +66,20 @@ class Search(BaseModel):
             raise ValueError("Use a two-letter US state or territory code")
         return value.upper()
 
+    @field_validator("handle")
+    @classmethod
+    def public_handle(cls, value: str) -> str:
+        value = value.removeprefix("@")
+        if value and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,38}", value):
+            raise ValueError("Use an @handle with up to 39 letters, digits, dots, hyphens or underscores")
+        return value
+
     @model_validator(mode="after")
     def ranges_and_name(self) -> Search:
         parts = self.full_name.split()
-        if len(parts) < 2 or not all(any(c.isalpha() for c in part) for part in (parts[0], parts[-1])):
+        if not self.full_name and not self.handle:
+            raise ValueError("Enter a first and last name or a public handle")
+        if self.full_name and (len(parts) < 2 or not all(any(c.isalpha() for c in part) for part in (parts[0], parts[-1]))):
             raise ValueError("Enter a first and last name")
         if self.middle and not self.middle.isalpha():
             raise ValueError("Middle initial must be a letter")
@@ -107,13 +118,16 @@ class EvidenceField(BaseModel):
     section: Literal["addresses", "properties", "businesses", "licenses", "finance", "indexes", "relationships", "identity"]
     label: Annotated[str, Field(min_length=1, max_length=100)]
     value: Scalar
-    relation: Literal["co-owner", "co-officer", "reported-relative", "reported-co-resident"] | None = None
+    relation: Literal["co-owner", "co-officer", "reported-relative", "reported-co-resident",
+                      "organization", "co-filer", "practice-location", "public-handle", "published-website",
+                      "published-profile", "public-avatar"] | None = None
 
 
 class Record(BaseModel):
     key: str
     source: Source
     name: str
+    handle: str = ""
     reported_name: str = ""
     city: str = ""
     county: str = ""
@@ -160,6 +174,14 @@ class Fact(EvidenceField):
     factors: list[Factor]
 
 
+class GraphEdge(BaseModel):
+    label: str
+    target: str
+    category: Literal["Property and household records", "Business and professional affiliations", "Public accounts and websites"]
+    strength: Literal["Direct record", "Publisher-reported", "Multiple citations"]
+    evidence: Annotated[list[Fact], Field(min_length=1)]
+
+
 class Candidate(BaseModel):
     id: str
     name: str
@@ -167,6 +189,8 @@ class Candidate(BaseModel):
     records: int
     factors: list[Factor]
     facts: list[Fact]
+    handles: list[str] = Field(default_factory=list)
+    graph: list[GraphEdge] = Field(default_factory=list)
 
 
 class SearchResult(BaseModel):

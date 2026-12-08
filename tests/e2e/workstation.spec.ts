@@ -165,3 +165,86 @@ test("blocked APIs and official portal links are distinct from an empty live res
   await expect(rows.filter({ hasText: "CMS NPI Registry" })).toContainText("No matches");
   await expect(page.getByRole("link", { name: "Florida Sunbiz" })).toHaveAttribute("href", /^https:\/\/search\.sunbiz\.org\//);
 });
+
+test("handle-only search shows distinct public accounts and manual social links", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const thirdParty: string[] = [];
+  page.on("request", request => {
+    if (!request.url().startsWith("http://127.0.0.1:4319/")) thirdParty.push(request.url());
+  });
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "@Username / Social Handle" }).fill("@publicscope-example");
+  await page.getByRole("button", { name: "Search records" }).click();
+  await expect(page.getByRole("article")).toHaveCount(4);
+  const first = page.getByRole("article").first();
+  await first.getByRole("tab", { name: "Web presence" }).click();
+  await expect(first.getByRole("link", { name: "Instagram profile for @publicscope-example" }))
+    .toHaveAttribute("href", "https://www.instagram.com/publicscope-example");
+  await expect(first.getByRole("link", { name: "TikTok handle search" }))
+    .toHaveAttribute("href", "https://www.tiktok.com/search?q=%40publicscope-example");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await spacing(page, ".dossier-tabs", "button");
+  await spacing(page, ".social-matrix li div", "a");
+  expect(thirdParty).toEqual([]);
+});
+
+for (const width of [320, 1440]) {
+  test(`graph provenance and local photo export at ${width}px`, async ({ page }) => {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAE0lEQVR4nGMUqdrIAANMcBY6BwAuGgFF/P+BjwAAAABJRU5ErkJggg==", "base64");
+    if (width === 1440) {
+      await page.route("**/api/search", async route => {
+        const response = await route.fetch();
+        const result = await response.json();
+        result.candidates[0].facts.push({
+          ...result.candidates[0].facts[0], section: "indexes", label: "Public avatar URL",
+          value: "https://avatars.githubusercontent.com/u/123", relation: "public-avatar",
+          source: { provider: "GitHub public profiles", kind: "open index", url: "https://github.com/example",
+            retrieved_at: "2026-12-07T12:00:00Z" },
+        });
+        await route.fulfill({ response, json: result });
+      });
+      await page.route("**/api/avatar", route => route.fulfill({ contentType: "image/png", body: png }));
+    }
+    await page.setViewportSize({ width, height: width === 320 ? 800 : 900 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Load sample" }).click();
+    await page.getByRole("textbox", { name: "@Username / Social Handle" }).fill("@example-valefinch");
+    await page.getByRole("button", { name: "Search records" }).click();
+    const first = page.getByRole("article").first();
+    await expect(first).toBeVisible();
+    await first.getByRole("tab", { name: "Web presence" }).click();
+    await expect(first.getByRole("link", { name: "LinkedIn name and location search" }))
+      .toHaveAttribute("href", "https://www.linkedin.com/search/results/people/?keywords=Robert+Valefinch+Boca+Raton+FL");
+    await first.getByRole("tab", { name: "Connect the Dots" }).click();
+    const edge = first.getByRole("button", { name: /^Inspect edge / }).first();
+    await edge.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("time")).toContainText("UTC");
+    await expect(drawer.getByRole("link").first()).toHaveAttribute("href", /^https:\/\/publicscope\.example\/fixtures\//);
+    await page.keyboard.press("Escape");
+    await expect(edge).toBeFocused();
+    await first.getByRole("tab", { name: "Reference photo" }).click();
+    await first.getByLabel("Attach local photo").setInputFiles({ name: "sample.png", mimeType: "image/png", buffer: png });
+    await expect(first.getByRole("img", { name: "Local reference photo" })).toBeVisible();
+    if (width === 1440) {
+      await first.getByRole("button", { name: "Load public avatar" }).click();
+      await expect(first.getByRole("img", { name: "Publisher-reported public avatar" })).toBeVisible();
+    } else {
+      await expect(first.getByText("No eligible public avatar")).toBeVisible();
+    }
+    await expect(first.getByText("No EXIF found")).toBeVisible();
+    await spacing(page, ".dossier-tabs", "button");
+    await spacing(page, ".photo-comparison", "figure");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await first.getByRole("combobox", { name: /^Dossier format for/ }).selectOption("json");
+    const waiting = page.waitForEvent("download");
+    await first.getByRole("button", { name: "Export dossier" }).click();
+    const download = await waiting;
+    const dossier = JSON.parse(await fs.readFile((await download.path())!, "utf8"));
+    expect(dossier.reference_photo.stored_format).toBe("PNG");
+    expect(dossier.candidate.graph.length).toBeGreaterThan(0);
+    expect(dossier.candidate.handles).toContain("example-valefinch");
+  });
+}

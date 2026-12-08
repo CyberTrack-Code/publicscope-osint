@@ -48,7 +48,7 @@ h1 { margin: 5px 0 5px; font-size: clamp(2rem, 4.2vw, 3.85rem); line-height: 1.1
 .intro > p:last-child { font-size: 1.025rem; color: var(--muted); }
 .search { padding: 24px; }
 fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
-.search-primary { display: grid; grid-template-columns: 2fr 1.14fr 1.14fr .56fr .66fr; gap: 12px; }
+.search-primary { display: grid; grid-template-columns: 1.65fr 1.6fr 1.05fr 1fr .56fr .66fr; gap: 12px; }
 .field { display: grid; min-width: 0; gap: 5px; font-size: .86rem; font-weight: 700; }
 .field input, .export-controls select {
   width: 100%; min-width: 0; min-height: 46px; padding: 9px 11px; border: 1px solid #6e8ca6;
@@ -95,6 +95,33 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
 .coverage-badge { justify-self: start; padding: 2px 8px; border-radius: 8px; background: #e9f6ff; color: var(--ink); }
 .coverage-blocked, .coverage-unavailable { background: #fff0db; }
 .coverage-manual, .coverage-skipped { background: #edf0f7; }
+.dossier-tools, .dossier-panel { display: grid; gap: 12px; min-width: 0; }
+.dossier-panel { padding: 11px; background: #f4faff; border: 1px solid #a8c3d8; border-radius: 11px; }
+.dossier-panel h4 { margin: 0; }
+.dossier-tabs, .evidence-actions, .social-matrix li div, .avatar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dossier-tabs button { background: #fff; color: var(--ink); border: 1px solid #7695ad; border-radius: 9px; min-height: 44px; padding: 6px 9px; font: inherit; font-size: .84rem; font-weight: 700; }
+.dossier-tabs button[aria-selected=true] { background: #e3f3fe; border-color: #075985; }
+.social-matrix, .presence-facts, .relationship-evidence { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.social-matrix li, .relationship-evidence li { display: grid; gap: 8px; padding: 8px; background: #fff; border: 1px solid #b1cade; border-radius: 9px; }
+.social-matrix a { display: inline-flex; align-items: center; min-height: 34px; padding: 3px 5px; }
+.relationship-svg { width: 100%; height: auto; border: 1px solid #b1cade; background: #fff; border-radius: 9px; }
+.graph-path { stroke: #356486; stroke-width: 2; fill: none; }
+.graph-hit { stroke: transparent; stroke-width: 14; fill: none; }
+.graph-node { fill: #e9f6ff; stroke: #6f98b6; }
+.graph-label { fill: var(--ink); font-size: 13px; }
+.graph-center { fill: var(--night); }
+.graph-subject { fill: #fff; font-size: 10px; font-weight: 700; }
+.graph-edge { cursor: pointer; }
+.graph-edge:focus-visible .graph-node, .graph-edge:hover .graph-node { stroke: #075985; stroke-width: 3; }
+.photo-controls { display: grid; gap: 8px; }
+.photo-controls input, .photo-controls select { max-width: 100%; }
+.photo-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.photo-comparison figure { margin: 0; min-width: 0; }
+.photo-comparison img, .photo-placeholder { width: 100%; aspect-ratio: 1; border-radius: 9px; display: grid; object-fit: contain; background: #e9f6ff; }
+.photo-comparison img { height: auto; }
+.photo-placeholder { align-content: center; text-align: center; padding: 5px; font-size: .8rem; }
+.photo-comparison figcaption { padding-top: 4px; font-size: .8rem; font-weight: 700; }
+.photo-comparison figcaption span { display: block; color: var(--muted); }
 .candidate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .candidate { display: grid; gap: 11px; padding: 16px; overflow-wrap: anywhere; }
 .candidate-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -144,7 +171,7 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
 @media (prefers-reduced-motion: reduce) { .drawer[open] { animation: none; } }
 @media (max-width: 800px) {
   .search-primary { grid-template-columns: 1fr 1fr; }
-  .name-field { grid-column: 1 / -1; }
+  .name-field, .handle-field { grid-column: 1 / -1; }
   .advanced-fields { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 560px) {

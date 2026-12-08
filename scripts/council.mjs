@@ -6,7 +6,7 @@ import { declaredGates, packet, qualificationOf, roundPlan } from "./council-pol
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const history = path.join(root, "DEBATE_LOG.md");
-const journal = path.join(root, ".runtime", "council-v1.1");
+const journal = path.join(root, ".runtime", "council-v1.3");
 
 function receiptPath(round) {
   return path.join(journal, `round-${round}`, "receipt.json");
@@ -14,8 +14,8 @@ function receiptPath(round) {
 
 async function run() {
   const [roundArg, alias, promptFile, ...extra] = process.argv.slice(2);
-  if (!/^(?:[7-9]|1[0-2])$/.test(roundArg || "") || !promptFile || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <round 7–12> <sonnet|neon|deepseek> <packet-file>");
+  if (!/^1[0-2]$/.test(roundArg || "") || !promptFile || extra.length) {
+    throw new Error("Usage: node scripts/council.mjs <round 10–12> <sonnet|neon|deepseek> <packet-file>");
   }
   const round = Number(roundArg);
   const planned = roundPlan(round);
@@ -23,15 +23,6 @@ async function run() {
   const archived = fs.existsSync(history) ? fs.readFileSync(history, "utf8") : "";
   const lastArchived = Math.max(0, ...[...archived.matchAll(/^## Round (\d+)\b/gm)].map(match => Number(match[1])));
   if (round <= lastArchived) throw new Error("This round is already archived in DEBATE_LOG.md.");
-  const passOneUnanimous = [7, 8, 9].every(previous => {
-    const file = receiptPath(previous);
-    if (fs.existsSync(file)) {
-      const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
-      return receipt.score === "10.0" && receipt.blockers?.length === 0;
-    }
-    return new RegExp(`^## Round ${previous} [^\n]+\n\n[^\n]+Score 10\\.0 / 10\\. Mandatory blockers: none\\.`, "m").test(archived);
-  });
-  if (round >= 10 && passOneUnanimous) throw new Error("The first pass was unanimous. The council is closed.");
   if (round - 1 > lastArchived && !fs.existsSync(receiptPath(round - 1))) {
     throw new Error("The preceding round must have a recorded outcome.");
   }
