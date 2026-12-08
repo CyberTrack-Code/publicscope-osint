@@ -1,0 +1,114 @@
+[CmdletBinding()]
+param(
+    [switch]$NoBrowser,
+    [switch]$Rebuild
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = $PSScriptRoot
+$engineProcess = $null
+$uiProcess = $null
+$priorToken = [Environment]::GetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', 'Process')
+$priorTelemetry = [Environment]::GetEnvironmentVariable('NEXT_TELEMETRY_DISABLED', 'Process')
+$priorRuntime = [Environment]::GetEnvironmentVariable('PUBLICSCOPE_RUNTIME', 'Process')
+
+function Invoke-Required {
+    param([string]$Executable, [string[]]$Arguments)
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Executable exited with code $LASTEXITCODE." }
+}
+
+function Assert-PortFree([int]$Port) {
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
+    try {
+        $probe.Start()
+    } catch {
+        throw "Loopback port $Port is already in use. Close its process and try again."
+    } finally {
+        $probe.Stop()
+    }
+}
+
+function Wait-PublicScope {
+    param($Process, [string]$Url, [hashtable]$RequestHeaders = @{}, [string]$Expected = 'PublicScope')
+    for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        if ($Process.HasExited) { throw "$Url exited early. See .runtime/*.log." }
+        try {
+            $reply = Invoke-WebRequest -Uri $Url -Headers $RequestHeaders -UseBasicParsing -TimeoutSec 2
+            if ($reply.StatusCode -eq 200 -and $reply.Content -match $Expected) { return }
+        } catch {}
+        Start-Sleep -Milliseconds 400
+    }
+    throw "$Url did not become ready. See .runtime/*.log."
+}
+
+Push-Location -LiteralPath $root
+try {
+    Assert-PortFree 4319
+    Assert-PortFree 4320
+    $node = (Get-Command node.exe).Source
+    $npm = (Get-Command npm.cmd).Source
+    $runtimeDir = Join-Path $root '.runtime'
+    New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
+    $python = Join-Path $root '.venv\Scripts\python.exe'
+    $requirements = Join-Path $root 'requirements.txt'
+    if (!(Test-Path -LiteralPath $python)) {
+        Invoke-Required 'py.exe' @('-3.12', '-m', 'venv', '.venv')
+    }
+    $dependencyHash = (Get-FileHash -LiteralPath $requirements -Algorithm SHA256).Hash
+    $pythonStamp = Join-Path $runtimeDir 'python-dependencies.sha256'
+    if (!(Test-Path -LiteralPath $pythonStamp) -or (Get-Content -LiteralPath $pythonStamp -Raw).Trim() -ne $dependencyHash) {
+        Invoke-Required $python @('-m', 'pip', 'install', '-r', 'requirements.txt')
+        Set-Content -LiteralPath $pythonStamp -Value $dependencyHash
+    }
+    $env:NEXT_TELEMETRY_DISABLED = '1'
+    $nextCli = Join-Path $root 'node_modules\next\dist\bin\next'
+    $lockHash = (Get-FileHash -LiteralPath (Join-Path $root 'package-lock.json') -Algorithm SHA256).Hash
+    $nodeStamp = Join-Path $runtimeDir 'node-dependencies.sha256'
+    $nodeChanged = !(Test-Path -LiteralPath $nextCli) -or !(Test-Path -LiteralPath $nodeStamp) -or
+        (Get-Content -LiteralPath $nodeStamp -Raw).Trim() -ne $lockHash
+    if ($nodeChanged) {
+        Invoke-Required $npm @('ci')
+        Set-Content -LiteralPath $nodeStamp -Value $lockHash
+    }
+    if ($Rebuild -or $nodeChanged -or !(Test-Path -LiteralPath (Join-Path $root '.next\BUILD_ID'))) {
+        Invoke-Required $npm @('run', 'build')
+    }
+
+    $secret = New-Object byte[] 32
+    $generator = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $generator.GetBytes($secret) } finally { $generator.Dispose() }
+    $env:PUBLICSCOPE_WORKER_TOKEN = [Convert]::ToBase64String($secret)
+    $env:PUBLICSCOPE_RUNTIME = $runtimeDir
+    $priorCouncilKey = [Environment]::GetEnvironmentVariable('OPENROUTER_API_KEY', 'Process')
+    try {
+        [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
+        $engineProcess = Start-Process -FilePath $python -ArgumentList @(
+            '-m', 'uvicorn', 'engine.main:app', '--host', '127.0.0.1', '--port', '4320',
+            '--no-proxy-headers', '--no-access-log'
+        ) -WorkingDirectory $root -WindowStyle Hidden -PassThru `
+          -RedirectStandardOutput (Join-Path $runtimeDir 'engine.stdout.log') `
+          -RedirectStandardError (Join-Path $runtimeDir 'engine.stderr.log')
+        $uiProcess = Start-Process -FilePath $node -ArgumentList @(
+            ('"{0}"' -f $nextCli), 'start', '--hostname', '127.0.0.1', '--port', '4319'
+        ) -WorkingDirectory $root -WindowStyle Hidden -PassThru `
+          -RedirectStandardOutput (Join-Path $runtimeDir 'workstation.stdout.log') `
+          -RedirectStandardError (Join-Path $runtimeDir 'workstation.stderr.log')
+    } finally {
+        [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $priorCouncilKey, 'Process')
+    }
+    Wait-PublicScope $engineProcess 'http://127.0.0.1:4320/health' @{'X-PublicScope-Internal' = $env:PUBLICSCOPE_WORKER_TOKEN}
+    Wait-PublicScope $uiProcess 'http://127.0.0.1:4319/' @{} 'Public records search'
+    Write-Host 'PublicScope is ready at http://127.0.0.1:4319/ . Press Ctrl+C to stop.'
+    if (!$NoBrowser) { Start-Process 'http://127.0.0.1:4319/' }
+    while (!$engineProcess.HasExited -and !$uiProcess.HasExited) { Start-Sleep -Milliseconds 600 }
+    throw 'A PublicScope process ended. See .runtime/*.log.'
+} finally {
+    foreach ($child in @($uiProcess, $engineProcess)) {
+        if ($null -ne $child -and !$child.HasExited) { Stop-Process -InputObject $child -ErrorAction SilentlyContinue }
+    }
+    [Environment]::SetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', $priorToken, 'Process')
+    [Environment]::SetEnvironmentVariable('PUBLICSCOPE_RUNTIME', $priorRuntime, 'Process')
+    [Environment]::SetEnvironmentVariable('NEXT_TELEMETRY_DISABLED', $priorTelemetry, 'Process')
+    Pop-Location
+}

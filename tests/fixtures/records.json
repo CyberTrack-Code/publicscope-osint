@@ -1,0 +1,617 @@
+[
+  {
+    "key": "sunbiz:FL-EX-411",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "Florida Sunbiz",
+      "url": "https://publicscope.example/fixtures/corporate/FL-EX-411",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "business",
+    "co_officers": [
+      "Evelyn Brightquill"
+    ],
+    "fields": [
+      {
+        "section": "businesses",
+        "label": "Business name",
+        "value": "Example Heron Analytics LLC"
+      },
+      {
+        "section": "businesses",
+        "label": "Filing status",
+        "value": "Active"
+      },
+      {
+        "section": "businesses",
+        "label": "Role or title",
+        "value": "Manager"
+      },
+      {
+        "section": "businesses",
+        "label": "Registered agent",
+        "value": "Evelyn Brightquill"
+      },
+      {
+        "section": "businesses",
+        "label": "Principal address",
+        "value": "17 Example Heron Lane, Boca Raton, FL 33432"
+      },
+      {
+        "section": "businesses",
+        "label": "Filing date",
+        "value": "2020-05-09"
+      },
+      {
+        "section": "businesses",
+        "label": "Document number",
+        "value": "FL-EX-411"
+      },
+      {
+        "section": "relationships",
+        "label": "Co-officer on filing",
+        "value": "Evelyn Brightquill",
+        "relation": "co-officer"
+      }
+    ]
+  },
+  {
+    "key": "parcels:PB-EX-2308",
+    "name": "Bob Miles Valefinch",
+    "source": {
+      "provider": "Florida DOR · County parcel roll",
+      "url": "https://publicscope.example/fixtures/parcel/PB-EX-2308",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "residence",
+    "current_address": true,
+    "birth_year": 1979,
+    "fields": [
+      {
+        "section": "properties",
+        "label": "Parcel ID",
+        "value": "PB-EX-2308"
+      },
+      {
+        "section": "properties",
+        "label": "Ownership status",
+        "value": "Current in the fixture deed"
+      },
+      {
+        "section": "properties",
+        "label": "School assessed value (USD)",
+        "value": 483200
+      },
+      {
+        "section": "properties",
+        "label": "Homestead flag",
+        "value": true
+      },
+      {
+        "section": "properties",
+        "label": "Deed transfer date",
+        "value": "2022-04-15"
+      },
+      {
+        "section": "properties",
+        "label": "Prior owner as reported",
+        "value": "Example Heron Holdings LLC"
+      },
+      {
+        "section": "addresses",
+        "label": "Reported mailing address",
+        "value": "17 Example Heron Lane, Boca Raton, FL 33432"
+      },
+      {
+        "section": "relationships",
+        "label": "Co-owner on deed",
+        "value": "Cora Valefinch",
+        "relation": "co-owner"
+      }
+    ]
+  },
+  {
+    "key": "parcels:PB-EX-1075",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "Florida DOR · County parcel roll",
+      "url": "https://publicscope.example/fixtures/parcel/PB-EX-1075",
+      "retrieved_at": "2019-02-01T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "mailing",
+    "birth_year": 1979,
+    "fields": [
+      {
+        "section": "properties",
+        "label": "Parcel ID",
+        "value": "PB-EX-1075"
+      },
+      {
+        "section": "properties",
+        "label": "Ownership status",
+        "value": "Historical fixture owner"
+      },
+      {
+        "section": "properties",
+        "label": "Deed transfer date",
+        "value": "2019-01-14"
+      },
+      {
+        "section": "addresses",
+        "label": "Historical mailing address (2019)",
+        "value": "31 Example Egret Court, Boca Raton, FL 33432"
+      }
+    ]
+  },
+  {
+    "key": "npi:EX-12401",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "CMS NPI Registry",
+      "url": "https://publicscope.example/fixtures/npi/EX-12401",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "business",
+    "stable_id": "EX-12401",
+    "fields": [
+      {
+        "section": "licenses",
+        "label": "National Provider Identifier",
+        "value": "EX-12401"
+      },
+      {
+        "section": "licenses",
+        "label": "Registry status",
+        "value": "Active"
+      },
+      {
+        "section": "licenses",
+        "label": "Reported taxonomy",
+        "value": "Family Medicine"
+      },
+      {
+        "section": "licenses",
+        "label": "NPI enumeration date",
+        "value": "2021-07-12"
+      }
+    ]
+  },
+  {
+    "key": "dbpr:EX-PRO-5014",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "Florida DBPR",
+      "url": "https://publicscope.example/fixtures/dbpr/EX-PRO-5014",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "business",
+    "stable_id": "EX-PRO-5014",
+    "fields": [
+      {
+        "section": "licenses",
+        "label": "Professional license number",
+        "value": "EX-PRO-5014"
+      },
+      {
+        "section": "licenses",
+        "label": "Status",
+        "value": "Active"
+      },
+      {
+        "section": "licenses",
+        "label": "Issue date",
+        "value": "2020-07-03"
+      },
+      {
+        "section": "licenses",
+        "label": "Expiration date",
+        "value": "2028-06-30"
+      }
+    ]
+  },
+  {
+    "key": "fec:EX-9185",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "Federal Election Commission",
+      "url": "https://publicscope.example/fixtures/fec/EX-9185",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "mailing",
+    "fields": [
+      {
+        "section": "finance",
+        "label": "Reported employer",
+        "value": "Example Heron Analytics LLC"
+      },
+      {
+        "section": "finance",
+        "label": "Occupation as filed",
+        "value": "Analyst"
+      },
+      {
+        "section": "finance",
+        "label": "Filing ID",
+        "value": "EX-9185"
+      },
+      {
+        "section": "finance",
+        "label": "Contribution amount (USD)",
+        "value": 125
+      },
+      {
+        "section": "finance",
+        "label": "Contribution date",
+        "value": "2024-05-20"
+      }
+    ]
+  },
+  {
+    "key": "fl:EX-EF-161",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "Florida Division of Elections",
+      "url": "https://publicscope.example/fixtures/elections/EX-EF-161",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "mailing",
+    "fields": [
+      {
+        "section": "finance",
+        "label": "Filing ID",
+        "value": "EX-EF-161"
+      },
+      {
+        "section": "finance",
+        "label": "Contribution amount (USD)",
+        "value": 70
+      },
+      {
+        "section": "finance",
+        "label": "Contribution date",
+        "value": "2024-09-15"
+      }
+    ]
+  },
+  {
+    "key": "edgar:EX-CIK-350",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "SEC EDGAR",
+      "url": "https://publicscope.example/fixtures/edgar/EX-CIK-350",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "business",
+    "fields": [
+      {
+        "section": "businesses",
+        "label": "Issuer",
+        "value": "Example Heron Analytics LLC"
+      },
+      {
+        "section": "businesses",
+        "label": "Filing form",
+        "value": "4"
+      },
+      {
+        "section": "businesses",
+        "label": "Officer title",
+        "value": "Director"
+      },
+      {
+        "section": "businesses",
+        "label": "Filing date",
+        "value": "2025-07-09"
+      }
+    ]
+  },
+  {
+    "key": "github:example-valefinch",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "GitHub public profiles",
+      "url": "https://publicscope.example/fixtures/github/example-valefinch",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "business",
+    "fields": [
+      {
+        "section": "indexes",
+        "label": "GitHub username",
+        "value": "example-valefinch"
+      },
+      {
+        "section": "indexes",
+        "label": "Self-reported affiliation",
+        "value": "Example Heron Analytics LLC"
+      }
+    ]
+  },
+  {
+    "key": "orcid:EX-ORCID-923",
+    "name": "Bob Valefinch",
+    "source": {
+      "provider": "ORCID",
+      "url": "https://publicscope.example/fixtures/orcid/EX-ORCID-923",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "state": "FL",
+    "fields": [
+      {
+        "section": "indexes",
+        "label": "Research record",
+        "value": "Example Heron Analytics working paper"
+      }
+    ]
+  },
+  {
+    "key": "court:EX-DKT-101",
+    "name": "Robert Miles Valefinch",
+    "source": {
+      "provider": "CourtListener",
+      "url": "https://publicscope.example/fixtures/court/EX-DKT-101",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Boca Raton",
+    "county": "Palm Beach",
+    "state": "FL",
+    "zip_code": "33432",
+    "address": "17 Example Heron Lane",
+    "address_kind": "business",
+    "fields": [
+      {
+        "section": "indexes",
+        "label": "Civil docket reference",
+        "value": "Example Heron Analytics LLC · EX-DKT-101"
+      }
+    ]
+  },
+  {
+    "key": "sunbiz:FL-EX-818",
+    "name": "Robert James Valefinch",
+    "source": {
+      "provider": "Florida Sunbiz",
+      "url": "https://publicscope.example/fixtures/corporate/FL-EX-818",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Tampa",
+    "county": "Hillsborough",
+    "state": "FL",
+    "zip_code": "33602",
+    "address": "90 Example Mangrove Way",
+    "address_kind": "business",
+    "birth_year": 1993,
+    "fields": [
+      {
+        "section": "businesses",
+        "label": "Business name",
+        "value": "Example Mangrove Aircraft LLC"
+      },
+      {
+        "section": "businesses",
+        "label": "Filing status",
+        "value": "Inactive"
+      },
+      {
+        "section": "businesses",
+        "label": "Role or title",
+        "value": "Officer"
+      }
+    ]
+  },
+  {
+    "key": "parcels:HI-EX-2244",
+    "name": "Robert James Valefinch",
+    "source": {
+      "provider": "Florida DOR · County parcel roll",
+      "url": "https://publicscope.example/fixtures/parcel/HI-EX-2244",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Tampa",
+    "county": "Hillsborough",
+    "state": "FL",
+    "zip_code": "33602",
+    "address": "90 Example Mangrove Way",
+    "address_kind": "mailing",
+    "birth_year": 1993,
+    "fields": [
+      {
+        "section": "properties",
+        "label": "Parcel ID",
+        "value": "HI-EX-2244"
+      },
+      {
+        "section": "properties",
+        "label": "School assessed value (USD)",
+        "value": 234100
+      },
+      {
+        "section": "relationships",
+        "label": "Co-owner on deed",
+        "value": "Harper Examplebright",
+        "relation": "co-owner"
+      }
+    ]
+  },
+  {
+    "key": "faa:EX-FAA-39",
+    "name": "Robert James Valefinch",
+    "source": {
+      "provider": "FAA Airmen Certification",
+      "url": "https://publicscope.example/fixtures/faa/EX-FAA-39",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Tampa",
+    "county": "Hillsborough",
+    "state": "FL",
+    "zip_code": "33602",
+    "address": "90 Example Mangrove Way",
+    "address_kind": "mailing",
+    "fields": [
+      {
+        "section": "licenses",
+        "label": "Certificate category",
+        "value": "Private pilot"
+      },
+      {
+        "section": "licenses",
+        "label": "Rating",
+        "value": "Airplane Single Engine Land"
+      }
+    ]
+  },
+  {
+    "key": "fcc:EX-K000",
+    "name": "Bob James Valefinch",
+    "source": {
+      "provider": "FCC ULS",
+      "url": "https://publicscope.example/fixtures/fcc/EX-K000",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Tampa",
+    "county": "Hillsborough",
+    "state": "FL",
+    "zip_code": "33602",
+    "address": "90 Example Mangrove Way",
+    "address_kind": "mailing",
+    "fields": [
+      {
+        "section": "licenses",
+        "label": "Call sign",
+        "value": "EX-K000"
+      },
+      {
+        "section": "licenses",
+        "label": "Status",
+        "value": "Expired"
+      },
+      {
+        "section": "licenses",
+        "label": "Issue date",
+        "value": "2011-03-18"
+      },
+      {
+        "section": "licenses",
+        "label": "Expiration date",
+        "value": "2021-03-18"
+      }
+    ]
+  },
+  {
+    "key": "sunbiz:EX-LB-110",
+    "name": "William Juniper Larkbriar",
+    "source": {
+      "provider": "Florida Sunbiz",
+      "url": "https://publicscope.example/fixtures/corporate/EX-LB-110",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Orlando",
+    "county": "Orange",
+    "state": "FL",
+    "zip_code": "32801",
+    "address": "11 Example Cypress Lane",
+    "address_kind": "business",
+    "fields": [
+      {
+        "section": "businesses",
+        "label": "Business name",
+        "value": "Example Cypress Services LLC"
+      },
+      {
+        "section": "businesses",
+        "label": "Filing status",
+        "value": "Active"
+      }
+    ]
+  },
+  {
+    "key": "dbpr:EX-WJ-112",
+    "name": "Bill Juniper Larkbriar",
+    "source": {
+      "provider": "Florida DBPR",
+      "url": "https://publicscope.example/fixtures/dbpr/EX-WJ-112",
+      "retrieved_at": "2026-11-22T15:10:00Z",
+      "kind": "synthetic fixture"
+    },
+    "city": "Orlando",
+    "county": "Orange",
+    "state": "FL",
+    "zip_code": "32801",
+    "address": "11 Example Cypress Lane",
+    "address_kind": "business",
+    "fields": [
+      {
+        "section": "licenses",
+        "label": "License number",
+        "value": "EX-WJ-112"
+      },
+      {
+        "section": "licenses",
+        "label": "Status",
+        "value": "Active"
+      }
+    ]
+  }
+]

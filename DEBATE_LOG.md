@@ -1,0 +1,225 @@
+# PublicScope-OSINT v1.0 council record
+
+The council completed exactly six reviews on December 7, 2026 Eastern time. **Unanimous 10.0 / 10 sign-off was not achieved.** Public source publication records a tested local workstation with partial live registry coverage. Total OpenRouter review charges reported by the provider were USD 0.1084637. The workstation has no paid registry dependencies.
+
+| Round | Reviewer | Model | Score | Submission characters | UTF-8 bytes |
+| --- | --- | --- | --- | ---: | ---: |
+| 1 | sonnet | `anthropic/claude-sonnet-5.5` | 4.8 / 10 | 5847 | 5847 |
+| 2 | neon | `google/gemini-4-neon` | 6.8 / 10 | 5837 | 5837 |
+| 3 | deepseek | `deepseek/deepseek-v4.1-flash` | 6.0 / 10 | 5825 | 5825 |
+| 4 | sonnet | `anthropic/claude-sonnet-5.5` | 5.4 / 10 | 6388 | 6394 |
+| 5 | neon | `google/gemini-4-neon` | 6.2 / 10 | 6378 | 6384 |
+| 6 | deepseek | `deepseek/deepseek-v4.1-flash` | 6.8 / 10 | 6366 | 6372 |
+
+## Qualification evidence
+
+- The local verification commands ran on Windows. TypeScript, ESLint, four Node tests, 28 pytest tests, the production build and five Chromium Playwright tests exited 0. Playwright verified the tested control groups at 320x800 and 1440x900, keyboard search and modal focus, reduced transparency and both downloads. The exercised results and drawer passed axe WCAG 2/2.1 A/AA checks. The palette tests measured at least 7:1 on the tested backgrounds.
+- The Windows PowerShell launcher started both loopback services and returned three candidates for the synthetic sample. A second launch reported the occupied port, and Ctrl+C left both ports free. The workspace runtime ACL granted the owner, Administrators and SYSTEM access. The npm production audit found zero reported vulnerabilities and pip check found no broken dependencies.
+- Live probes returned 12 NPI records, two GitHub profiles, one DBPR auctioneer record and 12 DBPR electrical contractor records. Live Florida county roll requests on December 8 UTC returned 12 cited rows each for Palm Beach, Orange, Hillsborough and Duval, and zero rows for Broward and Miami-Dade in the bounded probe. No returned rows were outside the requested county.
+- Sunbiz returned an interactive browser challenge. SEC EDGAR returned HTTP 403. The Florida Elections contribution query returned HTTP 502. OpenFEC disallowed the API path in robots.txt. FAA, FCC, ORCID and CourtListener are available by manual links and synthetic fixtures. The workstation surfaces those source limits and preserves exact fetched URLs, UTC timestamps and response digests for successful requests.
+- Pass-one changes required more corroboration for address and co-officer merges, added generation suffix vetoes, limited scoring bonuses to distinct publishers, and measured clustering permutation stability. The labeled synthetic check recorded two correct links, zero false links and three missed links over 28 pairs. It provides no external accuracy benchmark.
+- Pass-one changes also added a cache/SQLite/export provenance invariant, keyboard and accessibility tests, fixed-size worker secret comparison, controlled storage-lock and provider cooldown responses, and pinned runtime dependency versions. Full WCAG AAA conformance, screen-reader behavior, abrupt power-loss recovery and superiority to TruePeopleSearch were outside the verified evidence.
+
+The responses below preserve the provider's returned text verbatim.
+
+## Round 1 - sonnet
+
+Pass 1. OpenRouter response `gen-1796692030-zycW74Mup4zULuZYRuJt`, received 2026-12-08T01:07:22.255Z. Score 4.8 / 10.
+
+**Verdict: strong local-boundary design with sound honesty, but mandatory gates are incomplete, so it cannot approach 10.**
+
+**Supported by evidence**
+- The loopback, secret, Host, Origin, body-bound and CSP design is well specified, and Playwright probes forged origin, missing secret and oversized body.
+- Source outages are separated from zero-hit and skipped results, and OpenFEC robots denial is honored. Both are good trust behavior.
+- Resolution is deterministic, uses veto rules, and makes no calibrated-probability claim.
+- Live evidence is real for three families only: DOR parcels (12 rows), NPI (12 records) and GitHub (2 profiles), from one bounded smoke run.
+
+**Incomplete mandatory gates**
+1. **Source coverage fails the "five live + fixture adapter families" requirement.**
+   - Sunbiz was blocked by a browser challenge, EDGAR returned 403, Florida Elections returned 502, and OpenFEC was denied by robots.
+   - FAA, FCC, ORCID and CourtListener are manual lookups with synthetic fixtures only, so there is no automation.
+   - DBPR has only format verification and no stated live search result.
+   - The named source set is therefore mostly unproven live. The six-county claim comes from a single DOR roll, with no per-county evidence. Do not read a missing result as an absence of records.
+2. **Provenance is only partly evidenced.** The live smoke shows parsing, but I see no demonstration that every live fact stores its exact detail URL plus a UTC timestamp. The detail/retrieval URL split is a new ambiguity, and the cache "preserving original UTC metadata" needs a test.
+3. **Resolution is unvalidated.**
+   - There is no benchmark, and no tests are listed for the audited false-merge scenarios (shared business or mailing address, ordering uncertainty).
+   - The weights are arbitrary. Adding +4 per linked record risks circular reinforcement.
+   - Complete-link with a veto is sensible, but it has not been shown against adversarial common names.
+4. **UX/accessibility is under-proven.**
+   - The ≥7:1 Node ratio check is explicitly not an AAA audit.
+   - The clearance tests cover named groups only, not every interactive control.
+   - There is no evidence of keyboard-only flow, screen-reader checks, zoom or reflow, reduced transparency, or contrast over real blurred backgrounds, which is the glass UI's weak point.
+5. **Security gaps in the evidence.**
+   - There is no evidence of a launcher test (secret generation, hidden children, shutdown ownership, dependency install integrity).
+   - There is no dependency pinning or lockfile audit, and no SSRF/DNS-rebinding analysis of the Host whitelist, since redirects are blocked but resolved IPs are not mentioned.
+   - Local files and SQLite hold sensitive person-linked data with no stated ACLs, retention or deletion path.
+   - A secret passed to child processes via environment or command line can leak on Windows, and the launcher design does not say which is used.
+   - Markdown export escaping is claimed but not fuzzed against injected scraped content.
+6. **Process gaps.** The "two 3-model passes" requirement is only at pass 1, and the review is unreproducible without the code or logs. All test data is synthetic, so the tests prove parser logic but not live-site behavior.
+
+**Fixes before Pass 2**
+- Run a per-source live matrix recording status (success, zero-hit, blocked, error) with a timestamp for every named source and county, and retain the redacted logs.
+- Add an automated provenance invariant: no fact is persisted or exported without a URL and a UTC timestamp, including on cache hits.
+- Build a labeled synthetic adversarial set (common names, shared addresses, nickname collisions) and publish its false-merge rates.
+- Run axe plus manual keyboard and screen-reader passes, and add a per-control clearance sweep and a forced-colors/reduced-transparency mode.
+- Test the launcher (secret handling, orphan processes, port conflicts) and add a lockfile and dependency audit.
+- Set restrictive ACLs on the data directory and add a purge function.
+- Fuzz the Markdown and JSON exports with hostile strings.
+- Re-resolve the IP at connection time to block private ranges.
+
+Score: 4.8 / 10
+
+## Round 2 - neon
+
+Pass 1. OpenRouter response `gen-1796692043-NDmHGa5XMwcwo31kMDwo`, received 2026-12-08T01:07:44.210Z. Score 6.8 / 10.
+
+PublicScope-OSINT v1.0 demonstrates strong local workstation engineering, disciplined security boundaries, and transparent provenance. Separating source outages, robots-disallowed states, and skipped adapters from zero-hit results is methodologically sound, and refusing to present heuristic scores as calibrated probabilities avoids a common OSINT failure mode. However, from a quantitative entity-resolution and source-coverage standpoint, several mandatory gates remain incomplete.
+
+### Entity Resolution: False Merges, Uncertainty, and Reproducibility
+* **False-Merge Vectors**: Permitting merges on matching `street + locality` (alongside name similarity) creates a high false-merge risk for same-name individuals sharing a business suite, registered agent, commercial mail receiving agency (CMRA), or multi-generational household (e.g., Jr./Sr. when DOB or middle name is absent in one source). Complete-link clustering limits transitive chaining, but it does not prevent direct pairwise false merges at shared non-residential addresses.
+* **Clustering Reproducibility**: Complete-link clustering is order-dependent when candidate pairs have tied or competing scores near the merge threshold. Without an explicit canonical tie-breaking rule (e.g., sorting pairs by descending score, then lexicographical record IDs) and permutation-invariance tests, cluster assignments may drift across runs or query orders.
+* **Evaluation Limits**: No quantitative resolution metrics (precision, recall, pairwise F1, or false-merge rate) are reported. While external ground-truth benchmarks are unavailable, the current 26-test pytest suite does not establish empirical error bounds for the `.79`/`.86` similarity floors or the signed penalty weights.
+
+### Coverage and Verification Gaps
+* **Live Source Coverage**: Only 3 named sources (FL DOR parcel roll, CMS NPI, GitHub) produced live smoke records. Four required sources (FAA, FCC, ORCID, CourtListener) are unautomated (manual lookup + synthetic fixtures only). Sunbiz (bot challenge), EDGAR (403), FL Elections (502), and OpenFEC (robots disallow) yielded no live data, and DBPR CSV adapters lack live smoke evidence.
+* **UX/Accessibility**: Core contrast ratios (≥7:1) and viewport clearance (≥8px at 320×800 and 1440×900) are verified, but the audit notes this is not a full AAA conformance check across all interactive states.
+
+### Concrete Fixes Before Pass 2
+1. **Enforce Deterministic Clustering**: Implement canonical tie-breaking in complete-link clustering and add pytest permutation tests (shuffling input record order) asserting identical cluster outputs.
+2. **Harden Address-Based Merges**: Restrict `street + locality` merges when the semantic label is `mailing` or `practice`, or when an address matches a PO Box/CMRA/high-density pattern, requiring an additional corroborating attribute (middle name, age, or stable ID).
+3. **Add a Synthetic Adversarial ER Benchmark**: Create a labeled fixture dataset with hard negatives (homonyms, shared business addresses, Jr./Sr., missing middle/age) and report precision, recall, and false-merge rate in CI.
+4. **Close Live-Source Gaps**: Investigate EDGAR’s 403 (verify compliant `User-Agent` header), run a live smoke for DBPR CSVs, and implement automated public API/bulk adapters for FAA, FCC, ORCID, and CourtListener where permitted by robots/ToS—or formally descope them.
+5. **Expand Contrast Verification**: Extend automated contrast checks to focus, hover, disabled, and error states.
+
+Score: 6.8 / 10
+
+## Round 3 - deepseek
+
+Pass 1. OpenRouter response `gen-1796692065-jwlqfQcyPYZlpCsyUeNv`, received 2026-12-08T01:07:46.357Z. Score 6.0 / 10.
+
+# Chaos/Edge-Case Review — PublicScope-OSINT v1.0 (Pass 1)
+
+**Live vs synthetic.** Only 3 families have live evidence (DOR parcels, CMS NPI, GitHub). EDGAR (403), Sunbiz (challenge), FL Elections (502), OpenFEC (robots-denied) are grounded outages — correctly separated from zero-hits. FAA/FCC/ORCID/CourtListener have **no automation**, only manual fixtures. "Five live adapter families" is not met; call it 2 live (DOR, NPI) + 1 partial (GitHub) + 1 denied + 2 blocked + 4 fixture-only.
+
+**Gates not closed:**
+- Source coverage: 4/11 named families non-live.
+- Provenance: URL+UTC asserted, but no re-fetch/idempotency check that stored observation bytes match the cited timestamp on retry.
+- Resolution: no false-merge rate measured; 4 pts/linked-record cap +9:/−30 middle asymmetry unvalidated against even a small labeled set.
+- AAA: only 4-token ratio test, not full audit.
+- No benchmark, so accuracy claims unverifiable.
+
+**Chaos/edge faults to fix pre-Pass 2:**
+1. **Retry storm:** 1 s/1 host + bounded deadline but no jittered exponential backoff or circuit-per-host state persisted across searches → a flapping host will burn the 32 s worker deadline silently.
+2. **Cache poisoning window:** 15-min cache keyed by source only — define key including query+params+adapter version, else stale zero-hits mask later success.
+3. **Atomic rename:** assert same-volume temp dir + fsync on file and directory; otherwise partial dossier on crash.
+4. **Secret compare:** `compare_digest` on ASCII is fine — also confirm length-hiding (pad) and reject empty secret before compare.
+5. **Host whitelist:** exact-Host middleware must normalize trailing dot, case, and IDN/punycode; also reject `X-Forwarded-Host`.
+6. **Concurrency:** WAL + one transaction/search — define writer lock timeout and busy-retry, else 5 concurrent searches → SQLITE_BUSY surfaced as 500.
+7. **Deadline math:** 32 s worker vs per-source crawl delays x 6 counties + NPI + GitHub — show worst-case budget; sources will be skipped, so surface "skipped-by-budget" distinctly from timeout.
+8. **fixtures vs live:** tag every persisted observation with `mode=live|fixture` and never let a fixture row satisfy a provenance replay assertion.
+9. **Veto false-positives:** known-middle veto can merge nothing when middle missing → add explicit "unknown" state, don't treat absent as conflict.
+10. **Clock:** timestamp from `time.time_ns()` UTC monotonic ordering even if system clock steps back.
+
+**Verdict:** Architecture/security posture credible; coverage, resolution accuracy, and resilience-under-chaos gates are **not** evidenced. Score reflects partial mandatory-gate completion.
+
+Score: 6.0 / 10
+
+## Round 4 - sonnet
+
+Pass 2. OpenRouter response `gen-1796692394-88eZVRSNgjq9hOVIbSzS`, received 2026-12-08T01:13:25.223Z. Score 5.4 / 10.
+
+**Verdict: a well-hardened local candidate with honest disclosures, but it does not meet the mandatory gates. Several are explicitly unmet.**
+
+**Unmet mandatory gates**
+- **Live coverage.** The requirement is five fully live+fixture families. The evidence shows:
+  - Live and cited: six county DOR probes (Broward and Miami-Dade returned 0, which does not mean no records), NPI, GitHub, and two DBPR extracts.
+  - Blocked live: Sunbiz (browser challenge), EDGAR (403), Florida Elections (502 or challenge), and OpenFEC (robots disallow, correctly respected).
+  - Manual links plus fixtures only: FAA, FCC, ORCID, CourtListener.
+  - So corporate, campaign-finance and court/identity families are not live, and at most one or two families are substantially live. Fixtures cannot substitute for live evidence.
+- **Accessibility.** AAA 7:1 is verified only as palette arithmetic at controlled backgrounds. Glass over arbitrary content, focus indicators, and states beyond those exercised are not proven. The axe scan covers only WCAG A/AA. No screen reader testing was done. The user's "AAA" claim is unsupported beyond contrast.
+- **Layout and controls.** Playwright covers Chromium only, at two viewports, and the 8 px clearance checks apply to "tested groups", not to all controls.
+- **Launcher.** One real PowerShell run succeeded, with a port-conflict case and Ctrl+C cleanup. There is no evidence on a clean machine, on non-default PowerShell policy, after a crash, or for the ACL behavior under failure.
+- **Exceed TruePeopleSearch.** There is no measured comparison, so this objective is unmet. Coverage of person-oriented data is also narrower, since registries are not residence data.
+
+**Security and evidence strengths, and their limits**
+- The local boundary is well designed: exact Host and internal header, Origin rejection, hashed constant-time secret compare, env-only token, restricted ACL, nonce CSP, no redirects, fixed HTTPS allowlist, robots and rate handling.
+- Provenance includes URL, UTC time and SHA256, with pytest checks across cache, SQLite and exports. Only the live families that actually ran can claim this against real responses.
+- Gaps:
+  - No formal DNS pinning, so a rebinding or resolution race remains theoretical.
+  - Export and SQLite are not atomic under power loss, and no crash audit was done.
+  - The 28 pytest tests are largely synthetic, and no live-response replay fixtures from the blocked sources are shown.
+
+**Entity resolution**
+- The post-Pass-1 fix is sensible: veto rules, deterministic ordering, and ambiguous clusters kept separate.
+- The evidence is weak. There are 8 synthetic records and 2 true-positive pairs, so precision of 100% has a tiny denominator. Recall is 40% with 3 false negatives, and there is no calibration or external benchmark. The confidence ranking is explicitly heuristic. Permutation invariance across 20 shuffles is a good property, but it is not accuracy.
+- Over-splitting is the safer failure, but 40% recall is a usability weakness.
+
+**Trust claims**
+- The disclosures are candid: zero hits are not treated as absence, NPI is not license verification, and mailing address is not residence. This is a real strength.
+- The UI must present these caveats consistently. That is not demonstrated beyond the tested states.
+
+**Verification**
+- Passing items: build, tsc, lint, 4 npm tests, 28 pytest, 5 Playwright, zero npm audit findings, and a clean pip check.
+- Test counts are modest relative to the scope.
+
+**Net:** The security posture and honesty are strong, but live coverage across the required families, AAA, cross-browser and screen-reader evidence, and the comparative objective are open. A 10 is unsupported.
+
+Score: 5.4 / 10
+
+## Round 5 - neon
+
+Pass 2. OpenRouter response `gen-1796692405-J9zuDW7f6llKKd8DQmbY`, received 2026-12-08T01:13:44.394Z. Score 6.2 / 10.
+
+### Quantitative Entity-Resolution Assessment
+Pass 2 meaningfully reduces false-merge risk. Requiring exact canonical given/surname (post-nickname normalization), locality, and either matching full middle name or birth year—backed by hard vetoes on generation suffix, middle name, location, and age/DOB—addresses prior shared-address conflation. Complete-link clustering with canonical tie-breaking and separation of ambiguous clusters is sound, and 20/20 permutation invariance demonstrates deterministic reproducibility. Separating conflicting residences, refusing to equate business/mailing addresses with residence, and requiring explicit evidence for household links are appropriate uncertainty controls.
+
+However, quantitative validation remains severely underpowered:
+* **Evaluation Limits:** The adversarial suite is only 8 synthetic records (28 pairs: 2 TP, 0 FP, 3 FN). Reporting 100% precision on two linked pairs alongside 40% recall provides minimal statistical power and highlights a steep precision–recall tradeoff.
+* **Calibration & Generalization:** Confidence scoring (capped at +12 for distinct publishers) is explicitly heuristic with no population calibration, no external benchmark, and no precision/recall measurement on live registry records.
+
+### Live Source Coverage & Unmet Gates
+The declared gate requires 5 fully live+fixture registry families. Live automation falls well short:
+* **Corporate (0% live):** Sunbiz (browser challenge) and EDGAR (403, including bulk archive) are blocked.
+* **Elections (0% live):** Florida Elections (502/challenge) and OpenFEC (`robots.txt` disallow) return no automated live data.
+* **Licensing & Public Profiles (partial):** CMS NPI, GitHub, and two DBPR extracts are live, but FAA, FCC, ORCID, and CourtListener remain manual links with fixtures only.
+* **Florida Counties (partial):** Four counties returned bounded samples (12 rows each); Broward and Miami-Dade returned 0 rows. As correctly noted, zero hits do not imply no records, but live extraction for those two counties remains unverified.
+* **Comparative Objective:** The explicit goal to exceed TruePeopleSearch has no measured comparison.
+
+### Architecture, Provenance & UX Verification
+Engineering hygiene and local verification are strong. Per-attribute canonical URL, fetch URL, UTC timestamp, and SHA256 digest preservation are tested across cache, SQLite, and Markdown/JSON exports. Security controls (strict HTTPS allowlist, rate limits, robots compliance, constant-time token auth, CSP, WAL busy handling, atomic staged exports with honest power-loss caveats) are well evidenced.
+
+Windows 11 verification is substantially improved: the PowerShell launcher provisions dependencies, runs both loopback services, detects port conflicts, and cleans up on Ctrl+C. Build/test suites (`tsc`, `lint`, 4/4 Node, 28/28 pytest, 5/5 Playwright at 320×800 and 1440×900 with ≥8 px clearance and native dialog Escape/focus) pass. Remaining minor UX/ops gaps include the lack of a full WCAG AAA or screen-reader audit (only A/AA axe scans and controlled-background 7:1 palette checks exist), no DNS pinning, and no abrupt crash/power-loss verification.
+
+Overall, PublicScope-OSINT v1.0 is a disciplined local prototype with solid provenance and conservative ER guardrails, but it fails core live-coverage gates and lacks statistically meaningful ER benchmarking.
+
+Score: 6.2 / 10
+
+## Round 6 - deepseek
+
+Pass 2. OpenRouter response `gen-1796692425-8VUpw12k9X6HuQqVkk7i`, received 2026-12-08T01:13:46.774Z. Score 6.8 / 10.
+
+As chaos/edge-case reviewer, the candidate is materially stronger than Pass 1, but several mandatory gates remain unproven or partially scoped.
+
+**Fault/retry/limits**
+- 429/5xx cooldown and bounded connection/body/deadline behavior are specified but not demonstrated under injected slow, truncated, malformed, redirect, TLS-failure, DNS-failure or partial-body conditions.
+- Cache key includes provider+normalized query, but no evidence of collision, stale-eviction, corrupted-cache or clock-skew handling. SHA256 storage is tested for preservation, not tamper/detection.
+- SQLite WAL + 503/Retry-After is described; no concurrent-writer, lock-storm, disk-full, corrupted-WAL or recovery test shown.
+- Atomic file export is tested only for ordinary exceptions; power-loss/interleaving across SQLite+filesystem is explicitly not guaranteed. That is an accepted residual risk, not a passed gate.
+
+**Conflicting/unavailable data**
+- Live gaps are honest: Sunbiz/EDGAR corporate blocked, Florida Elections unavailable, OpenFEC robots-disallowed, FAA/FCC/ORCID/CourtListener fixtures-only. Requirement says “5 fully live+fixture registry families”; only partial live coverage is evidenced. This is an unresolved mandatory gate.
+- Zero-hit disclaimers exist, but no evidence that UI/export surfaces “source unavailable” distinctly from “no match” across every provider.
+
+**Resolution edge cases**
+- Synthetic adversarial data is 2 TP, 0 FP, 3 FN, 40% recall on 28 pairs. This shows strong precision under one small synthetic set, but no population calibration, no external benchmark, no measured TruePeopleSearch comparison. Nickname/middle/birth-year vetoes are plausible but unvalidated on real conflicting records.
+- “Distinct publishers” bonus capped at 12 is heuristic; no evidence of publisher-identity collision or syndication false diversity. Same-source stable ID as evidence is reasonable but could still cluster non-identical persons if registry IDs are reused or mis-keyed.
+- Conflicting residence display is correct; co-owner/officer role preservation is stated but not adversarially verified.
+
+**UX/verification**
+- Playwright 5/5 at 320×800 and 1440×900, axe zero violations, ≥7:1 contrast, native drawer focus/Escape, Windows PowerShell launcher with port-conflict and Ctrl+C cleanup are good scoped evidence.
+- Still missing: screen-reader audit, full AAA across all states, crash/power-loss audit, DNS pinning. Requirements explicitly mention AAA 7:1 and native provenance drawer; contrast met, but “full AAA” is not.
+
+**Score rationale**
+Mandatory gates not fully evidenced: all five families live, corporate/EDGAR/elections/FEC live paths, formal DNS pinning/full AAA/screen-reader/crash audit, measured resolution calibration. Synthetic precision cannot substitute for live coverage.
+
+Score: 6.8 / 10
