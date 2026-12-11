@@ -257,6 +257,8 @@ test("exports Markdown and JSON and reports unavailable sources", async ({ page 
   await searchSample(page);
   const first = page.getByRole("article").first();
   const button = first.getByRole("button", { name: "Export dossier" });
+  const analystLinks = first.locator(".analyst-citations a");
+  const pivotLinks = first.locator(".analyst-pivots small a");
   for (const format of ["md", "json"]) {
     await first.getByRole("combobox").selectOption(format);
     const waiting = page.waitForEvent("download");
@@ -270,17 +272,29 @@ test("exports Markdown and JSON and reports unavailable sources", async ({ page 
       expect(data.mode).toBe("offline");
       expect(data.candidate.ai_rank).toBe(1);
       expect(data.candidate.ai_citations[0].source.url).toMatch(/^https:/);
+      for (const [index, cited] of data.candidate.ai_citations.entries()) {
+        await expect(analystLinks.nth(index)).toHaveText(cited.record_key);
+        await expect(analystLinks.nth(index)).toHaveAttribute("href", cited.source.url);
+        await expect(analystLinks.nth(index).locator("..")).toContainText("2026-12-08 00:00:00 UTC");
+      }
+      for (const [index, pivot] of data.candidate.next_best_pivots.entries()) {
+        await expect(pivotLinks.nth(index)).toHaveText(pivot.citation.record_key);
+        await expect(pivotLinks.nth(index)).toHaveAttribute("href", pivot.citation.source.url);
+        await expect(pivotLinks.nth(index).locator("..")).toContainText("2026-12-08 00:00:00 UTC");
+      }
       expect(data.candidate.facts.every((fact: { source: { retrieved_at: string; url: string } }) =>
         fact.source.retrieved_at && fact.source.url)).toBe(true);
     } else {
       expect(content).toContain("## Cited facts");
       expect(content).toContain("## AI evidence summary");
       expect(content).toMatch(/<https:\/\/publicscope-fixture\.invalid\//);
+      expect(content).toContain("instrument\\-A10 · Co\\-reporting owner on filing");
     }
     await expect(first.getByRole("status")).toHaveText("Saved locally and downloaded.");
   }
   await page.getByText("Source coverage").click();
   await expect(page.getByRole("link", { name: "Florida DBPR" })).toBeVisible();
+  console.log("PS3 Chromium AI rationale and pivot cards match JSON citations with exact URLs and UTC; Markdown retains pivot record and field");
 });
 
 test("solid surfaces, live disclosure and loopback request validation", async ({ page, request }) => {

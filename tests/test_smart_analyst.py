@@ -50,14 +50,14 @@ def test_frozen_smart_cases_and_duplicate_lineage_round_trip(tmp_path):
     print("PS3 duplicate lineage: exact URL/UTC in raw SQLite, snapshot, JSON and Markdown; shared practice has both citations")
 
 
-@pytest.mark.parametrize("terms", [
-    {"first_name": "Ｂｏｂ", "locality": "Boca Raton, FL"},
-    {"last_name": "Valefinch", "county": "12099"},
-    {"full_name": "Robert Miles Valefinch", "zip_code": "33432"},
-    {"handle": "@publicscope-example"},
-    {"keyword": "PB-EX-2308"},
+@pytest.mark.parametrize("label,terms", [
+    ("first name + city", {"first_name": "Ｂｏｂ", "locality": "Boca Raton, FL"}),
+    ("last name + county FIPS", {"last_name": "Valefinch", "county": "12099"}),
+    ("full name + ZIP5", {"full_name": "Robert Miles Valefinch", "zip_code": "33432"}),
+    ("exact handle", {"handle": "@publicscope-example"}),
+    ("parcel keyword", {"keyword": "PB-EX-2308"}),
 ])
-def test_smart_stream_receipts_and_grounded_offline_analyst(tmp_path, terms):
+def test_smart_stream_receipts_and_grounded_offline_analyst(tmp_path, label, terms):
     token = "a" * 48
     with TestClient(create_app(tmp_path, token, worker_host="testserver")) as browser:
         auth = {"X-PublicScope-Internal": token}
@@ -67,6 +67,10 @@ def test_smart_stream_receipts_and_grounded_offline_analyst(tmp_path, terms):
         prepared = browser.post("/smart-plan", headers=auth, json=terms)
         assert prepared.status_code == 200, prepared.text
         run_id = prepared.json()["id"]
+        if "county" in terms:
+            assert prepared.json()["county"] == "Palm Beach" and prepared.json()["county_fips"] == "12099"
+        if "zip_code" in terms:
+            assert prepared.json()["zip_code"] == "33432" and prepared.json()["county_fips"] == "12099"
         events = sse(browser.post("/search-stream", headers=auth, json={"run_id": run_id}))
         assert any(name == "coverage" for name, _ in events[:-1])
         assert events[-1][0] == "result"
@@ -82,7 +86,47 @@ def test_smart_stream_receipts_and_grounded_offline_analyst(tmp_path, terms):
             for reference in card["ai_citations"]:
                 assert f"[{reference['record_key']}]" in card["ai_rationale"]
             assert len(card["next_best_pivots"]) <= 2
-    print(f"PS1/PS2/PS4 offline smart {next(iter(terms))}: pre-result SSE, authenticated POST, ranked grounded citations")
+    print(f"PS1/PS2/PS4 offline smart {label}: expected locality, pre-result SSE, authenticated POST, ranked grounded citations")
+
+
+def test_alias_selection_and_analyst_citation_parity(tmp_path):
+    loopback_token = "a" * 48
+    headers = {"X-PublicScope-Internal": loopback_token}
+    with TestClient(create_app(tmp_path, loopback_token, worker_host="testserver")) as workstation:
+        def lookup(excluded):
+            preview = workstation.post("/smart-plan", headers=headers, json={
+                "first_name": "Bob", "city": "Boca Raton", "zip_code": "33432", "excluded_aliases": excluded,
+            }).json()
+            result = sse(workstation.post("/search-stream", headers=headers, json={"run_id": preview["id"]}))[-1][1]
+            return preview, result
+
+        preview, excluded = lookup(["Robert"])
+        assert preview["variants"] == ["Bob"]
+        assert all(card["name"] != "Robert Miles Valefinch" for card in excluded["candidates"])
+        preview, admitted = lookup([])
+        assert preview["variants"] == ["Bob", "Robert"]
+        card = admitted["candidates"][0]
+        assert card["name"] == "Robert Miles Valefinch"
+        print("PS2 nickname selection: Bob, Robert preview; deselecting Robert removes the alias lead and reselecting restores it")
+
+        with workstation.app.state.store.connect() as db:
+            stored = json.loads(db.execute("SELECT payload FROM resolved_entities WHERE id=?", (card["id"],)).fetchone()[0])
+            evidence = [json.loads(row[0]) for row in db.execute("SELECT payload FROM entity_attributes WHERE entity_id=?",
+                                                                  (card["id"],))]
+        snapshot = workstation.post("/discovery-read", headers=headers, json={"run_id": admitted["id"]}).json()["candidates"][0]
+        export_body = {"entity_id": card["id"]}
+        exported = workstation.post("/dossier", headers=headers, json={**export_body, "format": "json"}).json()["candidate"]
+        markdown = workstation.post("/dossier", headers=headers, json={**export_body, "format": "md"}).text
+        for key in ("ai_rationale", "ai_citations", "next_best_pivots"):
+            assert stored[key] == snapshot[key] == exported[key] == card[key]
+        assert card["ai_citations"] and card["next_best_pivots"]
+        for cited in (*card["ai_citations"], *(pivot["citation"] for pivot in card["next_best_pivots"])):
+            assert any(fact["record_key"] == cited["record_key"] and fact["label"] == cited["label"] and
+                       fact["source"] == cited["source"] for fact in evidence)
+            utc = cited["source"]["retrieved_at"].replace("Z", "+00:00")
+            assert f"<{cited['source']['url']}> · {utc}" in markdown
+            assert cited["record_key"].replace("-", r"\-") in markdown
+    print("PS3 AI rationale and pivot record ID, source URL, UTC and field parity: SQLite attributes and entity, SSE, snapshot, JSON and Markdown")
 
 
 def test_stream_progress_is_emitted_while_peer_is_waiting(tmp_path, monkeypatch):

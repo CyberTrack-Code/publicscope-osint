@@ -353,7 +353,8 @@ class Storage:
                     markdown_escape(candidate.ai_rationale),
                     *(f"- {markdown_escape(item.record_key)} · <{item.source.url}> · {item.source.retrieved_at.isoformat()}"
                       for item in candidate.ai_citations), "",
-                    *(f"- {markdown_escape(pivot.label)} · <{pivot.citation.source.url}> · "
+                    *(f"- {markdown_escape(pivot.label)} · {markdown_escape(pivot.citation.record_key)} · "
+                      f"{markdown_escape(pivot.citation.label)} · <{pivot.citation.source.url}> · "
                       f"{pivot.citation.source.retrieved_at.isoformat()}" for pivot in candidate.next_best_pivots), "",
                 ]
             for fact in candidate.facts:
