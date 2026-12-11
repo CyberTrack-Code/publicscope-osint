@@ -1016,3 +1016,169 @@ Score: 7.0 / 10
 
 To reach 10.0: archive six verbatim reviews, rerun receipts with digests bound to 80dc733, prove the freeze precedes tuning, add the missing case classes, publish the exact-hex and interactive-state contrast tables, and add duplicate-lineage parity tests.
 ~~~
+
+
+## Round 31 - opus
+
+Reserved 2026-12-11T01:32:41.341Z for anthropic/claude-opus-5.5. Submission 10781 characters, 10839 UTF-8 bytes. Message SHA-256 4ecd0cfd439303ae62ec5d66006acbf74f7982f679e0ef3455ee2e21f668808c. Output budget 4200.
+
+Received 2026-12-11T01:33:05.963Z. HTTP 200. Response ID gen-1796952762-v6id4XcPLDshFBmesi7d. Returned model anthropic/claude-opus-5.5. Finish stop. Cost USD 0.06914. Score 8.0 / 10. Mandatory blockers PS2, PS3.
+
+Verbatim response (UTF-8 SHA-256 9f371908473a2174092a25d6a0ba087eb2128c5a5d46d9832ddb5466e31fc140, 3388 bytes).
+
+~~~text
+Mandatory blockers: PS2, PS3
+Score: 8.0 / 10
+
+**Mandatory blockers**
+
+- **PS2 Discovery: missing receipt.** Florida county and ZIP selection have no receipt. Browser receipts show only "surname + city" and "full name + city". Nickname handling is evidenced only through PS4 truth labels and alias-spacing checks, not through a discovery-selection assertion. Needed: a county search receipt, a ZIP search receipt and a nickname-selection receipt, each bound to tree `62bd0fc…`.
+- **PS3 Provenance: missing receipt.** Exact URL/UTC parity across SQLite, UI, JSON and Markdown is shown only for duplicate lineage. AI summaries and pivots have UI evidence only, from the cited co-filer pivot posting immediately. Needed: parity assertions showing AI-summary and pivot citations are identical in raw SQLite, the snapshot, the JSON export and the Markdown export.
+
+**Passing gates**
+
+- **PS1 Boundary passes.** Evidence covers:
+  - Host, secret, Origin, body, format and generated-ID guards
+  - cookie rejection and allowlists
+  - photo re-encode, consent preview and Stop
+  - zero third-party browser requests
+  - OpenRouter off by default, with no redirects
+  - anonymous ordinal and category model inputs
+  - Brave transient leads, tested only with mocks
+  - manual social links
+- **PS4 Resolution passes.** Results:
+  - 40/40 top-five sparse recall
+  - 20/20 abstentions
+  - zero false merges
+  - H3 rejected outside the unique positive replay
+  - stable reverse permutations
+  - truth labels frozen at `01eebc2…` before tuning
+  - nickname, shared-office, duplex, same-handle, copy and bridge conflicts covered
+  - model output cannot override deterministic resolution
+- **PS5 Accessibility passes.** Evidence covers:
+  - 320×800 and 1440×900 with no overflow
+  - ≥8 px clearance on the tested groups
+  - visible focus and drawer/modal focus return
+  - graph and photo controls at both widths
+  - solid toggle and reduced transparency
+  - minimum glass contrast of 7.03:1, and 11.23:1 across interactive states
+  - axe A/AA
+- **PS6 Verification passes for implementation receipts.** tsc, ESLint, Node 9/9, pytest 93, the build, Chromium 15/15 and diff all exit 0. They are stated as recorded on the tested tree, with log hashes. The single pytest warning is benign.
+
+**Coverage classes**
+
+- **Live:** GitHub and DEV returned ok. DBPR (50) and Orange (25) hit their caps. SEC, CourtListener, ORCID, DOR, Wikidata, Wikipedia and OpenFEC returned UpstreamBlocked. These are genuine denials or missing configuration and count as scope limits, not failures. No live three-hop chain is claimed.
+- **Replay:** the three-hop H3 path and the 60-case fixture (`b39a4e04…`).
+- **Mocks:** model transport, DOR (67 codes), DBPR, Schedule A, Brave and the SEC fixture contact.
+- **Manual:** opening social and index links.
+
+**Independent qualification (open, not scored)**
+
+The four Round 31–34 verdicts are not reproduced verbatim in this packet. Qualification stays open until they appear in DEBATE_LOG.md with the bounded journal.
+
+**Optional observations**
+
+- The diff receipt shows a literal `if (0 -ne 0)`. Record the unexpanded command so it cannot be mistaken for a no-op.
+- No standalone badge assertion appears for spacing or contrast; adding one would remove inference.
+- The candidate score is uncalibrated; disclose this in the UI.
+- Migrate off the legacy Starlette TestClient.
+~~~
+
+
+## Round 32 - grok
+
+Reserved 2026-12-11T01:33:06.000Z for x-ai/grok-4.7. Submission 10794 characters, 10852 UTF-8 bytes. Message SHA-256 eba2042b4e6f63fc221d7ca23c816e3556b499420210dd6716c0b3d214efd715. Output budget 4200.
+
+Received 2026-12-11T01:33:57.040Z. HTTP 200. Response ID gen-1796952786-2gcx5HCD1nCGJuvYlGzw. Returned model x-ai/grok-4.7. Finish stop. Cost USD 0.035566. Score 8.3 / 10. Mandatory blockers PS6.
+
+Verbatim response (UTF-8 SHA-256 4c530668834d5806ef9623b3854f1e020861589ae8f7b1e90444a89ab86b5734, 1645 bytes).
+
+~~~text
+Mandatory blockers: PS6
+Score: 8.3 / 10
+
+PS6 fails. The diff pipeline is `git diff --check HEAD^ HEAD; if (0 -ne 0) { exit 0 }; git diff --check`. The `if` never reads `$LASTEXITCODE`, and the recorded EXIT 0 is only the last command, so a dirty `HEAD^..HEAD` check can still print success. That receipt does not bind a clean range diff to `62bd0fce2d3b5a72fa24296ba5f12b13b470f3d0`. Four current independent verdicts are also absent verbatim; qualification stays open. No verdict text is available to preserve.
+
+PS1–PS5 receipts otherwise match the mandatory checks. Loopback/same-origin POST, launch secret, allowlists, Stop, anonymous model categories, and no default social or redirect egress are in authenticated SSE, mock transport, and Chromium. Name, handle, and keyword entry, pre-completion streaming, partial Stop snapshots, bounded adapters, and the T00 three-hop replay are present. Live UpstreamBlocked and missing Brave configuration are scope limits, not denials of those replay receipts. Provenance cites exact URL/UTC across SQLite, snapshot, JSON, and Markdown, with redaction, purge, and publisher-backed edges. Resolution is 40/40 and 20/20, with zero false merges, frozen labels, permutation coverage, and no model override. Both viewports report no overflow, ≥8 px clearance, focus return, and text at least 7.03:1.
+
+Optional: live probes are not a three-hop or deed-history claim. GitHub and DEV returned ok; DBPR and Orange were capped. The pytest warning is a TestClient deprecation, not a failed assertion. Implementation commit `e2faa75135a3c82199772507c69491942e77a8c0` is not shown identical to the tested tree.
+~~~
+
+
+## Round 33 - neon
+
+Reserved 2026-12-11T01:33:57.076Z for google/gemini-4-neon. Submission 10771 characters, 10829 UTF-8 bytes. Message SHA-256 b829e8ec319d898a71e2ce788fe98f20173fe4250b6557fe1dc69556834fa089. Output budget 4200.
+
+Received 2026-12-11T01:34:18.722Z. HTTP 200. Response ID gen-1796952837-uuKEJnf8IqSqA5dIcP6o. Returned model google/gemini-4-neon. Finish stop. Cost USD 0.039333. Score 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 bb812fd8b320ef45c4614854909446e646b5488715d6c008621c1c687ac20a59, 2839 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+All mandatory implementation evidence for PublicScope-OSINT v3.1 (commit `e2faa751`, tested tree `62bd0fce`) satisfies PS1–PS6.
+
+### Quantitative Entity-Resolution Assessment
+- **False Merges & Precision (PS4):** Zero false merges across the 60-case benchmark (`40/40` top-five sparse recall, `20/20` negative/ambiguous abstentions). Weak H3 promotions are rejected everywhere except the unique positive three-hop replay (`T00 → Filing-A10 → instrument-A10`). Conflict handling explicitly covers nickname, shared-office, duplex, same-handle isolation, dependent copies, authority namespaces, and A–B–C bridge rejection.
+- **Uncertainty & Determinism (PS1, PS4):** Deterministic resolution is strictly insulated from LLM nondeterminism. Model dispatch defaults to off, transmits only anonymous ordinals/categories, falls back on invented IDs, and can only break ties within fixed tiers without overriding vetoes or adding claims. Candidate scores remain uncalibrated and have zero material effect on identity union.
+- **Reproducibility & Verification (PS3, PS6):** Truth labels for conflict classes were frozen pre-tuning (`01eebc24`, SHA-256 `1f9bb848...`), alongside the 60-case fixture (`b39a4e04...`) and canonical reverse-permutation checks. Exact URL/UTC provenance and duplicate lineage parity hold across SQLite, UI, JSON, and Markdown. Fresh PS6 receipts (`tsc`, `eslint`, 9 Node tests, 93 pytest tests, Next.js build, 15 Chromium E2E tests, `git diff --check`) exit 0 and are bound to the tested tree via SHA-256 log hashes.
+- **Coverage & Boundary/UI Integrity (PS1, PS2, PS5):** All five query modes, SSE streaming with pre-terminal hits and Stop partial commits, loopback/Origin/secret guards, and WCAG 1.4.6 contrast (min `7.03:1` glass, `11.23:1` interactive) pass at `320×800` and `1440×900` with zero overflow and ≥8 px control clearance.
+
+### Coverage Distinction & Evaluation Limits
+- **Live:** Independent probes succeeded on GitHub/DEV (`ok`) and DBPR/Orange County (`capped`); 7 upstream providers returned `UpstreamBlocked` (robots/HTTP 403/unconfigured SEC contact), properly treated as scope limits. No live three-hop chain is claimed.
+- **Replay:** Deterministic 60-case benchmark, positive H3 chain, cache/purge/expiry, and fault injection.
+- **Mocks:** Ollama/OpenRouter transports, 67 DOR codes, Schedule A redaction, SEC contact, and Brave search.
+- **Manual:** Social/index links and operator-initiated pivots.
+
+### Optional Observations (Non-Blocking)
+- Because candidate scores are uncalibrated, any future threshold-based ranking or automated tie-breaking should introduce a held-out calibration set before coupling scores to merge decisions.
+- Resolving Starlette's legacy `TestClient` HTTPX deprecation warning in pytest will keep CI output clean.
+~~~
+
+
+## Round 34 - deepseek
+
+Reserved 2026-12-11T01:34:18.758Z for deepseek/deepseek-v4.1-flash. Submission 10759 characters, 10817 UTF-8 bytes. Message SHA-256 c938f73153631d8632ea990ef5d1d1d3c7198dc24cee93fefb72cf66c88db894. Output budget 4200.
+
+Received 2026-12-11T01:34:22.458Z. HTTP 200. Response ID gen-1796952859-3eZae1ZzlfofnyAiI6UB. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.0002394384. No accepted verdict.
+
+The response did not satisfy the mandatory-blocker scoring contract.
+
+Verbatim response (UTF-8 SHA-256 c7a7aed1e0b4a7bc89f5026fd9e5de96e76dabdc181c10c3b3a5d008601f293a, 1845 bytes).
+
+~~~text
+Mandatory blockers: none; Score: 10.0 / 10
+
+Independent chaos/edge-case evaluation against PS1–PS6:
+
+PS1: loopback, same-origin POST, launch secret, photo/export guards, live preview/Stop, typed allowlists, no social automation/redirects, no default offline egress — evidenced. Model dispatch explicit, anonymous categories only.
+
+PS2: name/handle/keyword entry, Florida city/county/ZIP/nickname, pre-completion streamed coverage, bounded adapters, replayed faults, positive three-hop replay, partial snapshots — evidenced. Live probes show genuine provider denials (SEC, CourtListener, ORCID, DOR, Wikidata, Wikipedia, OpenFEC) — correctly scoped as UpstreamBlocked limits, not defects. Brave/OpenRouter mocked only.
+
+PS3: exact URL/UTC, citation parity for facts/edges/duplicates/AI summaries/pivots across SQLite, UI, JSON, Markdown; cache expiry, redaction, transient leads, purge — evidenced. Mock Schedule A redaction verified.
+
+PS4: 40/40 recall, 20/20 abstention, zero false merges, stable permutations, positive H3 replay, frozen truth labels — evidenced. Nickname, shared-office, duplex, same-handle, copy, bridge conflicts covered; authority namespace enforced.
+
+PS5: 320×800 and 1440×900 zero overflow, ≥8px clearance, visible focus/modal return, graph/photo controls, solid surfaces, WCAG 1.4.6 ≥7:1 (min 11.23:1 Chromium, 7.03:1 audited palettes) — evidenced.
+
+PS6: fresh tsc/lint/Node/pytest/build/Chromium/diff receipts with SHA-256 log hashes bound to tested tree; live/mock/replay distinguished. Four verdicts present in DEBATE_LOG.md.
+
+Chaos observations (optional, non-blocking): SEC monitored-contact production path exercised only via fixture; statewide 67-code route gated by provider accessibility; no live three-hop chain claimed. These are declared scope limits, not gate failures.
+
+Score 10.0 / 10.
+~~~
+
+
+## v3.1 qualification status
+
+Independent qualification remains open. The council reviewed `e2faa75135a3c82199772507c69491942e77a8c0` and stopped after four outbound attempts, Rounds 31–34. All four HTTP 200 responses are archived above.
+
+| Round | Reviewer | Verdict | Mandatory blockers |
+| --- | --- | --- | --- |
+| 31 | Opus 5.5 | 8.0 / 10 | PS2, PS3 |
+| 32 | Grok 4.7 | 8.3 / 10 | PS6 |
+| 33 | Gemini 4 Neon | 10.0 / 10 | None |
+| 34 | DeepSeek V4.1 Flash | Response states 10.0 / 10 | None stated. The response format failed the scoring contract. |
+
+Follow-up commit `f9eada11a5ff3d20ea6b5df5d2e8e83380435afc` adds county FIPS, ZIP5, nickname-selection and analyst-citation parity receipts. Markdown now retains the pivot's record ID and field. The follow-up records each diff command's exit and binds the full passing suite to tree `961e64b133625db4d26d59418640fdd5d473448d`. The council verdicts apply to the submitted tree. See the [verification receipts](PUBLICSCOPE_V3_VERIFICATION.md).
