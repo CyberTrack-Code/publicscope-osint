@@ -1,0 +1,37 @@
+{
+  "as_of": "2026-12-08T00:00:00+00:00",
+  "cases": [
+    {
+      "id": "nickname-county-only",
+      "query": {"first_name": "Bob", "county": "12099"},
+      "expected_keys": ["nickname-literal", "nickname-expanded"],
+      "seed": [
+        {"id": "nickname-literal", "publisher": "dbpr", "name": "Bob Weatherfern", "city": "Boca Raton", "county": "Palm Beach"},
+        {"id": "nickname-expanded", "publisher": "dbpr", "name": "Robert Valegrove", "city": "Boca Raton", "county": "Palm Beach"},
+        {"id": "nickname-outside", "publisher": "dbpr", "name": "Robert Outsidefern", "city": "Miami", "county": "Miami-Dade"}
+      ]
+    },
+    {
+      "id": "shared-office-and-duplex",
+      "query": {"last_name": "Marshlark", "city": "Boca Raton", "zip_code": "33432"},
+      "expected_keys": ["office-a", "office-b", "duplex-a", "duplex-b"],
+      "expected_shared_practice": 2,
+      "seed": [
+        {"id": "office-a", "publisher": "dbpr", "name": "Ava Marshlark", "city": "Boca Raton", "county": "Palm Beach", "zip": "33432", "address": "17 Example Plaza Unit 10", "role": "practice", "observed": "2025-10-01"},
+        {"id": "office-b", "publisher": "dbpr", "name": "Bea Marshlark", "city": "Boca Raton", "county": "Palm Beach", "zip": "33432", "address": "17 Example Plaza Unit 10", "role": "practice", "observed": "2025-10-02"},
+        {"id": "duplex-a", "publisher": "dbpr", "name": "Cara Marshlark", "city": "Boca Raton", "county": "Palm Beach", "zip": "33432", "address": "18 Example Plaza Unit A", "role": "practice", "observed": "2025-10-01"},
+        {"id": "duplex-b", "publisher": "dbpr", "name": "Dara Marshlark", "city": "Boca Raton", "county": "Palm Beach", "zip": "33432", "address": "18 Example Plaza Unit B", "role": "practice", "observed": "2025-10-02"}
+      ]
+    },
+    {
+      "id": "duplicate-lineage",
+      "query": {"first_name": "Alex", "last_name": "Cloudwillow", "city": "Boca Raton"},
+      "expected_keys": ["copy-a"],
+      "expected_duplicates": ["copy-b"],
+      "seed": [
+        {"id": "copy-a", "publisher": "dbpr", "name": "Alex Cloudwillow", "city": "Boca Raton", "county": "Palm Beach", "lineage": "same-origin"},
+        {"id": "copy-b", "publisher": "dbpr", "name": "Alex Cloudwillow", "city": "Boca Raton", "county": "Palm Beach", "lineage": "same-origin"}
+      ]
+    }
+  ]
+}
