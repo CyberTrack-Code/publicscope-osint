@@ -1,4 +1,5 @@
 export type Mode = "offline" | "live";
+export type AnalystMode = "offline" | "ollama" | "openrouter";
 
 export type Source = {
   provider: string;
@@ -35,12 +36,13 @@ export type Provenance = {
   status: "live" | "replay" | "cache";
   expires_at?: string | null;
   export: boolean;
+  duplicates?: { record_key: string; source: Source; hop: number; parent?: string | null }[];
 };
 
 export type DiscoveryStatus = "corroborated" | "provisional" | "abstained ambiguous" | "abstained no-match";
 export type IndexLead = { url: string; source: Source; provenance: Provenance };
 export type DiscoveryPlan = {
-  id: string; variants: string[]; city: string; county: string; county_fips: string; zip_code: string;
+  id: string; variants: string[]; city: string; county: string; county_fips: string; zip_code: string; state: string;
   geography: string; recipients: { provider: string; fields: string }[];
 };
 export type DiscoveryProgress = { stage: string; outgoing: { hop: number; provider: string; url: string;
@@ -56,6 +58,9 @@ export type GraphEdge = {
   target_id?: string | null;
 };
 
+export type AnalystCitation = { record_key: string; label: string; source: Source };
+export type AnalystPivot = { label: string; query: Record<string, string>; citation: AnalystCitation };
+
 export type Candidate = {
   id: string;
   name: string;
@@ -67,6 +72,11 @@ export type Candidate = {
   graph: GraphEdge[];
   status?: DiscoveryStatus | null;
   reasons?: string[];
+  ai_rank?: number | null;
+  ai_signal_badge?: string | null;
+  ai_rationale?: string | null;
+  ai_citations?: AnalystCitation[];
+  next_best_pivots?: AnalystPivot[];
 };
 
 export type Coverage = {
@@ -87,4 +97,5 @@ export type SearchResult = {
   status?: DiscoveryStatus | null;
   partial?: "cancelled" | "deadline" | null;
   leads?: IndexLead[];
+  analyst?: { requested: AnalystMode; used: AnalystMode; fallback: boolean } | null;
 };

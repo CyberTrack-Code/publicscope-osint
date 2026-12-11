@@ -39,10 +39,10 @@ const indexSites = [
 export function indexShortcuts(name, city) {
   const phrase = value => value.normalize("NFKC").replace(/[^\p{L}\p{M}\p{N} .,'’&/-]/gu, " ")
     .trim().split(/\s+/).filter(Boolean).join(" ");
-  const subject = phrase(name);
+  const subject = /^@[a-z\d][a-z\d._-]{0,38}$/i.test(name) ? name : phrase(name);
   const locality = phrase(city);
-  if (!subject || !locality) return [];
-  const quoted = `"${subject}" "${locality}"`;
+  if (!subject) return [];
+  const quoted = locality ? `"${subject}" "${locality}"` : `"${subject}"`;
   return [["Local news", "site:wusf.org"], ["Business directories", "site:search.sunbiz.org"],
     ...indexSites.map(([label, domain]) => [label, `site:${domain}`])].map(([label, filter]) => {
     const terms = `${quoted} ${filter}`;

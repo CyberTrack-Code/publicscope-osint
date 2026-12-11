@@ -12,7 +12,7 @@ from engine.registries import (
     COURTLISTENER, OPEN_FEC, ORCID, PROVIDERS, Registries, courtlistener, edgar, open_fec, orcid, parcels,
 )
 from engine.storage import Storage
-from engine.transport import RegistryClient, SEC_USER_AGENT, UpstreamBlocked, UpstreamError
+from engine.transport import RegistryClient, UpstreamBlocked, UpstreamError
 
 QUERY = Search(full_name="Robert Valefinch", state="FL", mode="live")
 
@@ -34,10 +34,11 @@ def no_pacing(monkeypatch):
     monkeypatch.setattr("engine.transport.asyncio.sleep", dont_sleep)
 
 
-def test_edgar_custom_agent_on_policy_index_submissions_and_archives():
+def test_edgar_custom_agent_on_policy_index_submissions_and_archives(monkeypatch):
     from engine.resolve import resolve
 
     trace = []
+    monkeypatch.setenv("PUBLICSCOPE_SEC_CONTACT", "research@example.invalid")
 
     def handler(request):
         trace.append((request.url.host, request.url.path, request.headers["user-agent"]))
@@ -60,8 +61,7 @@ def test_edgar_custom_agent_on_policy_index_submissions_and_archives():
         </ownershipDocument>""")
 
     record, = run_with_transport(edgar, handler, QUERY.model_copy(update={"keyword": "HERON"}))
-    assert len(trace) == 5 and {user_agent for _, _, user_agent in trace} == {SEC_USER_AGENT}
-    assert SEC_USER_AGENT == "PublicScope-OSINT/1.3 (local-research@localhost)"
+    assert len(trace) == 5 and {user_agent for _, _, user_agent in trace} == {"PublicScope-OSINT/3.1 (research@example.invalid)"}
     assert record.name == "Valefinch, Robert Miles"
     assert record.reported_name == "Valefinch Robert Miles"
     assert record.source.url.endswith("/form4.xml") and record.source.response_sha256

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } fro
 import { indexShortcuts, socialLinks } from "./social-links.mjs";
 import type { Candidate, Fact, GraphEdge } from "./types";
 
-type Inspector = (fact: Fact, control: HTMLElement | SVGElement) => void;
+type Inspector = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
 type SearchContext = { handle: string; full_name: string; city: string; state: string };
 const tabs = ["Web presence", "Connect the Dots", "Reference photo"] as const;
 type Tab = typeof tabs[number];
@@ -13,7 +13,7 @@ type Tab = typeof tabs[number];
 function SocialPresence({ candidate, context, inspect }: { candidate: Candidate; context: SearchContext; inspect: Inspector }) {
   const handle = candidate.handles?.[0] || context.handle.replace(/^@/, "");
   const reportedName = candidate.name.startsWith("@") ? "" : candidate.name;
-  const name = context.full_name || reportedName;
+  const name = reportedName || context.full_name;
   const city = context.city || String(candidate.facts.find(fact => fact.label === "Reported city")?.value || "");
   const state = context.state || String(candidate.facts.find(fact => fact.label === "Reported state")?.value || "");
   const observed = candidate.facts.filter(fact => fact.section === "indexes");
@@ -28,15 +28,14 @@ function SocialPresence({ candidate, context, inspect }: { candidate: Candidate;
         </button>
       </li>)}</ul>}
     <p className="candidate-note">Open links manually to verify a profile. Matching handles can belong to different people.</p>
-    {candidate.status && <details className="index-shortcuts">
+    {(name || handle) && <details className="index-shortcuts">
       <summary>Preview public index searches</summary>
       <p className="candidate-note">DuckDuckGo receives the terms shown when you open a search.</p>
-      <ul className="social-matrix">{indexShortcuts(name, city).map(shortcut => <li key={shortcut.label}>
+      <ul className="social-matrix">{indexShortcuts(name || "@" + handle, city).map(shortcut => <li key={shortcut.label}>
         <strong>{shortcut.label}</strong><code>{shortcut.terms}</code>
         <div><a href={shortcut.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${shortcut.label} index search`}>Open search</a></div>
       </li>)}</ul>
     </details>}
-    {!candidate.status && <>
     <ul className="social-matrix">
       {socialLinks(handle, name, city, state).map(row => <li key={row.platform}>
         <strong>{row.platform}</strong>
@@ -47,7 +46,6 @@ function SocialPresence({ candidate, context, inspect }: { candidate: Candidate;
         </div>
       </li>)}
     </ul>
-    </>}
   </div>;
 }
 
@@ -72,11 +70,11 @@ function RelationshipGraph({ candidate, inspect }: { candidate: Candidate; inspe
           const open = (event: KeyboardEvent<SVGGElement>) => {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
-              inspect(edge.evidence[0], event.currentTarget);
+              inspect(edge.evidence[0], event.currentTarget, edge.evidence.slice(1));
             }
           };
           return <g key={edge.target_id || index} role="button" tabIndex={0} className="graph-edge" aria-label={`Inspect edge ${graphLabel(edge)}`}
-            onClick={event => inspect(edge.evidence[0], event.currentTarget)} onKeyDown={open}>
+            onClick={event => inspect(edge.evidence[0], event.currentTarget, edge.evidence.slice(1))} onKeyDown={open}>
             <title>{graphLabel(edge)}</title>
             <path d={`M 64 ${height / 2} C 92 ${height / 2} 96 ${y} 140 ${y}`} className="graph-hit" />
             <path d={`M 64 ${height / 2} C 92 ${height / 2} 96 ${y} 140 ${y}`} className="graph-path" />

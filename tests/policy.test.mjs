@@ -1,8 +1,41 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { declaredGates, packet, qualificationOf, roundPlan, scoreOf } from "../scripts/council-policy.mjs";
+import { declaredGates, lastAuthorizedRound, lifetimeCap, packet, qualificationOf, releaseRoundPlan, roundPlan,
+  scoreOf } from "../scripts/council-policy.mjs";
 import { indexShortcuts, socialLinks } from "../components/social-links.mjs";
+import { readSearchStream } from "../components/search-stream.mjs";
+
+test("v3.1 authorizes four exact models and preserves the lifetime cap", () => {
+  assert.deepEqual([31, 32, 33, 34].map(round => releaseRoundPlan(round).alias), ["opus", "grok", "neon", "deepseek"]);
+  assert.equal(lifetimeCap, 38);
+  assert.equal(lastAuthorizedRound, 34);
+  for (const round of [13, 30, 31.5, 35, 36, 37, 38, 39]) assert.throws(() => releaseRoundPlan(round), RangeError);
+});
+
+test("SSE parser admits a fragmented UTF-8 coverage event before the terminal result", async () => {
+  const encoder = new TextEncoder();
+  const chunk = encoder.encode('event: coverage\ndata: {"provider":"Parcel · Roll","count":4}\n\n');
+  const split = chunk.indexOf(0xc2) + 1;
+  const events = [];
+  let stream;
+  let first;
+  const reported = new Promise(resolve => { first = resolve; });
+  const body = new ReadableStream({ start(controller) { stream = controller; } });
+  const result = readSearchStream(new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
+    (name, data) => { events.push([name, data]); if (name === "coverage") first(); });
+  stream.enqueue(chunk.slice(0, split));
+  stream.enqueue(chunk.slice(split));
+  await reported;
+  assert.deepEqual(events, [["coverage", { provider: "Parcel · Roll", count: 4 }]]);
+  stream.enqueue(encoder.encode('event: result\ndata: {"id":"done"}\n\n'));
+  await result;
+  assert.deepEqual(events.at(-1), ["result", { id: "done" }]);
+  await assert.rejects(() => readSearchStream(new Response("event: progress\ndata: {}\n\n", {
+    headers: { "Content-Type": "text/event-stream" },
+  }), () => {}), /closed before reporting/);
+  console.log("PS2 SSE UTF-8 framing, pre-result hit receipt and missing-terminal rejection passed");
+});
 
 test("exactly six implementation council slots retain order and stop at 25", () => {
   assert.deepEqual([20, 21, 22, 23, 24, 25].map(round => roundPlan(round).alias),
@@ -21,7 +54,7 @@ test("public-index shortcuts are manually opened with fixed sites and quoted pre
     assert.equal(link.terms, url.searchParams.get("q"));
     assert.match(link.terms, /^"[^":]+" "Boca Raton" site:[a-z.]+$/);
   }
-  assert.deepEqual(indexShortcuts("Alex", ""), []);
+  assert.match(indexShortcuts("@example", "")[0].terms, /^"@example" site:/);
 });
 
 test("official social matrix URLs preserve the search and reject path injection", () => {
@@ -91,11 +124,17 @@ test("text palettes clear 7:1 against glass, accents and solid surfaces", () => 
   const token = name => css.match(new RegExp(`--${name}:\\s*(#[a-f\\d]{6})`, "i"))?.[1];
   assert.match(css, /--glass:\s*rgba\(255,255,255,0\.82\)/);
   assert.match(css, /prefers-reduced-transparency: reduce/);
-  const composites = ["#ffffff", token("sky"), token("accent"), token("ink"), "#c4e6ff"].map(surface =>
+  const glassBases = ["#ffffff", "#38bdf8", "#0284c7", token("ink"), "#c4e6ff"];
+  assert.equal(token("sky"), glassBases[1]);
+  assert.equal(token("accent"), glassBases[2]);
+  const composites = glassBases.map(surface =>
     rgb(surface).map(channel => 255 * 0.82 + channel * 0.18));
+  const ratios = [];
   for (const ink of [token("ink"), token("muted"), "#1e405b", "#243d54", "#073e65", "#174567"]) {
-    for (const backdrop of [...composites, rgb("#fffFFF"), rgb("#d4efff"), rgb("#f4faff"), rgb("#c4e6ff")]) {
-      assert.ok(contrast(rgb(ink), backdrop) >= 7, ink);
+    for (const backdrop of [...composites, ...["#ffffff", "#d4efff", "#f4faff", "#c4e6ff", "#e4f4ff", "#e0f3ff"].map(rgb)]) {
+      const ratio = contrast(rgb(ink), backdrop);
+      ratios.push(ratio);
+      assert.ok(ratio >= 7, ink);
     }
   }
   for (const background of [token("night"), "#143d61"]) {
@@ -104,4 +143,5 @@ test("text palettes clear 7:1 against glass, accents and solid surfaces", () => 
   for (const badge of ["#e9f6ff", "#fff0db", "#edf0f7", "#e3f3fe", "#f4faff"]) {
     assert.ok(contrast(rgb(token("ink")), rgb(badge)) >= 7, badge);
   }
+  console.log(`PS5 WCAG 1.4.6 min ${Math.min(...ratios).toFixed(2)}:1 across glass 0.82 over ${glassBases.join(", ")} and solid/hover/selected palettes`);
 });

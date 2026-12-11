@@ -24,8 +24,8 @@ from httpcore._backends.auto import AutoBackend
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/2.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
-SEC_USER_AGENT = "PublicScope-OSINT/1.3 (local-research@localhost)"
+USER_AGENT = AGENT + "/3.1 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+SEC_USER_AGENT = "PublicScope-OSINT/3.1"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
 HOSTS = frozenset({
     *SEC_HOSTS, "services9.arcgis.com",
@@ -33,14 +33,15 @@ HOSTS = frozenset({
     "api.github.com", "pub.orcid.org", "www.courtlistener.com", "api.gravatar.com", "dev.to",
     "en.wikipedia.org", "www.wikidata.org", "avatars.githubusercontent.com",
     "gravatar.com", "secure.gravatar.com", "www.gravatar.com",
-    "api.search.brave.com",
+    "api.search.brave.com", "vgispublic.ocpafl.org",
 })
 ROUTES = {
     "www.sec.gov": r"/(?:files/company_tickers\.json|Archives/edgar/cik-lookup-data\.txt|Archives/edgar/data/[0-9]+/[0-9]{18}/[A-Za-z0-9_.-]+\.xml)",
     "data.sec.gov": r"/submissions/CIK[0-9]{10}\.json",
     "services9.arcgis.com": r"/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0/query",
+    "vgispublic.ocpafl.org": r"/server/rest/services/Nearby_Amenities_MIL1/MapServer/14/query",
     "npiregistry.cms.hhs.gov": r"/api/?",
-    "www2.myfloridalicense.com": r"/sto/file_download/extracts/(?:lic08el|lic48auc)\.csv",
+    "www2.myfloridalicense.com": r"/sto/file_download/extracts/(?:lic08el|lic48auc|RE_rgn(?:[1-9]|10|12|13)|RealEstateCorpLicense)\.csv",
     "api.open.fec.gov": r"/v1/schedules/schedule_a/",
     "api.github.com": r"/(?:search/users|users/[A-Za-z0-9][A-Za-z0-9-]{0,38})",
     "pub.orcid.org": r"/v3\.0/(?:expanded-search|[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9X]/person)",
@@ -168,7 +169,7 @@ class RegistryClient:
             return USER_AGENT
         contact = os.environ.get("PUBLICSCOPE_SEC_CONTACT", "").strip()
         if re.fullmatch(r"[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", contact):
-            return f"{AGENT}/2.0 ({contact})"
+            return f"{AGENT}/3.1 ({contact})"
         return SEC_USER_AGENT
 
     def _cooldown(self, host, seconds, reason):
@@ -217,8 +218,8 @@ class RegistryClient:
                     raise UpstreamError("The provider used an unsupported response encoding.")
                 body = bytearray()
                 limit = 512_000 if url.path == "/robots.txt" else RESPONSE_LIMIT
-                if host == "www2.myfloridalicense.com" and url.path.endswith("/lic08el.csv"):
-                    limit = 4_500_000
+                if host == "www2.myfloridalicense.com" and url.path.endswith(".csv"):
+                    limit = 30_000_000 if "/RE_rgn" in url.path else 6_000_000
                 if url.path == "/Archives/edgar/cik-lookup-data.txt":
                     limit = 20_000_000
                 async for chunk in response.aiter_bytes(16_384):
@@ -268,7 +269,7 @@ class RegistryClient:
             allowed_headers.add("x-subscription-token")
         if set(supplied.keys()) - allowed_headers:
             raise UpstreamError("Provider headers are outside the registry allowlist.")
-        if DISPATCH.get() and host in SEC_HOSTS and self.agent(host) == SEC_USER_AGENT:
+        if host in SEC_HOSTS and self.agent(host) == SEC_USER_AGENT:
             raise UpstreamBlocked("Set a monitored SEC contact address to enable EDGAR automation.")
         target = httpx.URL(url) if params is None else httpx.URL(url, params=params)
         group = self.group(host)

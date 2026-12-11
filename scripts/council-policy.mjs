@@ -8,7 +8,7 @@ const ARCHIVED_ROSTER = [
   { ...FINAL_ROSTER[0], alias: "sonnet", model: "anthropic/claude-sonnet-5.5" },
   ...FINAL_ROSTER.slice(2),
 ];
-const RUBRIC = "Independently grade the PublicScope-OSINT v2.0 implementation receipts against the governing PS1-PS6 gates. If the evidence meets all mandatory gates, award 10.0 / 10. Every lower score requires a named blocked gate with concrete failing or missing evidence. Distinguish live, replay and manual coverage. Separate optional observations.";
+const RUBRIC = "Independently grade PublicScope-OSINT v3.1 implementation evidence against PS1-PS6. If all mandatory implementation evidence passes, award 10.0 / 10. A lower score requires the precise gate and failing or missing receipt. Incoming council verdicts are archived as they arrive; evaluate the implementation receipts in this review. Distinguish live, replay, mocks and manual coverage. Separate optional observations.";
 const VERDICT = "one verdict in consecutive plain lines: Mandatory blockers: none (or comma-separated gate IDs); Score: X.X / 10.";
 
 export function roundPlan(round) {
@@ -22,8 +22,18 @@ export function finalRoundPlan(round) {
   return FINAL_ROSTER[round - 26];
 }
 
+export const lifetimeCap = 38;
+export const lastAuthorizedRound = 34;
+
+export function releaseRoundPlan(round) {
+  if (!Number.isInteger(round) || round < 31 || round > lifetimeCap || round > lastAuthorizedRound) {
+    throw new RangeError("The current v3.1 slate authorizes only rounds 31 through 34.");
+  }
+  return FINAL_ROSTER[round - 31];
+}
+
 export function declaredGates(masterplan, constitution) {
-  const match = /^### Mandatory architecture gates\r?\n([\s\S]*?)(?=^#{1,6} |(?![\s\S]))/m.exec(masterplan);
+  const match = /^### Mandatory (?:architecture|implementation) gates\r?\n([\s\S]*?)(?=^#{1,6} |(?![\s\S]))/m.exec(masterplan);
   const gates = match?.[1].trim();
   const authority = constitution.split(/\r?\n/).find(line => line.includes("the reviewer MUST award 10.0 / 10."));
   if (!gates || !authority || ![1, 2, 3, 4, 5, 6].every(gate => gates.includes(`**PS${gate} `))) {

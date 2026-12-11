@@ -6,8 +6,8 @@ from itertools import combinations
 from uuid import uuid4
 
 from .geography import Place
-from .models import (DISCOVERY_POLICY, Candidate, EvidenceField, Fact, Factor, GraphEdge, Observation,
-                     Provenance, Record, Search, SparseSearch, folded, normalized)
+from .models import (DISCOVERY_POLICY, Candidate, DuplicateObservation, EvidenceField, Fact, Factor, GraphEdge,
+                     Observation, Provenance, Record, Search, SmartSearch, SparseSearch, folded, normalized)
 
 NICKNAMES = {
     alias: formal
@@ -184,7 +184,7 @@ def shared_context(left: Record, right: Record, year: int) -> str | None:
 
 
 def evidence(record: Record):
-    if not record.name.startswith("@"):
+    if record.subject_kind == "person" and not record.name.startswith("@"):
         yield EvidenceField(section="identity", label="Name as reported", value=record.reported_name or record.name)
     for field, label in (
         ("city", "Reported city"), ("county", "Reported county"), ("state", "Reported state"),
@@ -325,6 +325,39 @@ def discovery_tokens(name: str) -> tuple[str, str, str, str]:
     return (words[0], " ".join(words[1:-1]).rstrip("."), words[-1], end) if len(words) > 1 else ("", "", "", end)
 
 
+def smart_criteria(query: SmartSearch, record: Record) -> bool:
+    """Compare present criteria. An exact account stays separate from name-only records."""
+    if record.handle and query.handle and folded(record.handle) != folded(query.handle):
+        return False
+    exact_handle = bool(record.handle and query.handle and folded(record.handle) == folded(query.handle))
+    given, middle, surname, suffix = discovery_tokens(record.name)
+    if not (exact_handle and record.name.startswith("@")):
+        if query.given and given not in {folded(variant) for variant in query.variants()}:
+            return False
+        if query.surname and folded(query.surname) != surname:
+            return False
+        if query.person:
+            _, expected_middle, _, expected_suffix = discovery_tokens(query.person)
+            if middle_conflicts(folded(query.middle) or expected_middle, middle) or (
+                expected_suffix and suffix and expected_suffix != suffix
+            ):
+                return False
+    if not (query.given or query.surname or query.keyword or exact_handle):
+        return False
+    if query.keyword:
+        keyword = normalized(query.keyword)
+        values = [record.name, record.address, record.stable_id]
+        values.extend(str(field.value) for field in record.fields if field.section in
+                      {"properties", "addresses", "businesses", "licenses"})
+        if not any(f" {keyword} " in f" {normalized(value)} " for value in values):
+            return False
+    if record.birth_year is not None:
+        age = date.today().year - record.birth_year
+        if query.age_min is not None and age + 1 < query.age_min or query.age_max is not None and age - 1 > query.age_max:
+            return False
+    return True
+
+
 def identity_pair(left: Observation, right: Observation) -> bool:
     a, b = left.record, right.record
     an, bn = discovery_tokens(a.name), discovery_tokens(b.name)
@@ -378,23 +411,30 @@ def paired_components(rows: list[Observation]) -> list[list[Observation]]:
     return result
 
 
-def sparse_factors(query: SparseSearch, place: Place, row: Observation, seed: Observation,
+def sparse_factors(query: SparseSearch | SmartSearch, place: Place, row: Observation, seed: Observation,
                    corroborated: bool) -> list[Factor]:
     name = discovery_tokens(row.record.name)
     anchor = discovery_tokens(seed.record.name)
     variants = tuple(map(folded, query.variants()))
     multiplier = (10, 8, 6)[row.hop - 1]
-    direct = [("Literal given name", 20)] if name[0] == variants[0] else (
+    direct = [("Literal given name", 20)] if variants and name[0] == variants[0] else (
         [("Selected alias: " + name[0], 12)] if name[0] in variants[1:] else [])
-    if place.match(row.record, role=row.role):
-        direct.append(("Exact city and state", 15))
-        if query.zip_code and row.record.zip_code == query.zip_code:
+    if place.scoped and place.match(row.record, role=row.role):
+        direct.append(("Exact city and state" if place.name and place.state else "Requested locality", 15))
+        if place.zip_code and row.record.zip_code == place.zip_code:
             direct.append(("Exact requested ZIP", 5))
+    if isinstance(query, SmartSearch):
+        if query.surname and folded(query.surname) == name[2]:
+            direct.append(("Exact requested surname", 25))
+        if query.handle and row.record.handle and folded(query.handle) == folded(row.record.handle):
+            direct.append(("Exact publisher handle", 25))
+        if query.keyword and smart_criteria(query, row.record):
+            direct.append(("Publisher field contains keyword", 15))
     if row.hop == 3:
         return [Factor(label=f"Inherited context: {label}", weight=weight * multiplier // 10) for label, weight in direct]
     if corroborated and row is not seed:
         direct.append(("Direct subject evidence", 25))
-        if name[2] and name[2] == anchor[2]:
+        if name[2] and name[2] == anchor[2] and not (isinstance(query, SmartSearch) and query.surname):
             direct.append(("Corroborated surname", 25 * multiplier // 10))
         if (len(name[1]) > 1 and name[1] == anchor[1]) or (name[3] and name[3] == anchor[3]):
             direct.append(("Corroborated middle name or suffix", 10 * multiplier // 10))
@@ -405,14 +445,23 @@ DISCOVERY_LOCATORS = {
     "Florida DOR · County parcel roll": {"Name as reported": "attributes/OWN_NAME", "Reported city": "attributes/PHY_CITY",
         "Reported county": "attributes/CO_NO", "Reported state": "Florida parcel service scope / attributes/CO_NO",
         "Reported ZIP": "attributes/PHY_ZIPCD", "Parcel situs": "attributes/PHY_ADDR1", "Parcel ID": "attributes/PARCEL_ID",
-        "Roll year": "attributes/ASMNT_YR", "Co-owner on tax roll": "attributes/OWN_NAME"},
+        "Roll year": "attributes/ASMNT_YR", "Co-owner on tax roll": "attributes/OWN_NAME",
+        "Owner on tax roll": "attributes/OWN_NAME", "Owner mailing address on roll": "attributes/OWN_ADDR1 + OWN_ADDR2 + OWN_CITY + OWN_STATE_ + OWN_ZIPCD",
+        "Latest recorded sale month": "attributes/SALE_YR1 + SALE_MO1", "Earlier recorded sale month": "attributes/SALE_YR2 + SALE_MO2",
+        "Latest official records book and page": "attributes/OR_BOOK1 + OR_PAGE1",
+        "Earlier official records book and page": "attributes/OR_BOOK2 + OR_PAGE2",
+        "Latest deed instrument": "attributes/CLERK_NO1", "Earlier deed instrument": "attributes/CLERK_NO2"},
+    "Orange County Property Appraiser": {"Parcel ID": "attributes/PARCEL", "Reported city": "attributes/SITUS_CITY",
+        "Reported ZIP": "attributes/SITUS_ZIP", "Parcel situs": "attributes/SITUS", "Deeded area (sq ft)": "attributes/DEEDED_SQFT",
+        "Reported county": "publisher service jurisdiction", "Reported state": "publisher service jurisdiction"},
     "Florida DBPR": {"Name as reported": "CSV column 3", "Reported city": "CSV column 9", "Reported state": "CSV column 10",
         "Reported ZIP": "CSV column 11", "Mailing address": "CSV columns 6-8", "DBPR license number": "CSV column 21 or 13",
         "Specialty": "DBPR extract inventory", "Effective date": "CSV column 17", "Expiration date": "CSV column 18",
         "Primary status code": "CSV column 14"},
     "Federal Election Commission": {"Name as reported": "results/contributor_name", "Reported city": "results/contributor_city",
         "Reported state": "results/contributor_state", "Reported ZIP": "results/contributor_zip",
-        "Contribution date": "results/contribution_receipt_date", "FEC item": "results/sub_id"},
+        "Contribution date": "results/contribution_receipt_date", "FEC item": "results/sub_id",
+        "Contribution amount (USD)": "results/contribution_receipt_amount"},
     "SEC EDGAR": {"Name as reported": "reportingOwner/reportingOwnerId/rptOwnerName", "Issuer": "issuer/issuerName",
         "Officer title": "reportingOwner/reportingOwnerRelationship/officerTitle", "Co-reporting owner on filing":
         "reportingOwner/reportingOwnerId/rptOwnerName", "Filing date": "filings/recent/filingDate",
@@ -431,7 +480,7 @@ DISCOVERY_LOCATORS = {
 }
 
 
-def discovery_facts(row: Observation, factors: list[Factor]) -> list[Fact]:
+def discovery_facts(row: Observation, factors: list[Factor], duplicates=()) -> list[Fact]:
     record = row.record
     result = []
     observed = next((str(field.value) for field in record.fields if field.label in
@@ -450,12 +499,16 @@ def discovery_facts(row: Observation, factors: list[Factor]) -> list[Fact]:
                            weight=min(100, sum(factor.weight for factor in factors)),
                            provenance=Provenance(hop=row.hop, locator=f"{record.key} / {locator}",
                                policy=DISCOVERY_POLICY, lineage=row.lineage, parent=row.parent, observed=observed,
-                               locality_role=row.role, status=status, expires_at=expiry, export=row.export)))
+                               locality_role=row.role, status=status, expires_at=expiry, export=row.export,
+                               duplicates=[DuplicateObservation(record_key=peer.record.key, source=peer.record.source,
+                                           hop=peer.hop, parent=peer.parent) for peer in duplicates
+                                           if peer.export == row.export and
+                                           (status == "replay" or peer.record.source.retrieved_at >= record.source.retrieved_at)])))
     return result
 
 
-def sparse_cards(query: SparseSearch, place: Place, rows: list[Observation], seed_order: dict[str, int],
-                 blocked: set[str]) -> list[tuple[Candidate, list[Record]]]:
+def sparse_cards(query: SparseSearch | SmartSearch, place: Place, rows: list[Observation], seed_order: dict[str, int],
+                 blocked: set[str], duplicates=None) -> list[tuple[Candidate, list[Record]]]:
     bundles = []
     roots = {row.record.key: row for row in rows if row.hop == 1}
     subjects = [row for row in rows if row.hop < 3]
@@ -470,6 +523,10 @@ def sparse_cards(query: SparseSearch, place: Place, rows: list[Observation], see
             reasons.append("No pivot: equally ranked seeds straddle the branch cap.")
         if anchor.parent and anchor.parent in roots:
             reasons.append("Separate provider observation from a name pivot. Identity remains unlinked.")
+        if isinstance(query, SmartSearch) and anchor.hop == 1 and place.scoped and not place.match(anchor.record, role=anchor.role):
+            reasons.append("The publisher record does not verify the requested locality.")
+        if isinstance(query, SmartSearch) and query.handle and not anchor.record.handle:
+            reasons.append("This publisher record did not supply the requested handle.")
         if not anchor.egress:
             reasons.append("Provider policy withholds this observation from pivots and exports.")
         factors = {}
@@ -480,12 +537,13 @@ def sparse_cards(query: SparseSearch, place: Place, rows: list[Observation], see
                 key = "given" if factor.label == "Literal given name" or factor.label.startswith("Selected alias:") else factor.label
                 if key not in factors or factors[key].weight < factor.weight:
                     factors[key] = factor
-            facts.extend(discovery_facts(item, row_factors))
+            facts.extend(discovery_facts(item, row_factors, (duplicates or {}).get(item.record.key, ())))
         weights = list(factors.values())
         total = int(sum(factor.weight for factor in weights))
-        if not proved and total > 40:
-            weights.append(Factor(label="Sparse-only cap", weight=40 - total))
-            total = 40
+        limiter = 40 if not isinstance(query, SmartSearch) or (not query.person and not query.handle and not query.keyword) else 65
+        if not proved and total > limiter:
+            weights.append(Factor(label="Uncorroborated evidence cap", weight=limiter - total))
+            total = limiter
         graph = relationship_graph(facts)
         for edge in graph:
             fact = edge.evidence[0]
@@ -494,7 +552,8 @@ def sparse_cards(query: SparseSearch, place: Place, rows: list[Observation], see
                                 "practice-location": "place"}.get(fact.relation, "link")
             edge.target_id = f"{fact.record_key}/{fact.relation}/{edge.target}"
         for fact in facts:
-            kind = {"Parcel ID": "parcel", "Accession number": "instrument", "Shared instrument": "instrument"}.get(fact.label)
+            kind = {"Parcel ID": "parcel", "Accession number": "instrument", "Shared instrument": "instrument",
+                    "Latest deed instrument": "instrument", "Earlier deed instrument": "instrument"}.get(fact.label)
             if kind:
                 graph.append(GraphEdge(label=fact.label, target=str(fact.value), category=("Property and household records"
                                       if kind == "parcel" else "Business and professional affiliations"),
@@ -508,11 +567,17 @@ def sparse_cards(query: SparseSearch, place: Place, rows: list[Observation], see
     # Shared practice observations require explicit roles, dates and exact unit text from both sources.
     practices = [(candidate, fact) for candidate, _ in bundles for fact in candidate.facts
                  if fact.relation == "practice-location" and fact.provenance.observed]
+    practice_edges = Counter()
     for (left, a), (right, b) in combinations(practices, 2):
         if (left.id != right.id and a.provenance.lineage != b.provenance.lineage and folded(str(a.value)) == folded(str(b.value))):
             for origin, own, target, other in ((left, a, right, b), (right, b, left, a)):
+                if practice_edges[origin.id] >= 8:
+                    continue
+                practice_edges[origin.id] += 1
                 origin.graph.append(GraphEdge(label="Shared reported practice address", target=target.name,
                                                category="Business and professional affiliations", strength="Multiple citations",
                                                evidence=[own, other], target_kind="place", target_id=f"practice:{folded(str(a.value))}"))
+    if isinstance(query, SmartSearch):
+        return sorted(bundles, key=lambda pair: (-pair[0].confidence, -pair[0].records, pair[1][0].key))
     return sorted(bundles, key=lambda pair: (min((seed_order.get(record.key, len(seed_order)) for record in pair[1]),
                                                 default=len(seed_order)), -pair[0].confidence, pair[1][0].key))

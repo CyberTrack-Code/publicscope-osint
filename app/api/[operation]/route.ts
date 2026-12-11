@@ -4,7 +4,7 @@ const ORIGIN = "http://127.0.0.1:4319";
 const MAX_BODY = 4096;
 const PHOTO_BODY = 8 * 1024 * 1024;
 const OPERATIONS = new Set(["search", "dossier", "photo", "photo-preview", "avatar", "discovery-options",
-  "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge"]);
+  "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge", "smart-plan", "search-stream"]);
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
@@ -56,11 +56,12 @@ export async function POST(request: Request, context: { params: Promise<{ operat
       body,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(operation === "discovery-run" ? 40_000 : 32_000),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(operation === "search-stream" ? 42_000 :
+        operation === "discovery-run" ? 40_000 : 32_000)]),
       headers: { "Content-Type": type, "X-PublicScope-Internal": token, ...(upload ? { "X-PublicScope-Entity": entity } : {}) },
     });
     const headers = new Headers(HEADERS);
-    for (const name of ["Content-Type", "Content-Disposition", "X-PublicScope-Photo-EXIF"]) {
+    for (const name of ["Content-Type", "Content-Disposition", "X-PublicScope-Photo-EXIF", "X-Accel-Buffering"]) {
       const value = upstream.headers.get(name);
       if (value) headers.set(name, value);
     }

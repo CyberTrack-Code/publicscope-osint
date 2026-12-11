@@ -1,6 +1,8 @@
 import asyncio
 import hashlib
 import hmac
+import json
+import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager
@@ -8,12 +10,13 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .ai_ranker import analyze
 from .discovery import Discovery, PlanMissing, RunBusy
 from .geography import LocalityError
-from .models import ALIASES, Search, SearchResult, SparseSearch
+from .models import ALIASES, Search, SearchResult, SmartSearch, SparseSearch
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
 from .registries import Registries
 from .resolve import resolve
@@ -23,6 +26,7 @@ from .transport import RegistryClient, UpstreamError
 FIXTURE = ROOT / "tests" / "fixtures" / "records.json"
 DISCOVERY_FIXTURE = FIXTURE.with_name("discovery.json")
 BODY_LIMIT = 4096
+LOGGER = logging.getLogger(__name__)
 
 
 class EntityRequest(BaseModel):
@@ -87,7 +91,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             app.state.client = client
             app.state.registries = Registries(client, app.state.store, FIXTURE)
             app.state.discovery = Discovery(client, store, DISCOVERY_FIXTURE,
-                                            live=os.getenv("PUBLICSCOPE_SPARSE_LIVE") == "1")
+                                            live=os.getenv("PUBLICSCOPE_SPARSE_LIVE") == "1",
+                                            classic=app.state.registries.fixture)
             app.state.live = asyncio.Lock()
             yield
         finally:
@@ -118,7 +123,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "2.0.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "3.1.0", "ready": True}
 
     @app.post("/search", response_model=SearchResult)
     async def search(request: Request):
@@ -141,8 +146,9 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         return {"aliases": ALIASES, "live": app.state.discovery.live}
 
     @app.post("/discovery-plan")
+    @app.post("/smart-plan")
     async def discovery_plan(request: Request):
-        query = await parse_request(request, SparseSearch)
+        query = await parse_request(request, SmartSearch if request.url.path == "/smart-plan" else SparseSearch)
         try:
             return app.state.discovery.prepare(query)
         except LocalityError as error:
@@ -164,6 +170,53 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             raise HTTPException(409, "A discovery run is already active.") from None
         except PlanMissing:
             raise HTTPException(404, "Prepare the search again to refresh its preview.") from None
+
+    @app.post("/search-stream")
+    async def search_stream(request: Request):
+        spec = await parse_request(request, DiscoveryRequest)
+        plan = app.state.discovery.plans.get(spec.run_id)
+        if not plan or not isinstance(plan.query, SmartSearch):
+            raise HTTPException(404, "Prepare the search again to refresh its preview.")
+        if app.state.live.locked():
+            raise HTTPException(409, "A registry operation is already active.")
+        await app.state.live.acquire()
+
+        def frame(event, data):
+            if hasattr(data, "model_dump_json"):
+                payload = data.model_dump_json()
+            else:
+                payload = json.dumps(data, separators=(",", ":"), default=lambda value: value.model_dump(mode="json"))
+            return f"event: {event}\ndata: {payload}\n\n"
+
+        pending = asyncio.Queue()
+        def emit(event, data):
+            pending.put_nowait(frame(event, data))
+
+        async def execute():
+            try:
+                result = await app.state.discovery.run(spec.run_id, emit=emit, analyze=analyze)
+                emit("result", result)
+            except PlanMissing:
+                emit("error", {"detail": "Prepare the search again to refresh its preview."})
+            except (RunBusy, sqlite3.Error):
+                emit("error", {"detail": "The local workspace could not complete the search."})
+            except Exception as error:
+                LOGGER.error("Search stream failed (%s).", type(error).__name__)
+                emit("error", {"detail": "The engine could not complete the search."})
+            finally:
+                app.state.live.release()
+                pending.put_nowait(None)
+
+        task = asyncio.create_task(execute())
+        async def events():
+            try:
+                while (message := await pending.get()) is not None:
+                    yield message
+                await task
+            finally:
+                app.state.discovery.stop(spec.run_id)
+
+        return StreamingResponse(events(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
     @app.post("/discovery-status")
     async def discovery_status(request: Request):

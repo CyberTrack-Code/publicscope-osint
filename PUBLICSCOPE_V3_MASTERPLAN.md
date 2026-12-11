@@ -1,0 +1,16 @@
+# PublicScope-OSINT v3.1 acceptance
+
+V3 uses a single query with optional person name parts, handle, company/license/street keyword and locality. Florida municipality, county FIPS and ZIP5 checks use the pinned crosswalk. Florida DOR county codes govern the separate assessment roll. Match factors stay explainable and uncalibrated. Reported mailing, situs and practice addresses have distinct meanings. Publisher blocks, missing credentials, bounded results and manual-only sources have distinct coverage labels.
+
+Operator-approved live plans stream registry receipts and secret-free dispatch previews over loopback SSE. The v3 discovery ceiling is 24, 16 and 4 dispatches across the three hops, two concurrent provider jobs globally and one per provider, with a 30-second discovery deadline. Provider terms and robots control egress. Index leads are transient and supply zero identity weight. A stopped run commits admitted evidence only.
+
+The analyst ranks deterministic cards without changing the deterministic score, status, membership or conflicts. Optional models see anonymous ordinal signal categories and can select a citation or break ranking ties. Local templates publish claims from the selected cited records. Pivots come from observed relationships or ZIPs and use the ordinary query boundary. Provider errors fall back to deterministic synthesis.
+
+### Mandatory implementation gates
+
+- **PS1 Boundary.** Verify loopback, same-origin POST, launch secret, photo and export guards, live preview and Stop, typed allowlists, no automated social traffic or redirects, and no default offline egress. Optional model dispatch accepts explicit selection and transmits only anonymous categories.
+- **PS2 Discovery.** Verify first/last/full name, handle and keyword entry; Florida city/county/ZIP and nickname selection; streamed coverage before completion; bounded official adapters, real provider probes and replayed faults; positive three-hop replay and partial snapshots. Treat genuine provider denials and missing configuration as scope limits.
+- **PS3 Provenance.** Verify exact URL/UTC and citation parity for facts, edges, duplicate lineage, AI summaries and pivots across SQLite, UI, JSON and Markdown. Check cache expiry, policy redaction, transient leads and purge. Relationships require publisher support.
+- **PS4 Resolution.** Require ≥36/40 top-five sparse recall, 20/20 negative or ambiguous abstentions, zero false merges or weak H3 promotions, stable input permutations, positive H3 replay and frozen truth labels. Verify nickname, shared-office, duplex, same-handle, copy and bridge conflicts. Model output cannot add claims or override deterministic resolution.
+- **PS5 Accessibility.** Verify 320×800 and 1440×900, zero page overflow, ≥8 px clearance between tested controls, visible focus and modal return, graph and photo controls, solid surfaces and WCAG 1.4.6 ≥7:1 text over audited glass, solid and interactive backgrounds. Check AI selector, badges and pivots.
+- **PS6 Verification.** Record fresh TypeScript, ESLint, Node, pytest, Next build, Chromium and diff receipts, bind them to the tested tree, and distinguish live, mock and replay. Record four current independent verdicts verbatim with the bounded journal. Missing or rejected verdicts leave independent qualification open.

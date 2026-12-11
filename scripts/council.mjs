@@ -3,11 +3,11 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
-import { declaredGates, finalRoundPlan, packet, qualificationOf } from "./council-policy.mjs";
+import { declaredGates, packet, qualificationOf, releaseRoundPlan } from "./council-policy.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const history = path.join(root, "DEBATE_LOG.md");
-const journal = path.join(root, ".runtime", "council-v2.0");
+const journal = path.join(root, ".runtime", "council-v3.1");
 const responseTokenLimit = 4200;
 
 function receiptPath(round) {
@@ -16,11 +16,11 @@ function receiptPath(round) {
 
 async function run() {
   const [roundArg, alias, promptFile, ...extra] = process.argv.slice(2);
-  if (roundArg !== "30" || !promptFile || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs 30 opus <packet-file>");
+  if (!/^3[1-4]$/.test(roundArg || "") || !promptFile || extra.length) {
+    throw new Error("Usage: node scripts/council.mjs <31-34> <opus|grok|neon|deepseek> <packet-file>");
   }
   const round = Number(roundArg);
-  const planned = finalRoundPlan(round);
+  const planned = releaseRoundPlan(round);
   if (alias !== planned.alias) throw new Error(`Round ${round} requires ${planned.alias}.`);
   const archived = fs.existsSync(history) ? fs.readFileSync(history, "utf8") : "";
   const lastArchived = Math.max(0, ...[...archived.matchAll(/^## Round (\d+)\b/gm)].map(match => Number(match[1])));
@@ -29,7 +29,7 @@ async function run() {
     throw new Error("The preceding round must have a recorded outcome.");
   }
   const gates = declaredGates(
-    fs.readFileSync(path.join(root, "PUBLICSCOPE_V2_MASTERPLAN.md"), "utf8"),
+    fs.readFileSync(path.join(root, "PUBLICSCOPE_V3_MASTERPLAN.md"), "utf8"),
     fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"),
   );
   const messages = packet(alias, fs.readFileSync(promptFile, "utf8"), gates, { conciseVerdict: true });
@@ -89,6 +89,20 @@ async function run() {
     receipt.finished = new Date().toISOString();
     fs.writeFileSync(receiptPath(round), JSON.stringify(receipt, null, 2) + "\n", { flag: "wx" });
   }
+  const sha = createHash("sha256").update(receipt.content || "").digest("hex");
+  const fence = "~".repeat(Math.max(3, ...[...(receipt.content || "").matchAll(/~{3,}/g)].map(match => match[0].length + 1)));
+  const verdict = receipt.score === null ? "No accepted verdict." :
+    `Score ${receipt.score} / 10. Mandatory blockers ${receipt.blockers.join(", ") || "none"}.`;
+  const response = receipt.content === null ? "" :
+    `\nVerbatim response (UTF-8 SHA-256 ${sha}, ${Buffer.byteLength(receipt.content)} bytes).\n\n` +
+    `${fence}text\n${receipt.content}\n${fence}\n`;
+  fs.appendFileSync(history, `\n\n## Round ${round} - ${alias}\n\n` +
+    `Reserved ${receipt.started} for ${planned.model}. Submission ${receipt.characters} characters, ` +
+    `${receipt.bytes} UTF-8 bytes. Message SHA-256 ${receipt.submissionSha256}. Output budget ${responseTokenLimit}.\n\n` +
+    `Received ${receipt.finished}. HTTP ${receipt.status ?? "unavailable"}. Response ID ${receipt.id ?? "unavailable"}. ` +
+    `Returned model ${receipt.model ?? "unavailable"}. Finish ${receipt.finishReason ?? "unavailable"}. ` +
+    `Cost USD ${receipt.cost ?? "unreported"}. ${verdict}\n` +
+    (receipt.error ? `\n${receipt.error}${receipt.serviceMessage ? " " + receipt.serviceMessage : ""}\n` : "") + response, "utf8");
   if (receipt.content) process.stdout.write(receipt.content + "\n");
   if (receipt.error) throw new Error(receipt.error);
   process.stderr.write(`Round ${round} recorded, score ${receipt.score} / 10. Cost: ${receipt.cost ?? "unreported"} USD.\n`);

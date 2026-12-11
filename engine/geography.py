@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .models import Record, SparseSearch, folded
+from .models import STATES, Record, SmartSearch, SparseSearch, folded
 
 DATA = json.loads(Path(__file__).with_name("florida_geography.json").read_text(encoding="utf-8"))
 VERSION = DATA["version"]
@@ -20,7 +20,18 @@ def place_key(value: str) -> str:
 
 
 def county_key(value: str) -> str:
-    return folded(value).replace("-", " ").removesuffix(" county")
+    key = folded(value).replace("-", " ").replace(".", "").removesuffix(" county")
+    return {"dade": "miami dade", "saint johns": "st johns", "saint lucie": "st lucie"}.get(key, key)
+
+
+# The DOR numbering predates the Miami-Dade rename. See the Florida DOR NAL
+# User's Guide, Field 1 (CO_NO). Census FIPS and DOR numbers are distinct.
+DOR_COUNTIES = {
+    county_key(name): number for number, name in enumerate(sorted(
+        DATA["counties"].values(), key=lambda name: {"Miami-Dade": "Dade", "St. Johns": "Saint Johns",
+                                                     "St. Lucie": "Saint Lucie"}.get(name, name).casefold()
+    ), start=11)
+}
 
 
 @dataclass(frozen=True)
@@ -30,26 +41,35 @@ class Place:
     county: str
     zip_code: str
     zctas: tuple[str, ...]
+    state: str = "FL"
+
+    @property
+    def scoped(self) -> bool:
+        return bool(self.state or self.name or self.county or self.zip_code)
 
     def match(self, record: Record, *, role: str) -> int:
-        if record.state != "FL" or place_key(record.city) != place_key(self.name):
+        if self.state and record.state.upper() != self.state:
+            return 0
+        if self.name and place_key(record.city) != place_key(self.name):
             return 0
         if self.zip_code and record.zip_code != self.zip_code:
             return 0
-        if record.zip_code and record.zip_code in DATA["postal_counties"]:
+        if self.fips and record.zip_code and record.zip_code in DATA["postal_counties"]:
             if self.fips not in DATA["postal_counties"][record.zip_code]:
                 return 0
         # Parcel county describes the property and cannot be used for an owner's mailing locality.
-        if role != "owner mailing" and record.county and county_key(record.county) != county_key(self.county):
+        if self.county and role != "owner mailing" and record.county and county_key(record.county) != county_key(self.county):
             return 0
         if role == "parcel situs" and not record.county:
             return 0
         # A postal code spanning multiple counties cannot establish the county of a mailing or practice address.
         counties = DATA["postal_counties"].get(record.zip_code, [])
-        if (role != "parcel situs" and not (record.county and role != "owner mailing")
-                and counties != [self.fips] and not single_county_city(self.name, self.fips)):
+        if (self.fips and role != "parcel situs" and not (record.county and role != "owner mailing")
+                and counties != [self.fips] and not single_county_city(record.city, self.fips)):
             return 0
-        return 2 if record.zip_code and record.zip_code in self.zctas else 1
+        if self.county and not self.fips and (not record.county or role == "owner mailing"):
+            return 0
+        return 2 if record.zip_code and (record.zip_code == self.zip_code or record.zip_code in self.zctas) else 1
 
 
 def single_county_city(city: str, fips: str) -> bool:
@@ -63,7 +83,9 @@ class LocalityError(ValueError):
         self.options = options
 
 
-def locality(query: SparseSearch) -> Place:
+def locality(query: SparseSearch | SmartSearch) -> Place:
+    if isinstance(query, SmartSearch):
+        return smart_locality(query)
     if query.state and query.state != "FL":
         raise LocalityError("Sparse discovery uses the Florida crosswalk. Select FL for a Florida city.")
     if query.zip_code and query.zip_code not in DATA["postal_counties"]:
@@ -82,3 +104,48 @@ def locality(query: SparseSearch) -> Place:
         raise LocalityError("This place or ZIP spans possible jurisdictions. Enter the county name or FIPS to select the locality.", options)
     name, code, zips = places[0]
     return Place(name, code, DATA["counties"][code], query.zip_code, zips)
+
+
+def smart_locality(query: SmartSearch) -> Place:
+    city, county, state, zip_code = query.city, query.county, query.state, query.zip_code
+    if query.locality:
+        if city or county or state or zip_code:
+            raise LocalityError("Use the combined locality or separate locality fields.")
+        for part in (value.strip() for value in query.locality.split(",")):
+            if part.upper() in STATES and not state:
+                state = part.upper()
+            elif re.fullmatch(r"12[0-9]{3}", part) and part in DATA["counties"] and not county:
+                county = part
+            elif re.fullmatch(r"[0-9]{5}", part) and not zip_code:
+                zip_code = part
+            elif part.casefold().endswith(" county") and not county:
+                county = part
+            elif part and not city:
+                city = part
+            else:
+                raise LocalityError("Use a city, county, state or ZIP separated by commas.")
+    if not county and not state and not zip_code and city and any(
+        county_key(city) == county_key(name) for name in DATA["counties"].values()
+    ) and not any(place_key(city) == place_key(name) for _, name, _, _ in DATA["places"]):
+        city, county = "", city
+    if state and state != "FL":
+        return Place(city, "", county, zip_code, (), state)
+    if not state and not county and zip_code and zip_code not in DATA["postal_counties"]:
+        return Place(city, "", "", zip_code, (), "")
+    if not (city or county or zip_code):
+        return Place("", "", "", "", (), state)
+    if city:
+        return locality(SparseSearch(first_name="Lookup", city=city, county=county, state="FL", zip_code=zip_code))
+    if zip_code and zip_code not in DATA["postal_counties"]:
+        raise LocalityError("This ZIP is absent from the pinned Florida Census ZCTAs. Use city and county instead.")
+    matches = [(code, name) for code, name in DATA["counties"].items()
+               if (not county or county == code or county_key(county) == county_key(name))
+               and (not zip_code or code in DATA["postal_counties"][zip_code])]
+    if len(matches) > 1:
+        raise LocalityError("This ZIP spans possible jurisdictions. Enter the county name or FIPS.",
+                            tuple(f"{name} County, FL ({code})" for code, name in matches))
+    if not matches:
+        raise LocalityError("County and ZIP do not identify a supported Florida locality.")
+    code, name = matches[0]
+    zctas = tuple(zip5 for zip5, counties in DATA["postal_counties"].items() if code in counties)
+    return Place("", code, name, zip_code, zctas)

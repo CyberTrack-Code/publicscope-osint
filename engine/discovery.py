@@ -19,14 +19,16 @@ from pydantic import ValidationError
 
 from .geography import VERSION as GEOGRAPHY_VERSION, Place, locality
 from .models import (DISCOVERY_POLICY, NICKNAME_VERSION, Coverage, EvidenceField, IndexLead, Observation, Record,
-                     Search, SearchResult, Source, SparseSearch, folded)
+                     Search, SearchResult, SmartSearch, Source, SparseSearch, folded)
 from .registries import (DISCOVERY_SOURCES, DiscoveryBatch, batch, brave_policy, courtlistener, devto, github,
-                         orcid, sparse_brave, sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels)
-from .resolve import discovery_tokens, identity_pair, paired_components, sparse_cards
+                         edgar, gravatar, npi, orange_parcels, orcid, smart_dbpr, smart_dbpr_extracts, smart_fec, smart_parcels,
+                         sparse_brave, sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
+from .resolve import discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
 from .storage import Storage
 from .transport import DISPATCH, QUEUE, RegistryClient, UpstreamBlocked, UpstreamCapped, UpstreamError, UpstreamNotFound, UpstreamRateLimited
 
 CAPS = {1: 12, 2: 8, 3: 4}
+SMART_CAPS = {1: 24, 2: 16, 3: 4}
 STAGES = {1: "Seed", 2: "Corroborate", 3: "Expand"}
 H2 = ("sec", "github", "orcid", "court")
 
@@ -48,7 +50,7 @@ class Job:
 
 @dataclass
 class Run:
-    query: SparseSearch
+    query: SparseSearch | SmartSearch
     place: Place
     created: float
     as_of: datetime
@@ -63,10 +65,17 @@ class Run:
     stage: str = "Validate"
     partial: Literal["cancelled", "deadline"] | None = None
     deadline: float = 0
+    emit: Callable[[str, object], None] | None = None
+    duplicates: dict[str, list[Observation]] = field(default_factory=dict)
+
+    def progress_event(self):
+        if self.emit:
+            self.emit("progress", {"stage": self.stage, "outgoing": self.outgoing, "leads": self.leads})
 
     def note(self, hop: int, provider: str, url: str):
         if len(self.outgoing) < 48 and not any(entry["url"] == url for entry in self.outgoing):
             self.outgoing.append({"hop": hop, "provider": DISCOVERY_SOURCES[provider][0], "url": url, "state": "queued"})
+            self.progress_event()
 
     def charge(self, hop: int, provider: str, url: str, robots: bool, *, replay=False):
         if self.stop.is_set() or time.monotonic() >= self.deadline:
@@ -74,13 +83,13 @@ class Run:
         key = (provider, url)
         if key in self.seen:
             raise UpstreamCapped("Identical request already attempted; it will not be repeated.")
-        if self.calls[hop] >= CAPS[hop]:
+        if self.calls[hop] >= (SMART_CAPS if isinstance(self.query, SmartSearch) else CAPS)[hop]:
             raise UpstreamCapped(f"Hop {hop} dispatch budget exhausted.")
         path = urlsplit(url).path
         # Exact SEC filing and person submissions are bounded direct lookups, not listing pages.
         if not robots and not (provider == "sec" and (path.startswith("/submissions/") or "/edgar/data/" in path)):
             page_key = (hop, provider)
-            if self.pages[page_key] >= 2:
+            if self.pages[page_key] >= (3 if provider == "dbpr" and isinstance(self.query, SmartSearch) else 2):
                 raise UpstreamCapped(f"Hop {hop} provider page budget exhausted.")
             self.pages[page_key] += 1
         self.calls[hop] += 1
@@ -89,6 +98,7 @@ class Run:
             for entry in self.outgoing:
                 if entry["url"] == url:
                     entry["state"] = "dispatched"
+                    self.progress_event()
                     break
 
 
@@ -150,16 +160,18 @@ class Replay:
 
 
 class Discovery:
-    def __init__(self, client: RegistryClient, store: Storage, fixture: Path, *, live=False):
+    def __init__(self, client: RegistryClient, store: Storage, fixture: Path, *, live=False, classic=()):
         self.client, self.store, self.replay, self.live = client, store, Replay(fixture), live
         self.plans: dict[str, Run] = {}
         self.active: Run | None = None
+        self.classic = classic
+        self.smart_cases = json.loads(fixture.with_name("smart-resolution.json").read_text(encoding="utf-8"))["cases"]
 
-    def prepare(self, query: SparseSearch) -> dict:
+    def prepare(self, query: SparseSearch | SmartSearch) -> dict:
         place = locality(query)
         if self.active:
             raise RunBusy()
-        if query.mode == "live" and not self.live:
+        if isinstance(query, SparseSearch) and query.mode == "live" and not self.live:
             raise PermissionError("Sparse live discovery is disabled. Use offline fixtures until the local live scope is enabled.")
         now = datetime.now(timezone.utc) if query.mode == "live" else self.replay.instant
         started = time.monotonic()
@@ -175,7 +187,18 @@ class Discovery:
             "court": "H2 reported full name in the civil case-name filter", "dev": "H3 explicit public handle",
             "brave": "H2 reported full name and city if provider authorization is enabled",
         }
-        return {"id": run.id, "variants": query.variants(), "city": place.name, "county": place.county,
+        if isinstance(query, SmartSearch):
+            permissions.update(parcel="Parcel situs and bounded tax-roll owner / keyword filters",
+                               dbpr="Official CSV downloads; name and locality filtered locally",
+                               fec="Entered contributor name, state, city and ZIP; local display only",
+                               sec="Issuer keyword or full name, followed by bounded public filings",
+                               github="Entered handle or full name; bounded publisher profile lookups",
+                               brave="Entered name or handle and city, if explicitly authorized",
+                               wikipedia="Entered name or handle", wikidata="Entered name or handle",
+                               gravatar="Entered handle", npi="Entered given name, surname and state")
+            if place.fips == "12095" and query.keyword and not (query.given or query.surname or query.handle):
+                permissions["orange-parcel"] = "Entered street or parcel keyword and Orange County locality"
+        return {"id": run.id, "variants": query.variants(), "city": place.name, "county": place.county, "state": place.state,
                 "county_fips": place.fips, "zip_code": place.zip_code, "geography": GEOGRAPHY_VERSION,
                 "nicknames": NICKNAME_VERSION, "policy": DISCOVERY_POLICY,
                 "recipients": [{"provider": DISCOVERY_SOURCES[key][0], "fields": value}
@@ -222,6 +245,7 @@ class Discovery:
 
     async def _phase(self, run: Run, hop: int, jobs: list[Job]):
         run.stage = STAGES[hop]
+        run.progress_event()
         queue = deque(jobs)
         accepted = []
         while queue:
@@ -237,24 +261,27 @@ class Discovery:
             tasks = [asyncio.create_task(self._job(run, hop, job)) for job in wave]
             stopper = asyncio.create_task(run.stop.wait())
             try:
-                pending = set(tasks)
+                pending = dict(zip(tasks, wave, strict=True))
                 while pending:
-                    done, _ = await asyncio.wait(pending | {stopper}, timeout=max(0, run.deadline - time.monotonic()),
+                    done, _ = await asyncio.wait(set(pending) | {stopper}, timeout=max(0, run.deadline - time.monotonic()),
                                                  return_when=asyncio.FIRST_COMPLETED)
                     if not done or stopper in done:
                         run.partial = "cancelled" if run.stop.is_set() else "deadline"
                         break
-                    pending -= done
-                for task, job in zip(tasks, wave, strict=True):
-                    if not task.done():
-                        queue.appendleft(job)
-                        continue
-                    result = task.result()
-                    rows = [row for row in result.observations if (row.record.source.kind == "synthetic fixture") ==
-                            (run.query.mode == "offline")]
-                    accepted.extend(rows)
-                    run.leads.extend(result.leads)
-                    run.coverage.append(self.coverage(job.provider, result.status, f"Hop {hop}. {result.detail}".strip(), len(rows) + len(result.leads)))
+                    for task in tasks:
+                        if task not in done:
+                            continue
+                        job = pending.pop(task)
+                        result = task.result()
+                        rows = [row for row in result.observations if (row.record.source.kind == "synthetic fixture") ==
+                                (run.query.mode == "offline")]
+                        accepted.extend(rows)
+                        run.leads.extend(result.leads)
+                        self._coverage_event(run, job.provider, result.status, f"Hop {hop}. {result.detail}".strip(),
+                                             len(rows) + len(result.leads))
+                        if result.leads:
+                            run.progress_event()
+                queue.extendleft(reversed(pending.values()))
             finally:
                 for task in (*tasks, stopper):
                     if not task.done():
@@ -263,14 +290,93 @@ class Discovery:
             if run.partial:
                 break
         for job in queue:
-            run.coverage.append(self.coverage(job.provider, "skipped", f"Hop {hop} not completed: {run.partial}."))
+            self._coverage_event(run, job.provider, "skipped", f"Hop {hop} not completed: {run.partial}.")
         return accepted
+
+    def _coverage_event(self, run, provider, status, detail="", count=0):
+        row = self.coverage(provider, status, detail, count)
+        run.coverage.append(row)
+        if run.emit:
+            run.emit("coverage", row)
 
     def _seed_jobs(self, run):
         variants = run.query.variants()
         return [Job("parcel", lambda: sparse_parcels(self.client, self.store, run.place, variants, run.as_of)),
                 Job("dbpr", lambda: sparse_dbpr(self.client, run.place, variants)),
                 Job("fec", lambda: sparse_fec(self.client, run.place, variants))]
+
+    def _smart_jobs(self, run):
+        query, place = run.query, run.place
+        jobs = [Job("parcel", lambda: smart_parcels(self.client, query, place))]
+        if place.fips == "12095" and query.keyword and not (query.given or query.surname or query.handle):
+            jobs.insert(0, Job("orange-parcel", lambda: orange_parcels(self.client, query, place)))
+        files = smart_dbpr_extracts(query, place)
+        if files:
+            jobs.append(Job("dbpr", lambda: smart_dbpr(self.client, query, place, *files[0])))
+        else:
+            self._coverage_event(run, "dbpr", "manual", "Official license verification is available.")
+        if query.handle:
+            jobs.extend(self._direct_job(query, provider) for provider in ("github", "dev", "gravatar", "wikipedia", "wikidata"))
+            if len(query.handle) == 19 and query.handle.count("-") == 3:
+                jobs.append(self._direct_job(query, "orcid"))
+        for filename, specialty in files[1:]:
+            jobs.append(Job("dbpr", lambda filename=filename, specialty=specialty:
+                            smart_dbpr(self.client, query, place, filename, specialty)))
+        jobs.append(Job("fec", lambda: smart_fec(self.client, query, place)))
+        if query.keyword:
+            jobs.append(self._direct_job(query, "sec"))
+        return jobs
+
+    def _direct_job(self, query: SmartSearch, provider):
+        async def lookup():
+            adapter = {"sec": edgar, "github": github, "dev": devto, "gravatar": gravatar, "orcid": orcid,
+                       "wikipedia": wikipedia, "wikidata": wikidata, "court": courtlistener, "npi": npi}[provider]
+            spec = Search.model_construct(full_name=query.person, keyword=query.keyword, middle=query.middle,
+                                          state=query.state, handle=query.handle if provider in
+                                          {"github", "dev", "gravatar", "orcid", "wikipedia", "wikidata"} else "", mode="live")
+            rows = await adapter(self.client, spec)
+            return batch(Observation(row, "practice" if provider == "npi" else "publisher record", 1, row.key,
+                         authority=("sec-reporting-owner", row.stable_id) if provider == "sec" and query.person and row.stable_id
+                         else None) for row in rows)
+        return Job(provider, lookup)
+
+    def _smart_fixture(self, query, place):
+        def match(raw):
+            row = self.replay.observation(raw, 1)
+            return self._smart_match(query, place, row)
+        # Benchmark cases are independent scenarios, including near-identical distractors.
+        # A workstation replay exposes a single scenario rather than pooling them.
+        return next((case for case in (*self.replay.cases, *self.smart_cases) if any(map(match, case.get("seed", ())))), {})
+
+    def _classic_jobs(self, query, place):
+        providers = {info[0]: key for key, info in DISCOVERY_SOURCES.items()}
+        groups: dict[str, list[Observation]] = {}
+        for record in self.classic:
+            provider = providers.get(record.source.provider, "index")
+            role = "practice" if provider == "npi" else "fixture record"
+            row = Observation(record, role, 1, record.key)
+            if self._smart_match(query, place, row):
+                groups.setdefault(provider, []).append(row)
+
+        def job(provider, rows):
+            async def replay():
+                return DiscoveryBatch(tuple(rows[:50]), "fixture", "Synthetic replay.")
+            return Job(provider, replay)
+        return [job(provider, rows) for provider, rows in groups.items()]
+
+    @staticmethod
+    def _smart_match(query, place, row):
+        if not smart_criteria(query, row.record):
+            return False
+        record = row.record
+        if not place.scoped or place.match(record, role=row.role):
+            return True
+        # Public indexes often omit locality. Admit these separately as unverified leads.
+        if record.source.kind == "open index" or record.handle or record.source.provider == "SEC EDGAR":
+            return not (record.state and place.state and record.state != place.state or
+                        record.zip_code and place.zip_code and record.zip_code != place.zip_code or
+                        record.city and place.name and folded(record.city) != folded(place.name))
+        return False
 
     def _provider_job(self, provider, seed):
         adapter = {"sec": sparse_edgar, "github": github, "dev": devto, "orcid": orcid, "court": courtlistener}[provider]
@@ -320,16 +426,26 @@ class Discovery:
         for row in observations:
             given, _, surname, _ = discovery_tokens(row.record.name)
             locality_strength = run.place.match(row.record, role=row.role)
-            if not surname or given not in variants or not locality_strength:
+            if isinstance(run.query, SmartSearch):
+                if not Discovery._smart_match(run.query, run.place, row):
+                    continue
+            elif not surname or given not in variants or not locality_strength:
                 continue
             tier = 1 if not row.egress else 0
-            rank = (tier, int(given != variants[0]), -locality_strength)
+            rank = (tier, int(bool(variants) and given != variants[0]), -locality_strength)
             key = (rank, row.record.source.provider, row.record.key)
             lineage = (row.lineage or row.record.key, row.record.key if not row.lineage else "")
-            if lineage not in by_lineage or key < by_lineage[lineage][0]:
+            prior = by_lineage.get(lineage)
+            if prior and prior[1].record.key != row.record.key:
+                keep, copy = (row, prior[1]) if key < prior[0] else (prior[1], row)
+                run.duplicates.setdefault(keep.record.key, []).extend([copy, *run.duplicates.pop(copy.record.key, [])])
+            if prior is None or key < prior[0]:
                 by_lineage[lineage] = (key, row)
         ranked = sorted(by_lineage.values(), key=lambda pair: pair[0])
-        eligible = [(key, row) for key, row in ranked if row.egress]
+        eligible = [(key, row) for key, row in ranked if row.egress and row.record.subject_kind == "person"
+                    and discovery_tokens(row.record.name)[2]
+                    and (not isinstance(run.query, SmartSearch) or
+                         (not row.record.handle and row.record.source.kind != "open index"))]
         blocked = set()
         if len(eligible) > 5 and eligible[4][0][0] == eligible[5][0][0]:
             tied = eligible[4][0][0]
@@ -338,34 +454,54 @@ class Discovery:
         branches = [row for _, row in eligible[:5] if row.record.key not in blocked]
         return candidates, branches, blocked
 
-    async def run(self, run_id, *, fixture_case=None, seconds=30) -> SearchResult:
+    async def run(self, run_id, *, fixture_case=None, seconds=30, emit=None, analyze=None) -> SearchResult:
         if self.active:
             raise RunBusy()
         run = self.plans.pop(run_id, None)
         if not run or run.id != run_id or time.monotonic() - run.created > 120:
             raise PlanMissing()
         self.active = run
+        run.emit = emit
         run.deadline = time.monotonic() + seconds
         try:
             await asyncio.to_thread(self.store.purge, expired_only=True)
             offline = run.query.mode == "offline"
-            fixture = (self.replay.select(run.query, run.place) if fixture_case is None else fixture_case) if offline else {}
-            initial = await self._phase(run, 1, self.replay.jobs(run, fixture, 1, set()) if offline else self._seed_jobs(run))
+            smart = isinstance(run.query, SmartSearch)
+            fixture = {}
+            if offline:
+                fixture = fixture_case if fixture_case is not None else (
+                    self._smart_fixture(run.query, run.place) if smart else self.replay.select(run.query, run.place))
+                jobs = self.replay.jobs(run, fixture, 1, set())
+                if smart and fixture_case is None and (run.query.handle or run.query.keyword or run.query.person):
+                    jobs.extend(self._classic_jobs(run.query, run.place))
+            else:
+                jobs = self._smart_jobs(run) if smart else self._seed_jobs(run)
+            initial = await self._phase(run, 1, jobs)
             run.stage = "Select"
+            run.progress_event()
             seeds, frontier, blocked = self._select(run, initial)
             candidates = {row.record.key: row for row in seeds}
             seed_order = {row.record.key: i for i, row in enumerate(seeds)}
             if blocked:
-                run.coverage.append(self.coverage("index", "capped", "Equally ranked leads crossed the five-branch cap."))
+                self._coverage_event(run, "index", "capped", "Equally ranked leads crossed the five-branch cap.")
             h2 = self.replay.jobs(run, fixture, 2, {row.record.key for row in frontier}) if offline else [
                 self._provider_job(provider, seed) for seed in frontier for provider in
                 (*H2, "dev") if provider != "dev" or seed.handle_link and seed.handle_link[0] == "dev"]
-            if not offline and frontier:
+            if smart and not offline and run.query.person:
+                direct = ("github", "orcid", "wikipedia", "wikidata", "court", "npi") if not run.query.handle else ("court", "npi")
+                if not run.query.keyword:
+                    direct_jobs = [self._direct_job(run.query, provider) for provider in direct]
+                    explicit = await self._phase(run, 2, direct_jobs)
+                    for row in explicit:
+                        if len(candidates) < 200 and self._smart_match(run.query, run.place, row):
+                            candidates.setdefault(row.record.key, row)
+            if not offline and (frontier or smart):
                 if brave_policy(run.as_of) == "ok":
-                    subject = frontier[0].record
-                    h2.insert(0, Job("brave", lambda: sparse_brave(self.client, subject.name, run.place.name, run.as_of)))
+                    terms = (run.query.person or run.query.handle or run.query.given or run.query.surname or run.query.keyword
+                             if smart else frontier[0].record.name)
+                    h2.insert(0, Job("brave", lambda: sparse_brave(self.client, terms, run.place.name, run.as_of)))
                 else:
-                    run.coverage.append(self.coverage("brave", brave_policy(run.as_of), "Manual search is available."))
+                    self._coverage_event(run, "brave", brave_policy(run.as_of), "Manual search is available.")
             corroboration = await self._phase(run, 2, h2)
             self._admit(candidates, corroboration)
             parents = self._h3_frontier(candidates, seed_order)
@@ -373,15 +509,43 @@ class Discovery:
             self._admit(candidates, await self._phase(run, 3, h3))
             run.leads.clear()
             run.stage = "Resolve"
-            cards = await asyncio.to_thread(sparse_cards, run.query, run.place, list(candidates.values()), seed_order, blocked)
-            status = ("abstained no-match" if not seeds else "abstained ambiguous" if blocked else
+            run.progress_event()
+            cards = await asyncio.to_thread(sparse_cards, run.query, run.place, list(candidates.values()),
+                                            seed_order, blocked, run.duplicates)
+            ambiguous = bool(blocked) or (smart and bool(run.query.handle) and
+                         sum(any(fact.relation == "public-handle" and folded(str(fact.value).removeprefix("@")) ==
+                                 folded(run.query.handle) for fact in card.facts) for card, _ in cards) > 1)
+            status = ("abstained no-match" if not cards else "abstained ambiguous" if ambiguous else
                       "corroborated" if any(card.status == "corroborated" for card, _ in cards) else "provisional")
-            run.coverage.append(self.coverage("index", "manual", "Open the previewed search terms in your browser."))
+            self._coverage_event(run, "index", "manual", "Open the previewed search terms in your browser.")
+            if smart and (run.query.person or run.query.keyword):
+                self._coverage_event(run, "sunbiz", "manual", "Open the official Florida business search.")
             if run.stop.is_set() or time.monotonic() >= run.deadline:
                 run.partial = "cancelled" if run.stop.is_set() else "deadline"
-            run.stage = "Commit"
             summary = {"status": status, "partial": run.partial}
-            return await asyncio.to_thread(self.store.save_search, run.query, [row.record for row in candidates.values()],
+            if analyze:
+                run.stage = "Analyze"
+                run.progress_event()
+                analysis = asyncio.create_task(analyze(run.query, run.place, cards, status, allow_provider=not run.partial))
+                stop_analysis = asyncio.create_task(run.stop.wait())
+                try:
+                    done, _ = await asyncio.wait({analysis, stop_analysis}, return_when=asyncio.FIRST_COMPLETED)
+                    if analysis not in done:
+                        analysis.cancel()
+                        await asyncio.gather(analysis, return_exceptions=True)
+                        summary["analyst"] = await analyze(run.query, run.place, cards, status, allow_provider=False)
+                    else:
+                        summary["analyst"] = analysis.result()
+                finally:
+                    stop_analysis.cancel()
+                    await asyncio.gather(stop_analysis, return_exceptions=True)
+                if run.stop.is_set():
+                    summary["partial"] = "cancelled"
+            run.stage = "Commit"
+            run.progress_event()
+            records = {row.record.key: row.record for row in candidates.values()}
+            records.update((row.record.key, row.record) for rows in run.duplicates.values() for row in rows)
+            return await asyncio.to_thread(self.store.save_search, run.query, list(records.values()),
                                            cards, run.coverage, run_id=run.id, summary=summary, policy=DISCOVERY_POLICY)
         finally:
             self.active = None

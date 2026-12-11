@@ -82,13 +82,16 @@ try {
     $env:PUBLICSCOPE_RUNTIME = $runtimeDir
     $priorCouncilKey = [Environment]::GetEnvironmentVariable('OPENROUTER_API_KEY', 'Process')
     try {
-        [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
+        if ($env:PUBLICSCOPE_OPENROUTER_MODEL -notlike '*:free') {
+            [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
+        }
         $engineProcess = Start-Process -FilePath $python -ArgumentList @(
             '-m', 'uvicorn', 'engine.main:app', '--host', '127.0.0.1', '--port', '4320',
             '--no-proxy-headers', '--no-access-log'
         ) -WorkingDirectory $root -WindowStyle Hidden -PassThru `
           -RedirectStandardOutput (Join-Path $runtimeDir 'engine.stdout.log') `
           -RedirectStandardError (Join-Path $runtimeDir 'engine.stderr.log')
+        [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
         $uiProcess = Start-Process -FilePath $node -ArgumentList @(
             ('"{0}"' -f $nextCli), 'start', '--hostname', '127.0.0.1', '--port', '4319'
         ) -WorkingDirectory $root -WindowStyle Hidden -PassThru `

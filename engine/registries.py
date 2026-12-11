@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import asyncio
 import csv
 import hashlib
 import io
@@ -17,15 +18,16 @@ from xml.etree import ElementTree
 
 from pydantic import ValidationError
 
-from .geography import Place
+from .geography import DOR_COUNTIES, Place, county_key
 from .models import (COUNTY_NUMBERS, DISCOVERY_POLICY, Coverage, EvidenceField, IndexLead, Observation,
-                     Provenance, Record, Search, Source, folded, normalized, public_url)
-from .resolve import NICKNAMES, county_name, middle_conflicts, name_similarity, parts
+                     Provenance, Record, Search, SmartSearch, Source, folded, normalized, public_url)
+from .resolve import NICKNAMES, county_name, middle_conflicts, name_similarity, parts, smart_criteria
 from .storage import Storage
 from .transport import Page, RegistryClient, UpstreamBlocked, UpstreamError, UpstreamNotFound
 
 SUNBIZ = "https://search.sunbiz.org"
 PARCEL = "https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0"
+ORANGE_PARCEL = "https://vgispublic.ocpafl.org/server/rest/services/Nearby_Amenities_MIL1/MapServer/14"
 CMS = "https://npiregistry.cms.hhs.gov"
 FL_ELECTIONS = "https://dos.elections.myflorida.com"
 GITHUB = "https://api.github.com"
@@ -92,7 +94,8 @@ def source(provider: str, page: Page, *, url=None, kind="official") -> Source:
 
 async def edgar(client: RegistryClient, query: Search) -> list[Record]:
     # Form 3/4/5 reporting-owner names can be used as identity evidence. Issuer keyword is an explicit scope.
-    ticker_index = (await client.get("https://www.sec.gov/files/company_tickers.json")).json()
+    index_page = await client.get("https://www.sec.gov/files/company_tickers.json")
+    ticker_index = index_page.json()
     keyword = normalized(query.keyword)
     companies = [item for item in ticker_index.values() if isinstance(item, dict)
                  and keyword in (normalized(text(item.get("ticker"))), normalized(text(item.get("title"))))]
@@ -101,7 +104,28 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
     cik = str(companies[0].get("cik_str", "")).zfill(10)
     if not re.fullmatch(r"0*[1-9][0-9]*", cik) or len(cik) != 10:
         raise UpstreamError("EDGAR returned an invalid issuer identifier.")
-    return await edgar_ownership(client, query, cik)
+    if query.full_name:
+        return await edgar_ownership(client, query, cik)
+    page = await client.get(f"https://data.sec.gov/submissions/CIK{cik}.json")
+    data = page.json()
+    issuer = text(data.get("name"))
+    if not issuer or str(data.get("cik")).zfill(10) != cik:
+        raise UpstreamError("EDGAR returned an unrecognized issuer submission.")
+    recent = (data.get("filings") or {}).get("recent") or {}
+    reports = []
+    ticker = text(companies[0].get("ticker"))
+    for accession, form, date, document in zip(*(recent.get(key, [])[:5] for key in
+            ("accessionNumber", "form", "filingDate", "primaryDocument"))):
+        if not re.fullmatch(r"[0-9]{10}-[0-9]{2}-[0-9]{6}", str(accession)):
+            continue
+        url = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-', '')}/{accession}-index.htm"
+        public_fields = fields("businesses", [("Issuer", issuer), ("Issuer CIK", cik), ("Filing form", form),
+                                               ("Filing date", date), ("Accession number", accession),
+                                               ("Primary document as filed", document), ("Issuer ticker", ticker)])
+        reports.append(Record(key=f"edgar:{accession}", name=issuer, subject_kind="organization", stable_id=cik, fields=public_fields,
+                              source=source("SEC EDGAR", page, url=url),
+                              field_sources={"Issuer ticker": source("SEC EDGAR", index_page)}))
+    return reports
 
 
 async def edgar_ownership(client: RegistryClient, query: Search, cik: str, limit=3) -> list[Record]:
@@ -139,9 +163,17 @@ async def edgar_ownership(client: RegistryClient, query: Search, cik: str, limit
                 ("Officer title", owner.findtext("./reportingOwnerRelationship/officerTitle")),
                 ("Filing date", dates[i]), ("Accession number", accession),
             ])
-            co_filers = tuple(fact for peer in owners if peer is not owner
-                              if (fact := entry("relationships", "Co-reporting owner on filing",
-                                                text(peer.findtext("./reportingOwnerId/rptOwnerName")), "co-filer")))
+            co_filers = []
+            for peer in owners:
+                if peer is owner:
+                    continue
+                peer_name = text(peer.findtext("./reportingOwnerId/rptOwnerName"))
+                if not peer_name:
+                    continue
+                officer = all(item.findtext("./reportingOwnerRelationship/isOfficer", "").strip().lower() in {"true", "1"}
+                              for item in (owner, peer))
+                co_filers.append(entry("relationships", "Co-officer on ownership filing" if officer else
+                                      "Co-reporting owner on filing", peer_name, "co-officer" if officer else "co-filer"))
             records.append(Record(key=f"edgar:{accession}:{owner_id or len(records)}",
                                   source=source("SEC EDGAR", filing), name=name, reported_name=reported,
                                   stable_id=owner_id, fields=(*reports, *co_filers), field_sources={
@@ -643,15 +675,21 @@ class Registries:
 PARCEL_FIELDS = "OBJECTID,PARCEL_ID,OWN_NAME,PHY_ADDR1,PHY_CITY,PHY_ZIPCD,CO_NO,ASMNT_YR"
 DISCOVERY_SOURCES = {
     "parcel": ("Florida DOR · County parcel roll", PROPERTY, PARCEL),
+    "orange-parcel": ("Orange County Property Appraiser", PROPERTY, ORANGE_PARCEL),
     "dbpr": ("Florida DBPR", LICENSES, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"),
     "fec": ("Federal Election Commission", FINANCE, "https://www.fec.gov/data/receipts/individual-contributions/"),
     "sec": ("SEC EDGAR", CORPORATIONS, "https://www.sec.gov/edgar/search/"),
     "github": ("GitHub public profiles", INDEXES, "https://github.com/search?type=users"),
     "dev": ("DEV Community", INDEXES, "https://dev.to/"),
+    "gravatar": ("Gravatar", INDEXES, "https://gravatar.com/"),
+    "wikipedia": ("Wikipedia", INDEXES, "https://en.wikipedia.org/"),
+    "wikidata": ("Wikidata", INDEXES, "https://www.wikidata.org/"),
     "orcid": ("ORCID", INDEXES, "https://orcid.org/orcid-search/search"),
     "court": ("CourtListener", INDEXES, "https://www.courtlistener.com/recap/"),
     "brave": ("Brave Search", INDEXES, "https://brave.com/search/api/"),
     "index": ("Public web search", INDEXES, "https://duckduckgo.com/"),
+    "npi": ("CMS NPI Registry", LICENSES, CMS + "/search"),
+    "sunbiz": ("Florida Sunbiz", CORPORATIONS, SUNBIZ + "/Inquiry/CorporationSearch/ByName"),
 }
 
 
@@ -832,6 +870,206 @@ async def sparse_edgar(client: RegistryClient, query: Search) -> list[Record]:
     return await edgar_ownership(client, query, next(iter(found)), limit=1) if found else []
 
 
+def sql_literal(value: str) -> str:
+    return value.upper().replace("'", "''").replace("%", "").replace("_", "")
+
+
+SMART_PARCEL_FIELDS = ",".join((PARCEL_FIELDS, "OWN_ADDR1,OWN_ADDR2,OWN_CITY,OWN_STATE_,OWN_ZIPCD,PHY_ADDR2",
+    "SALE_YR1,SALE_MO1,SALE_YR2,SALE_MO2,OR_BOOK1,OR_PAGE1,OR_BOOK2,OR_PAGE2,CLERK_NO1,CLERK_NO2"))
+
+
+async def smart_parcels(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
+    if place.state not in {"", "FL"}:
+        return DiscoveryBatch(status="skipped", detail="The assessment roll covers Florida.")
+    clauses = []
+    if place.fips:
+        clauses.append(f"CO_NO={DOR_COUNTIES[county_key(place.county)]}")
+    if place.name:
+        clauses.append(f"UPPER(PHY_CITY)='{sql_literal(place.name)}'")
+    if place.zip_code:
+        clauses.append(f"PHY_ZIPCD={int(place.zip_code)}")
+    if query.surname:
+        surname = sql_literal(query.surname)
+        clauses.append(f"(UPPER(OWN_NAME) LIKE '{surname} %' OR UPPER(OWN_NAME) LIKE '{surname},%'"
+                       f" OR UPPER(OWN_NAME) LIKE '% & {surname} %' OR UPPER(OWN_NAME) LIKE '% & {surname},%')")
+    elif query.given and (place.fips or place.zip_code):
+        possibilities = []
+        for value in map(sql_literal, query.variants()):
+            possibilities.extend(f"UPPER(OWN_NAME) LIKE '{pattern}'" for pattern in
+                                 (f'% {value}', f'% {value} %', f'%,{value}', f'%,{value} %'))
+        clauses.append("(" + " OR ".join(possibilities) + ")")
+    if query.keyword:
+        keyword = sql_literal(query.keyword)
+        clauses.append("(" + " OR ".join(f"UPPER({field}) LIKE '%{keyword}%'" for field in
+                       ("PHY_ADDR1", "OWN_NAME", "PARCEL_ID")) + ")")
+    if not (query.surname or query.keyword or query.given and (place.fips or place.zip_code)):
+        return DiscoveryBatch(status="skipped", detail="Use a surname, a parcel or street keyword, or first name and Florida locality.")
+    rows = []
+    more = False
+    for offset in (0, 50):
+        page = await client.get(f"{PARCEL}/query", params={"where": " AND ".join(clauses), "outFields": SMART_PARCEL_FIELDS,
+            "orderByFields": "OBJECTID ASC", "resultRecordCount": 50, "resultOffset": offset,
+            "returnGeometry": "false", "f": "json"})
+        data = page.json()
+        features = objects(data.get("features"), limit=50)
+        for feature in features:
+            raw = feature.get("attributes") or {}
+            parcel, oid, number = text(raw.get("PARCEL_ID")), raw.get("OBJECTID"), raw.get("CO_NO")
+            county = next((name for name, code in DOR_COUNTIES.items() if code == number), "").title()
+            if type(oid) is not int or not parcel or not county:
+                continue
+            reported = re.split(r"\s+&\s+", text(raw.get("OWN_NAME")))
+            for index, label in enumerate(reported):
+                name = person_name(label, surname_leads=True) or (label if query.keyword else "")
+                if not name or not safe_street(label):
+                    continue
+                values = fields("properties", [
+                    ("Parcel ID", parcel), ("Roll year", raw.get("ASMNT_YR")), ("Owner on tax roll", label),
+                    *((f"{prefix} recorded sale month", sale_month(raw.get(f"SALE_YR{i}"), raw.get(f"SALE_MO{i}")))
+                      for i, prefix in ((1, "Latest"), (2, "Earlier"))),
+                    *((f"{prefix} deed instrument", text(raw.get(f"CLERK_NO{i}")))
+                      for i, prefix in ((1, "Latest"), (2, "Earlier"))),
+                    *((f"{prefix} official records book and page", "/".join((book, leaf)))
+                      for i, prefix in ((1, "Latest"), (2, "Earlier"))
+                      if (book := text(raw.get(f"OR_BOOK{i}"))) and (leaf := text(raw.get(f"OR_PAGE{i}")))),
+                ])
+                mailing = safe_street(", ".join(filter(None, (text(raw.get(field)) for field in
+                                      ("OWN_ADDR1", "OWN_ADDR2", "OWN_CITY", "OWN_STATE_", "OWN_ZIPCD")))))
+                peers = tuple(item for i, other in enumerate(reported) if i != index and safe_street(other)
+                              if (item := entry("relationships", "Co-owner on tax roll", other, "co-owner")))
+                record = Record(key=f"parcel:{oid}:{index}", source=source(DISCOVERY_SOURCES["parcel"][0], page,
+                                url=f"{PARCEL}/{oid}?f=pjson"), name=name, reported_name=label,
+                                state="FL", county=county, city=text(raw.get("PHY_CITY")), zip_code=text(raw.get("PHY_ZIPCD")),
+                                address=safe_street(" ".join(filter(None, (text(raw.get(field))
+                                                    for field in ("PHY_ADDR1", "PHY_ADDR2"))))), address_kind="parcel",
+                                fields=(*values, *fields("addresses", [("Owner mailing address on roll", mailing)]), *peers))
+                if smart_criteria(query, record) and place.match(record, role="parcel situs"):
+                    rows.append(Observation(record, "parcel situs", 1, record.key))
+        more = bool(data.get("exceededTransferLimit")) or len(features) == 50
+        if not more:
+            break
+    return batch(rows[:50], capped=more or len(rows) > 50,
+                 detail="County-submitted assessment roll. Sales and instrument references are limited to the fields published.")
+
+
+async def orange_parcels(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
+    keyword = sql_literal(query.keyword)
+    clauses = [f"(UPPER(SITUS) LIKE '%{keyword}%' OR UPPER(PARCEL)='{keyword}')"]
+    if place.name:
+        clauses.append(f"UPPER(SITUS_CITY)='{sql_literal(place.name)}'")
+    if place.zip_code:
+        clauses.append(f"SITUS_ZIP='{place.zip_code}'")
+    page = await client.get(ORANGE_PARCEL + "/query", params={"where": " AND ".join(clauses),
+        "outFields": "OBJECTID,PARCEL,SITUS,SITUS_CITY,SITUS_ZIP,DEEDED_SQFT", "returnGeometry": "false",
+        "orderByFields": "OBJECTID ASC", "resultRecordCount": 25, "f": "json"})
+    data = page.json()
+    features = objects(data.get("features"), limit=25)
+    records = []
+    for feature in features:
+        row = feature.get("attributes") or {}
+        identifier, oid = text(row.get("PARCEL")), row.get("OBJECTID")
+        if not identifier or type(oid) is not int:
+            continue
+        record = Record(key=f"orange-parcel:{oid}", name=identifier, subject_kind="parcel",
+                        source=source("Orange County Property Appraiser", page, url=f"{ORANGE_PARCEL}/{oid}?f=json"),
+                        county="Orange", city=text(row.get("SITUS_CITY")), state="FL", zip_code=text(row.get("SITUS_ZIP")),
+                        address=safe_street(text(row.get("SITUS"))), address_kind="parcel", fields=fields("properties", [
+                            ("Parcel ID", identifier), ("Deeded area (sq ft)", row.get("DEEDED_SQFT")),
+                        ]))
+        if smart_criteria(query, record) and place.match(record, role="parcel situs"):
+            records.append(Observation(record, "parcel situs", 1, record.key))
+    return batch(records, capped=bool(data.get("exceededTransferLimit")) or len(features) == 25,
+                 detail="Orange County publishes situs and parcel identifier for this layer.")
+
+
+DBPR_RE_REGIONS = (
+    "Bay,Escambia,Holmes,Okaloosa,Santa Rosa,Walton,Washington",
+    "Calhoun,Dixie,Franklin,Gadsden,Gulf,Hamilton,Jackson,Jefferson,Lafayette,Leon,Liberty,Madison,Suwannee,Taylor,Wakulla",
+    "Baker,Clay,Duval,Flagler,Nassau,St. Johns", "Alachua,Bradford,Citrus,Columbia,Gilchrist,Levy,Marion,Putnam,Sumter,Union",
+    "Brevard,Lake,Osceola,Seminole,Volusia", "Hardee,Hernando,Manatee,Pasco,Pinellas,Polk",
+    "Charlotte,Collier,DeSoto,Glades,Hendry,Highlands,Lee,Sarasota",
+    "Indian River,Martin,Okeechobee,Palm Beach,St. Lucie", "Broward", "Miami-Dade,Monroe",
+)
+DBPR_REGIONS = {county_key(county): region for region, group in enumerate(DBPR_RE_REGIONS, 1) for county in group.split(",")}
+DBPR_REGIONS.update(orange=12, hillsborough=13)
+
+
+def smart_dbpr_extracts(query: SmartSearch, place: Place):
+    if place.state not in {"", "FL"} or not (query.given or query.surname or query.keyword):
+        return ()
+    files = [("lic48auc.csv", "Auctioneers"), ("lic08el.csv", "Electrical contractors")]
+    if region := DBPR_REGIONS.get(county_key(place.county)):
+        files.insert(0, (f"RE_rgn{region}.csv", "Real estate licensees"))
+    elif query.keyword:
+        files.insert(0, ("RealEstateCorpLicense.csv", "Real estate businesses"))
+    return files
+
+
+def parse_smart_dbpr(page: Page, query: SmartSearch, place: Place, specialty: str) -> DiscoveryBatch:
+    dataset = csv.reader(io.StringIO(page.body.decode("windows-1252", errors="replace")))
+    records = []
+    valid_rows = 0
+    for line, row in enumerate(dataset, 1):
+        if not row or len(row) < 18 or not row[0].strip().isdecimal():
+            continue
+        valid_rows += 1
+        reported, dba = text(row[2]), text(row[3])
+        name = person_name(reported) or (reported if query.keyword else "")
+        number = text(row[20] if len(row) > 20 and row[20] else row[12])
+        if not name or not number:
+            continue
+        record = Record(key=f"dbpr:{row[0]}:{number}", source=source("Florida DBPR", page), name=name,
+                        reported_name=reported, city=text(row[8]), state=text(row[9]).upper(),
+                        zip_code=text(row[10]), address_kind="mailing", stable_id=number,
+                        address=safe_street(" ".join(filter(None, map(text, row[5:8])))),
+                        fields=fields("licenses", [("DBPR license number", number), ("Specialty", specialty),
+                            ("Primary status code", row[13]), ("Effective date", row[16]),
+                            ("Expiration date", row[17]), ("Doing business as", dba),
+                            ("Extract row", line)]))
+        if smart_criteria(query, record) and place.match(record, role="owner mailing"):
+            if len(records) == 50:
+                return batch(records, capped=True, detail=f"{specialty}. Fifty matching rows retained.")
+            records.append(Observation(record, "owner mailing", 1, record.key))
+    if not valid_rows:
+        raise UpstreamError("DBPR returned an unrecognized public license extract.")
+    return batch(records, detail=f"{specialty} · published mailing locality.")
+
+
+async def smart_dbpr(client, query, place, filename, specialty):
+    page = await client.get(f"{DBPR}/sto/file_download/extracts/{filename}")
+    return await asyncio.to_thread(parse_smart_dbpr, page, query, place, specialty)
+
+
+async def smart_fec(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
+    if not (query.person or query.given or query.surname) or not (place.state or place.zip_code):
+        return DiscoveryBatch(status="skipped", detail="Schedule A needs a name and state or ZIP.")
+    params = {"contributor_name": query.person or query.given or query.surname, "per_page": 50, "is_individual": "true"}
+    for filter_name, value in (("contributor_state", place.state), ("contributor_city", place.name),
+                               ("contributor_zip", place.zip_code)):
+        if value:
+            params[filter_name] = value
+    key = os.getenv("OPENFEC_API_KEY", "").strip() or "DEMO_KEY"
+    page = await client.get(OPEN_FEC, params=params, headers={"X-Api-Key": key})
+    hits = objects(page.json().get("results"), limit=50)
+    rows = []
+    for raw in hits:
+        item, filing = text(raw.get("sub_id")), text(raw.get("file_number"))
+        reported = text(raw.get("contributor_name"))
+        name = person_name(reported, surname_leads=True)
+        if not item.isdecimal() or not filing.isdecimal() or raw.get("is_individual") is not True or not name:
+            continue
+        record = Record(key=f"fec:{item}", source=source("Federal Election Commission", page,
+                        url=f"https://www.fec.gov/data/filings/?file_number={filing}"), name=name, reported_name=reported,
+                        city=text(raw.get("contributor_city")), state=text(raw.get("contributor_state")).upper(),
+                        zip_code=text(raw.get("contributor_zip")), fields=fields("finance", [
+                            ("FEC item", item), ("Contribution date", raw.get("contribution_receipt_date")),
+                            ("Contribution amount (USD)", raw.get("contribution_receipt_amount")),
+                        ]))
+        if smart_criteria(query, record) and place.match(record, role="reported locality"):
+            rows.append(Observation(record, "reported locality", 1, record.key, egress=False, export=False))
+    return batch(rows, capped=len(hits) == 50, detail="Schedule A records stay local and are withheld from pivots and dossiers.")
+
+
 BRAVE = "https://api.search.brave.com/res/v1/web/search"
 
 
@@ -858,7 +1096,7 @@ async def sparse_brave(client, name, city, now):
         status = brave_policy(datetime.now(timezone.utc))
     if status != "ok":
         return DiscoveryBatch(status=status, detail="Operator-opened searches are available. A key alone grants no permission.")
-    terms = '"' + name.replace('"', '') + '" "' + city.replace('"', '') + '"'
+    terms = " ".join('"' + value.replace('"', '') + '"' for value in (name, city) if value)
     page = await client.get(BRAVE, params={"q": terms, "count": 5, "result_filter": "web"},
                             headers={"X-Subscription-Token": os.environ["BRAVE_SEARCH_API_KEY"]})
     results = (page.json().get("web") or {}).get("results")

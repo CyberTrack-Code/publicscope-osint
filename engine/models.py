@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 Mode = Literal["offline", "live"]
+AnalystMode = Literal["offline", "ollama", "openrouter"]
 DiscoveryStatus = Literal["corroborated", "provisional", "abstained ambiguous", "abstained no-match"]
 STATES = frozenset("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI".split())
 COUNTY_NUMBERS = {
@@ -69,6 +70,7 @@ class Search(BaseModel):
     @field_validator("full_name", "city", "county", "keyword", "middle")
     @classmethod
     def safe_text(cls, value: str) -> str:
+        value = unicodedata.normalize("NFKC", value)
         if not all(
             unicodedata.category(char)[0] in "LMN" or char in " .,'’&/-"
             for char in value
@@ -86,7 +88,7 @@ class Search(BaseModel):
     @field_validator("handle")
     @classmethod
     def public_handle(cls, value: str) -> str:
-        value = value.removeprefix("@")
+        value = unicodedata.normalize("NFKC", value).removeprefix("@")
         if value and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,38}", value):
             raise ValueError("Use an @handle with up to 39 letters, digits, dots, hyphens or underscores")
         return value
@@ -98,11 +100,14 @@ class Search(BaseModel):
             raise ValueError("Enter a first and last name or a public handle")
         if self.full_name and (len(parts) < 2 or not all(any(c.isalpha() for c in part) for part in (parts[0], parts[-1]))):
             raise ValueError("Enter a first and last name")
+        self.validate_ranges()
+        return self
+
+    def validate_ranges(self):
         if self.middle and not self.middle.isalpha():
             raise ValueError("Middle initial must be a letter")
         if self.age_min is not None and self.age_max is not None and self.age_min > self.age_max:
             raise ValueError("Minimum age must be at most the maximum age")
-        return self
 
 
 class SparseSearch(BaseModel):
@@ -148,6 +153,74 @@ class SparseSearch(BaseModel):
         return self
 
 
+class SmartSearch(Search):
+    """Operator-entered criteria. Blank fields leave that criterion unspecified."""
+
+    first_name: Annotated[str, Field(max_length=40)] = ""
+    last_name: Annotated[str, Field(max_length=64)] = ""
+    locality: Annotated[str, Field(max_length=100)] = ""
+    excluded_aliases: Annotated[tuple[str, ...], Field(max_length=2)] = ()
+    analyst_mode: AnalystMode = "offline"
+    allow_remote_analyst: bool = False
+
+    @field_validator("first_name", "last_name", "locality")
+    @classmethod
+    def safe_criteria(cls, value: str) -> str:
+        return Search.safe_text(value)
+
+    @model_validator(mode="after")
+    def ranges_and_name(self) -> SmartSearch:
+        self.validate_ranges()
+        if self.analyst_mode == "openrouter" and not self.allow_remote_analyst:
+            raise ValueError("Enable OpenRouter explicitly before using the remote analyst")
+        if self.full_name and (self.first_name or self.last_name):
+            raise ValueError("Enter a full name or its first and last fields")
+        if not (self.full_name or self.first_name or self.last_name or self.handle or self.keyword):
+            raise ValueError("Enter a name, public handle, company, license or street keyword")
+        if self.full_name and len(self.full_name.split()) < 2:
+            raise ValueError("Enter a first and last name in the full name field")
+        for part in filter(None, (self.first_name, self.last_name, self.full_name)):
+            if not any(char.isalpha() for char in part) or any(char.isdigit() or char in "&/" for char in part):
+                raise ValueError("Use letters and ordinary name punctuation")
+        if self.first_name and " " in self.first_name:
+            raise ValueError("Enter one first name or use the full name field")
+        if self.keyword and not any(char.isalnum() for char in self.keyword):
+            raise ValueError("Enter a company, license or street keyword")
+        allowed = {folded(alias) for alias in ALIASES.get(folded(self.given), ())}
+        if not {folded(alias) for alias in self.excluded_aliases} <= allowed:
+            raise ValueError("Select only the aliases offered for this first name")
+        return self
+
+    @property
+    def given(self) -> str:
+        if self.full_name:
+            left, comma, right = self.full_name.partition(",")
+            parts = (right if comma and folded(right.strip(". ")) not in {"jr", "sr", "ii", "iii", "iv"} else left).split()
+            return parts[0] if parts else ""
+        return self.first_name
+
+    @property
+    def surname(self) -> str:
+        if self.full_name:
+            left, comma, right = self.full_name.partition(",")
+            if comma and folded(right.strip(". ")) not in {"jr", "sr", "ii", "iii", "iv"}:
+                return left
+            parts = left.split()
+            if len(parts) > 2 and folded(parts[-1].rstrip(".")) in {"jr", "sr", "ii", "iii", "iv"}:
+                parts.pop()
+            return parts[-1]
+        return self.last_name
+
+    @property
+    def person(self) -> str:
+        return self.full_name or (" ".join((self.first_name, self.last_name)) if self.first_name and self.last_name else "")
+
+    def variants(self) -> tuple[str, ...]:
+        disabled = {folded(alias) for alias in self.excluded_aliases}
+        return tuple(filter(None, (self.given, *(alias for alias in ALIASES.get(folded(self.given), ())
+                                                 if folded(alias) not in disabled))))
+
+
 class Source(BaseModel):
     provider: str
     url: str
@@ -187,6 +260,7 @@ class Record(BaseModel):
     key: str
     source: Source
     name: str
+    subject_kind: Literal["person", "parcel", "organization"] = "person"
     handle: str = ""
     reported_name: str = ""
     city: str = ""
@@ -263,10 +337,18 @@ class Provenance(BaseModel):
     status: Literal["live", "replay", "cache"]
     expires_at: datetime | None = None
     export: bool = True
+    duplicates: list[DuplicateObservation] = Field(default_factory=list)
 
     def allowed(self, now: datetime, *, exporting: bool = False) -> bool:
         return (self.policy == DISCOVERY_POLICY and (self.expires_at is None or self.expires_at > now)
                 and (self.export or not exporting))
+
+
+class DuplicateObservation(BaseModel):
+    record_key: str
+    source: Source
+    hop: Literal[1, 2, 3]
+    parent: str | None = None
 
 
 class GraphEdge(BaseModel):
@@ -290,6 +372,30 @@ class Candidate(BaseModel):
     graph: list[GraphEdge] = Field(default_factory=list)
     status: DiscoveryStatus | None = None
     reasons: list[str] = Field(default_factory=list)
+    ai_rank: int | None = None
+    ai_signal_badge: Literal["Top Signal Match", "Strong Multi-Source Lead", "Single-Source Lead",
+                             "Ambiguous / Needs Disambiguation"] | None = None
+    ai_rationale: str | None = None
+    ai_citations: list[AnalystCitation] = Field(default_factory=list)
+    next_best_pivots: list[AnalystPivot] = Field(default_factory=list)
+
+
+class AnalystCitation(BaseModel):
+    record_key: str
+    label: str
+    source: Source
+
+
+class AnalystPivot(BaseModel):
+    label: str
+    query: dict[str, str]
+    citation: AnalystCitation
+
+
+class AnalystReport(BaseModel):
+    requested: AnalystMode
+    used: AnalystMode = "offline"
+    fallback: bool = False
 
 
 class IndexLead(BaseModel):
@@ -308,3 +414,4 @@ class SearchResult(BaseModel):
     status: DiscoveryStatus | None = None
     partial: Literal["cancelled", "deadline"] | None = None
     leads: list[IndexLead] = Field(default_factory=list)
+    analyst: AnalystReport | None = None

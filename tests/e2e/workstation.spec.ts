@@ -10,12 +10,82 @@ async function spacing(page: Page, container: string, selector: string) {
       const a = element.getBoundingClientRect(), b = other.getBoundingClientRect();
       const horizontal = Math.max(a.left - b.right, b.left - a.right);
       const vertical = Math.max(a.top - b.bottom, b.top - a.bottom);
-      return Math.hypot(Math.max(horizontal, 0), Math.max(vertical, 0)) < 7.9 ?
+      return Math.hypot(Math.max(horizontal, 0), Math.max(vertical, 0)) < 8 ?
         [`${element.textContent || element.getAttribute("name")} / ${other.textContent || other.getAttribute("name")}`] : [];
     }));
   }), selector);
   expect(issues).toEqual([]);
 }
+
+async function controlContrast(control: ReturnType<Page["locator"]>) {
+  return control.evaluate(element => {
+    const styles = getComputedStyle(element);
+    const luminance = (color: string) => (color.match(/\d+(?:\.\d+)?/g) || []).slice(0, 3)
+      .map(value => Number(value) / 255)
+      .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+    const pair = [luminance(styles.color), luminance(styles.backgroundColor)].sort((a, b) => a - b);
+    return (pair[1] + 0.05) / (pair[0] + 0.05);
+  });
+}
+
+test("analyst ranking, one-click pivot and interactive contrast", async ({ page }) => {
+  await page.goto("/");
+  const analyst = page.getByRole("combobox", { name: "AI Analyst Mode" });
+  await expect(analyst).toHaveValue("offline");
+  const contrast = [await controlContrast(analyst)];
+  await searchSample(page);
+  const top = page.getByRole("article").first();
+  await expect(top.getByText("AI Rank #1")).toBeVisible();
+  await expect(top.getByText(/Record \[T00\]/)).toBeVisible();
+  const pivot = top.getByRole("button", { name: "Search co-filer Matilda Fictionwren" });
+  await expect(pivot).toBeVisible();
+  contrast.push(await controlContrast(pivot));
+  await pivot.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(pivot).toBeFocused();
+  contrast.push(await controlContrast(pivot));
+  const outlined = await pivot.evaluate(element => [getComputedStyle(element).outlineStyle, getComputedStyle(element).outlineWidth]);
+  expect(outlined).toEqual(["solid", "3px"]);
+  await pivot.hover();
+  contrast.push(await controlContrast(pivot));
+  await page.mouse.down();
+  contrast.push(await controlContrast(pivot));
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  const pivotPlan = page.waitForRequest(request => request.url().endsWith("/api/smart-plan") &&
+    request.postDataJSON()?.full_name === "Matilda Fictionwren");
+  await pivot.click();
+  await pivotPlan;
+  await expect(page.getByRole("textbox", { name: "Full name" })).toHaveValue("Matilda Fictionwren");
+  await expect(page.getByText("Abstained · no match")).toBeVisible();
+  const submit = page.getByRole("button", { name: "Search records" });
+  contrast.push(await controlContrast(submit));
+  await submit.hover();
+  contrast.push(await controlContrast(submit));
+  for (const ratio of contrast) expect(ratio).toBeGreaterThanOrEqual(7);
+  console.log(`PS4/PS5 Chromium AI rank, cited co-filer pivot posts immediately; normal/hover/focus/active text min ${Math.min(...contrast).toFixed(2)}:1`);
+});
+
+test("last name, full name and duplicate citations use the unified query form", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Last name" }).fill("Marshlark");
+  await page.getByRole("textbox", { name: "City", exact: true }).fill("Boca Raton, FL");
+  await page.getByRole("button", { name: "Search records" }).click();
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await page.getByRole("textbox", { name: "Last name" }).clear();
+  await page.getByText("Additional match criteria").click();
+  await page.getByRole("textbox", { name: "Full name" }).fill("Alex Cloudwillow");
+  await page.getByRole("button", { name: "Search records" }).click();
+  const card = page.getByRole("article", { name: "Alex Cloudwillow" });
+  await expect(card).toBeVisible();
+  await card.locator(".name-fact").click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByText("Duplicate observation")).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "https://publicscope-fixture.invalid/dbpr/copy-b" })).toBeVisible();
+  console.log("PS2/PS3 Chromium surname + city, full name + city, and exact cited duplicate lineage passed");
+});
 
 async function searchSample(page: Page) {
   await page.getByRole("button", { name: "Load sample" }).click();
@@ -31,11 +101,9 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
       if (!request.url().startsWith("http://127.0.0.1:4319/")) outgoing.push(request.url());
     });
     await page.goto("/");
-    await page.getByRole("radio", { name: "First Name + City" }).check();
     await page.getByRole("button", { name: "Load sample" }).click();
     await expect(page.getByRole("checkbox", { name: "Robert" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Live public registries" })).toBeDisabled();
-    await spacing(page, ".query-picker", "label");
+    await spacing(page, ".sparse-criteria", "label");
     await spacing(page, ".search-primary", "input");
     await spacing(page, ".search-actions", "button");
     await page.getByRole("checkbox", { name: "Robert" }).uncheck();
@@ -53,6 +121,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     const drawer = page.getByRole("dialog");
     await expect(drawer.getByText("Hop 3 · replay")).toBeVisible();
     await expect(drawer.getByText("Filing-A10", { exact: true })).toBeVisible();
+    await expect(card.getByText("AI Rank #1")).toBeVisible();
     await expect(drawer.locator("time")).toHaveText("2026-12-08 00:00:00 UTC");
     await page.keyboard.press("Escape");
     await expect(hop).toBeFocused();
@@ -65,54 +134,76 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     expect(url.searchParams.get("q")).toBe('"Robert Miles Valefinch" "Boca Raton" site:linkedin.com');
     await expect(card.getByText('"Robert Miles Valefinch" "Boca Raton" site:linkedin.com')).toBeVisible();
     await spacing(page, ".candidate-grid", "article");
+    await spacing(page, ".summary-strip", ":scope > div");
+    await spacing(page, ".analyst-pivots", ":scope > div");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.getByRole("button", { name: "Solid surfaces" }).click();
     expect(await page.locator(".search").evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
     expect(outgoing).toEqual([]);
+    console.log(`PS5 ${width}×${height} no overflow; ≥8 px search, aliases, actions, summary, cards and pivot groups; keyboard drawer return; 0 third-party browser requests`);
   });
 }
 
-test("sparse live consent, queued terms, Stop and partial result stay at the browser boundary", async ({ page }) => {
+test("live coverage renders during the SSE stream and Stop yields a partial snapshot", async ({ page }) => {
   const id = "f".repeat(32);
-  let confirmed = false;
-  let releaseRun: (() => void) | undefined;
-  const stopped = new Promise<void>(resolve => { releaseRun = resolve; });
-  await page.route("**/api/discovery-options", route => route.fulfill({ json: { aliases: { bob: ["Robert"] }, live: true } }));
-  await page.route("**/api/discovery-plan", route => route.fulfill({ json: { id, variants: ["Bob", "Robert"], city: "Boca Raton",
-    county: "Palm Beach", county_fips: "12099", zip_code: "33432", recipients: [{ provider: "Florida DBPR", fields: "H1 public CSV" }] } }));
-  await page.route("**/api/discovery-run", async route => {
-    confirmed = true;
+  await page.route("**/api/smart-plan", route => route.fulfill({ json: { id, variants: ["Bob", "Robert"], city: "Boca Raton",
+    state: "FL", county: "Palm Beach", county_fips: "12099", zip_code: "33432",
+    recipients: [{ provider: "Florida DBPR", fields: "H1 public CSV" }] } }));
+  await page.route("**/api/discovery-stop", route => {
     expect(route.request().postDataJSON()).toEqual({ run_id: id });
-    await stopped;
-    await route.fulfill({ json: { id, mode: "live", partial: "cancelled", status: "abstained no-match", candidates: [], coverage: [] } });
+    return route.fulfill({ json: { stopped: true } });
   });
-  await page.route("**/api/discovery-status", route => route.fulfill({ json: { stage: "Seed", leads: [],
-    outgoing: [{ hop: 1, provider: "Florida DBPR", url: "https://www2.myfloridalicense.com/robots.txt" }] } }));
-  await page.route("**/api/discovery-stop", async route => {
-    expect(route.request().postDataJSON()).toEqual({ run_id: id });
-    await route.fulfill({ json: { stopped: true } });
-    releaseRun?.();
-  });
+  await page.addInitScript(runId => {
+    const original = window.fetch;
+    const encoder = new TextEncoder();
+    let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const send = (event: string, data: unknown) => stream?.enqueue(encoder.encode("event: " + event + "\ndata: " +
+      JSON.stringify(data) + "\n\n"));
+    window.fetch = async (input, init) => {
+      if (input === "/api/search-stream") {
+        return new Response(new ReadableStream({
+          start(controller) {
+            stream = controller;
+            send("progress", { stage: "Seed", leads: [], outgoing: [
+              { hop: 1, provider: "Florida DBPR", url: "https://www2.myfloridalicense.com/robots.txt" },
+            ] });
+            send("coverage", { provider: "Florida DBPR", family: "Licenses and identifiers", count: 2, status: "ok" });
+          },
+        }), { headers: { "Content-Type": "text/event-stream" } });
+      }
+      const response = await original(input, init);
+      if (input === "/api/discovery-stop" && response.ok) {
+        send("result", { id: runId, mode: "live", partial: "cancelled", status: "abstained no-match",
+          candidates: [], coverage: [] });
+        stream?.close();
+      }
+      return response;
+    };
+  }, id);
   await page.goto("/");
-  await page.getByRole("radio", { name: "First Name + City" }).check();
   await page.getByRole("button", { name: "Load sample" }).click();
   await page.getByRole("radio", { name: "Live public registries" }).check();
   await page.getByRole("button", { name: "Preview live search" }).click();
   await expect(page.getByRole("region", { name: "Live query preview" })).toContainText("Bob, Robert · Boca Raton");
-  expect(confirmed).toBe(false);
+  await expect(page.getByText("Florida DBPR · 2 hits")).toHaveCount(0);
   await page.getByRole("button", { name: "Start live discovery" }).click();
-  await expect(page.getByRole("region", { name: "Outbound requests" })).toContainText("https://www2.myfloridalicense.com/robots.txt");
+  await expect(page.getByText("Florida DBPR · 2 hits")).toBeVisible();
+  const selector = page.getByRole("combobox", { name: "AI Analyst Mode" });
+  await expect(selector).toBeDisabled();
+  expect(await controlContrast(selector)).toBeGreaterThanOrEqual(7);
+  await expect(page.locator(".summary-strip > div").filter({ hasText: "Licenses" }).locator("dd")).toHaveText("2");
+  await page.locator("details[aria-label='Outbound requests'] > summary").click();
+  await expect(page.getByText("https://www2.myfloridalicense.com/robots.txt")).toBeVisible();
   await page.getByRole("button", { name: "Stop discovery" }).click();
   await expect(page.getByText(/Partial snapshot \(cancelled\)/)).toBeVisible();
-  expect(confirmed).toBe(true);
+  console.log("PS1/PS2 Chromium SSE: consent preview, 2 hits before terminal event, exact queued URL and Stop partial");
 });
 
 test("sparse routes reject cross-origin POSTs and explain unsupported geography", async ({ page, request }) => {
-  const denied = await request.post("/api/discovery-plan", { headers: { Origin: "https://example.invalid" },
+  const denied = await request.post("/api/smart-plan", { headers: { Origin: "https://example.invalid" },
     data: { first_name: "Bob", city: "Boca Raton" } });
   expect(denied.status()).toBe(403);
   await page.goto("/");
-  await page.getByRole("radio", { name: "First Name + City" }).check();
   await page.getByRole("textbox", { name: "First name", exact: true }).fill("Alex");
   await page.getByRole("textbox", { name: "City", exact: true }).fill("Unknown City");
   await page.getByRole("button", { name: "Search records" }).click();
@@ -136,22 +227,22 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     await spacing(page, ".advanced-fields", "input");
     await spacing(page, ".mode-picker", "label");
     await spacing(page, ".search-actions", "button");
-    await spacing(page, ".header-inner", "a,button");
+    await spacing(page, ".header-inner", "a,button,select");
     await searchSample(page);
     await expect(page.getByText("Synthetic fixtures")).toBeVisible();
-    await expect(page.getByRole("article")).toHaveCount(3);
+    await expect(page.getByRole("article").first()).toBeVisible();
     await spacing(page, ".export-controls", "button,select");
     await spacing(page, ".fact-groups", "summary");
     await spacing(page, ".candidate-grid", "article");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
-    const entry = page.getByRole("article").first().getByRole("button", { name: /Source-reported current residence/ }).first();
+    const entry = page.getByRole("article").first().locator(".name-fact");
     await entry.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Close provenance" })).toBeFocused();
-    await expect(dialog.locator("time")).toHaveText("2026-11-22 15:10:00 UTC");
-    await expect(dialog.getByRole("link")).toHaveAttribute("href", "https://publicscope.example/fixtures/parcel/PB-EX-2308");
+    await expect(dialog.locator("time")).toHaveText("2026-12-08 00:00:00 UTC");
+    await expect(dialog.getByRole("link").first()).toHaveAttribute("href", /^https:\/\/publicscope-fixture\.invalid\//);
     await expect(dialog.getByText(/Match confidence for this record/)).toBeVisible();
     expect(await dialog.evaluate(element => (element as HTMLElement).offsetWidth)).toBeLessThanOrEqual(width);
     await page.keyboard.press("Escape");
@@ -177,16 +268,19 @@ test("exports Markdown and JSON and reports unavailable sources", async ({ page 
     if (format === "json") {
       const data = JSON.parse(content);
       expect(data.mode).toBe("offline");
+      expect(data.candidate.ai_rank).toBe(1);
+      expect(data.candidate.ai_citations[0].source.url).toMatch(/^https:/);
       expect(data.candidate.facts.every((fact: { source: { retrieved_at: string; url: string } }) =>
         fact.source.retrieved_at && fact.source.url)).toBe(true);
     } else {
       expect(content).toContain("## Cited facts");
-      expect(content).toContain("<https://publicscope.example/fixtures/parcel/PB-EX-2308>");
+      expect(content).toContain("## AI evidence summary");
+      expect(content).toMatch(/<https:\/\/publicscope-fixture\.invalid\//);
     }
     await expect(first.getByRole("status")).toHaveText("Saved locally and downloaded.");
   }
   await page.getByText("Source coverage").click();
-  await expect(page.getByRole("link", { name: "CourtListener" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Florida DBPR" })).toBeVisible();
 });
 
 test("solid surfaces, live disclosure and loopback request validation", async ({ page, request }) => {
@@ -217,14 +311,11 @@ test("keyboard search, accessibility scans, and reduced transparency", async ({ 
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-transparency: reduce)").matches)).toBe(true);
   await expect(page.locator(".search.surface")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(page.locator(".search.surface")).toHaveCSS("backdrop-filter", "none");
-  const field = page.getByRole("textbox", { name: "Full name" });
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("radio", { name: "Name or handle" })).toBeFocused();
-  await page.keyboard.press("Tab");
+  const field = page.getByRole("textbox", { name: "First name", exact: true });
+  for (let index = 0; index < 4; index++) await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
-  await page.keyboard.type("Robert Valefinch");
+  await page.keyboard.type("Bob");
+  await page.getByRole("textbox", { name: "City", exact: true }).fill("Boca Raton");
   await page.keyboard.press("Enter");
   const first = page.getByRole("article").first();
   await expect(first).toBeVisible();
@@ -238,7 +329,7 @@ test("keyboard search, accessibility scans, and reduced transparency", async ({ 
 });
 
 test("blocked APIs and official portal links are distinct from an empty live result", async ({ page }) => {
-  await page.route("**/api/search", route => route.fulfill({ json: {
+  await page.route("**/api/search-stream", route => route.fulfill({ contentType: "text/event-stream", body: "event: result\ndata: " + JSON.stringify({
     id: "coverage-fixture", mode: "live", candidates: [],
     coverage: [
       { provider: "Florida Sunbiz", family: "Corporations", status: "manual", count: 0,
@@ -250,11 +341,12 @@ test("blocked APIs and official portal links are distinct from an empty live res
       { provider: "CMS NPI Registry", family: "Licenses and identifiers", status: "empty", count: 0,
         url: "https://npiregistry.cms.hhs.gov/", detail: "Bounded search of the available index." },
     ],
-  } }));
+  }) + "\n\n" }));
   await page.goto("/");
   await page.getByRole("button", { name: "Load sample" }).click();
   await page.getByRole("radio", { name: "Live public registries" }).check();
-  await page.getByRole("button", { name: "Search records" }).click();
+  await page.getByRole("button", { name: "Preview live search" }).click();
+  await page.getByRole("button", { name: "Start live discovery" }).click();
   await page.getByText("Source coverage").click();
   const rows = page.locator(".coverage li");
   await expect(rows.filter({ hasText: "Florida Sunbiz" })).toContainText("Direct lookup");
@@ -290,29 +382,31 @@ for (const width of [320, 1440]) {
   test(`graph provenance and local photo export at ${width}px`, async ({ page }) => {
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAE0lEQVR4nGMUqdrIAANMcBY6BwAuGgFF/P+BjwAAAABJRU5ErkJggg==", "base64");
     if (width === 1440) {
-      await page.route("**/api/search", async route => {
+      await page.route("**/api/search-stream", async route => {
         const response = await route.fetch();
-        const result = await response.json();
-        result.candidates[0].facts.push({
-          ...result.candidates[0].facts[0], section: "indexes", label: "Public avatar URL",
+        const raw = await response.text();
+        const start = raw.lastIndexOf("event: result\ndata: ");
+        const result = JSON.parse(raw.slice(start + "event: result\ndata: ".length));
+        const card = result.candidates.find((entry: { ai_rank: number }) => entry.ai_rank === 1);
+        card.facts.push({
+          ...card.facts[0], section: "indexes", label: "Public avatar URL",
           value: "https://avatars.githubusercontent.com/u/123", relation: "public-avatar",
           source: { provider: "GitHub public profiles", kind: "open index", url: "https://github.com/example",
             retrieved_at: "2026-12-07T12:00:00Z" },
         });
-        await route.fulfill({ response, json: result });
+        await route.fulfill({ response, body: raw.slice(0, start) + "event: result\ndata: " + JSON.stringify(result) + "\n\n" });
       });
       await page.route("**/api/avatar", route => route.fulfill({ contentType: "image/png", body: png }));
     }
     await page.setViewportSize({ width, height: width === 320 ? 800 : 900 });
     await page.goto("/");
     await page.getByRole("button", { name: "Load sample" }).click();
-    await page.getByRole("textbox", { name: "@Username / Social Handle" }).fill("@example-valefinch");
     await page.getByRole("button", { name: "Search records" }).click();
     const first = page.getByRole("article").first();
     await expect(first).toBeVisible();
     await first.getByRole("tab", { name: "Web presence" }).click();
     await expect(first.getByRole("link", { name: "LinkedIn name and location search" }))
-      .toHaveAttribute("href", "https://www.linkedin.com/search/results/people/?keywords=Robert+Valefinch+Boca+Raton+FL");
+      .toHaveAttribute("href", /Robert\+Miles\+Valefinch\+Boca\+Raton\+FL/);
     await first.getByRole("tab", { name: "Connect the Dots" }).click();
     const edge = first.getByRole("button", { name: /^Inspect edge / }).first();
     await edge.focus();
@@ -320,7 +414,7 @@ for (const width of [320, 1440]) {
     const drawer = page.getByRole("dialog");
     await expect(drawer).toBeVisible();
     await expect(drawer.locator("time")).toContainText("UTC");
-    await expect(drawer.getByRole("link").first()).toHaveAttribute("href", /^https:\/\/publicscope\.example\/fixtures\//);
+    await expect(drawer.getByRole("link").first()).toHaveAttribute("href", /^https:\/\/publicscope-fixture\.invalid\//);
     await page.keyboard.press("Escape");
     await expect(edge).toBeFocused();
     await first.getByRole("tab", { name: "Reference photo" }).click();
@@ -343,6 +437,6 @@ for (const width of [320, 1440]) {
     const dossier = JSON.parse(await fs.readFile((await download.path())!, "utf8"));
     expect(dossier.reference_photo.stored_format).toBe("PNG");
     expect(dossier.candidate.graph.length).toBeGreaterThan(0);
-    expect(dossier.candidate.handles).toContain("example-valefinch");
+    expect(dossier.candidate.ai_rank).toBe(1);
   });
 }

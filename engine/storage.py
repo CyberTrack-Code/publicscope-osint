@@ -260,6 +260,7 @@ class Storage:
             "records": len({fact.record_key for fact in facts}),
             "handles": [str(fact.value).removeprefix("@") for fact in facts if fact.relation == "public-handle"],
             "reasons": ["Some evidence is withheld by current retention or export policy."],
+            "ai_rank": None, "ai_signal_badge": None, "ai_rationale": None, "ai_citations": [], "next_best_pivots": [],
         })
 
     def read_discovery(self, run_id: str) -> SearchResult | None:
@@ -345,6 +346,16 @@ class Storage:
                 *(f"- {markdown_escape(f.label)} ({f.weight:+g} points)" for f in candidate.factors),
                 "", "## Cited facts", "",
             ]
+            if candidate.ai_rationale:
+                lines[lines.index("## Confidence factors"):lines.index("## Confidence factors")] = [
+                    "## AI evidence summary", "",
+                    f"Rank {candidate.ai_rank} · {candidate.ai_signal_badge}",
+                    markdown_escape(candidate.ai_rationale),
+                    *(f"- {markdown_escape(item.record_key)} · <{item.source.url}> · {item.source.retrieved_at.isoformat()}"
+                      for item in candidate.ai_citations), "",
+                    *(f"- {markdown_escape(pivot.label)} · <{pivot.citation.source.url}> · "
+                      f"{pivot.citation.source.retrieved_at.isoformat()}" for pivot in candidate.next_best_pivots), "",
+                ]
             for fact in candidate.facts:
                 lines.append(
                     f"- **{markdown_escape(fact.label)}** — {markdown_escape(fact.value)}  \n"
@@ -360,6 +371,11 @@ class Storage:
                     lines[-1] += " · " + markdown_escape(
                         f"Hop {p.hop} · {p.status} · {p.locator} · {p.policy} · {p.lineage} · "
                         f"Parent {p.parent or 'seed'} · Observed {p.observed or 'unspecified'} · {fact.source.response_sha256}")
+                    for peer in p.duplicates:
+                        lines[-1] += (f" · Duplicate observation {markdown_escape(peer.record_key)} "
+                                      f"<{peer.source.url}> · {peer.source.retrieved_at.isoformat()}"
+                                      f" · Hop {peer.hop} · Parent {markdown_escape(peer.parent or 'seed')}"
+                                      f" · SHA-256 {peer.source.response_sha256}")
             lines.extend(["", "## Public handle observations", "",
                           *(f"- @{markdown_escape(handle)}" for handle in candidate.handles),
                           "", "## Connect the Dots", "",

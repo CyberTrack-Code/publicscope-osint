@@ -3,7 +3,10 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { DossierTools } from "./dossier-tools";
-import type { Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus, Fact, Mode, SearchResult, Section } from "./types";
+import { indexShortcuts } from "./social-links.mjs";
+import { readSearchStream } from "./search-stream.mjs";
+import type { AnalystMode, AnalystPivot, Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
+  Fact, IndexLead, Mode, SearchResult, Section } from "./types";
 
 const GROUPS: [Section, string][] = [
   ["addresses", "Address timeline"],
@@ -34,6 +37,10 @@ function formatTimestamp(value: string) {
   return value.replace("T", " ").replace(/(\+00:00|Z)$/, " UTC");
 }
 
+function isCurrent(fact: Fact) {
+  return !fact.provenance?.expires_at || Date.parse(fact.provenance.expires_at) > Date.now();
+}
+
 async function requestError(response: Response) {
   const data = await response.json().catch(() => null);
   return typeof data?.detail === "string" ? data.detail : "The workstation could not complete the request.";
@@ -48,8 +55,27 @@ const statuses: Record<DiscoveryStatus, string> = {
   corroborated: "Corroborated", provisional: "Provisional", "abstained ambiguous": "Abstained · ambiguous",
   "abstained no-match": "Abstained · no match",
 };
+const analystLabels = {
+  offline: "Offline Analyst", ollama: "Local Ollama", openrouter: "OpenRouter",
+};
+const summaryGroups = [
+  ["Parcels", row => row.family === "Property"],
+  ["Businesses", row => row.family === "Corporations"],
+  ["Licenses", row => row.family === "Licenses and identifiers"],
+  ["Campaign Filings", row => row.family === "Campaign finance"],
+  ["Public Profiles", row => /GitHub|DEV Community|ORCID|Wikipedia|Wikidata|Gravatar/.test(row.provider)],
+  ["Web Index", row => row.provider === "Brave Search"],
+] satisfies [string, (row: Coverage) => boolean][];
 
-function Inspector({ fact, dismiss }: { fact: Fact; dismiss: () => void }) {
+function SummaryStrip({ rows, pending }: { rows: Coverage[]; pending: boolean }) {
+  return <dl className="summary-strip" aria-label="Search hit counts">{summaryGroups.map(([label, filter]) => {
+    const hits = rows.filter(filter);
+    return <div key={label} className="surface"><dt>{label}</dt>
+      <dd>{hits.length || !pending ? hits.reduce((sum, row) => sum + row.count, 0) : "…"}</dd></div>;
+  })}</dl>;
+}
+
+function Inspector({ fact, related, dismiss }: { fact: Fact; related: Fact[]; dismiss: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -78,11 +104,23 @@ function Inspector({ fact, dismiss }: { fact: Fact; dismiss: () => void }) {
           <div><dt>Record field</dt><dd>{fact.provenance.locator}</dd></div>
           <div><dt>Observation</dt><dd>{fact.provenance.locality_role}{fact.provenance.observed && ` · ${fact.provenance.observed}`}</dd></div>
           <div><dt>Source lineage</dt><dd>{fact.provenance.lineage}</dd></div>
+          {fact.provenance.duplicates?.map(peer => <div key={peer.record_key}><dt>Duplicate observation</dt>
+            <dd>{peer.record_key} · Hop {peer.hop} · {formatTimestamp(peer.source.retrieved_at)}
+              <br />{sourceLink(peer.source.url, peer.source.url)}
+              {peer.source.retrieval_url && <> · {sourceLink(peer.source.retrieval_url, "Retrieval URL")}</>}
+              {peer.source.response_sha256 && <><br />{peer.source.response_sha256}</>}
+            </dd></div>)}
           <div><dt>Pivot parent</dt><dd>{fact.provenance.parent || "Seed"}</dd></div>
           <div><dt>Provider policy</dt><dd>{fact.provenance.policy}{!fact.provenance.export && " · Local only"}</dd></div>
           <div><dt>Response SHA-256</dt><dd>{fact.source.response_sha256 || "Unavailable"}</dd></div>
         </>}
       </dl>
+      {related.length > 0 && <section className="factors"><h3>Additional edge citations</h3>
+        <ul>{related.map(peer => <li key={peer.record_key + peer.label}>
+          <span>{peer.label} · {String(peer.value)} · {sourceLink(peer.source.url, peer.source.provider)}</span>
+          <time dateTime={peer.source.retrieved_at}>{formatTimestamp(peer.source.retrieved_at)}</time>
+        </li>)}</ul>
+      </section>}
       <section className="factors">
         <h3>Match confidence for this record <strong>{fact.weight}%</strong></h3>
         <ul>{fact.factors.map(({ label, weight }) =>
@@ -101,16 +139,17 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
 
 type QueryContext = { full_name: string; handle: string; city: string; state: string };
 
-function CandidateCard({ candidate, context, inspect }: {
+function CandidateCard({ candidate, context, inspect, follow }: {
   candidate: Candidate;
   context: QueryContext;
-  inspect: (fact: Fact, button: HTMLElement | SVGElement) => void;
+  inspect: (fact: Fact, button: HTMLElement | SVGElement, related?: Fact[]) => void;
+  follow: (pivot: AnalystPivot) => void;
 }) {
   const [exportState, setExportState] = useState("");
   const [format, setFormat] = useState<"md" | "json">("md");
   const [exporting, setExporting] = useState(false);
   const source = candidate.facts.find(fact => fact.label === "Name as reported") ??
-    candidate.facts.find(fact => fact.relation === "public-handle");
+    candidate.facts.find(fact => fact.relation === "public-handle" || ["Issuer", "Parcel ID"].includes(fact.label));
   const current = candidate.facts.filter(fact => fact.label === "Source-reported current residence");
   const currentAddresses = new Set(current.map(fact => String(fact.value).toLocaleLowerCase().trim()));
   const location = source && candidate.facts.filter(fact => fact.record_key === source.record_key &&
@@ -153,6 +192,18 @@ function CandidateCard({ candidate, context, inspect }: {
       <div className="score"><strong>{candidate.confidence}{candidate.status ? "" : "%"}</strong><span>{candidate.status ? "of 100" : "Match"}</span></div>
     </div>
     {candidate.reasons?.map(reason => <p className="candidate-note" key={reason}>{reason}</p>)}
+    {candidate.ai_rank && <section className="analyst-callout" aria-label="AI evidence summary">
+      <div className="analyst-badges"><strong>AI Rank #{candidate.ai_rank}</strong><span>{candidate.ai_signal_badge}</span></div>
+      <p>{candidate.ai_rationale}</p>
+      <div className="analyst-citations">{candidate.ai_citations?.map(item =>
+        <span key={item.record_key}>{sourceLink(item.source.url, item.record_key)} · {formatTimestamp(item.source.retrieved_at)}</span>)}</div>
+      {!!candidate.next_best_pivots?.length && <>
+        <strong>Next Best Pivot</strong>
+        <div className="analyst-pivots">{candidate.next_best_pivots.map(pivot =>
+          <div key={pivot.label}><button type="button" className="button secondary" onClick={() => follow(pivot)}>{pivot.label}</button>
+            <small>{sourceLink(pivot.citation.source.url, pivot.citation.record_key)} · {formatTimestamp(pivot.citation.source.retrieved_at)}</small></div>)}</div>
+      </>}
+    </section>}
     <div className="confidence-track" aria-hidden="true"><span style={{ width: `${candidate.confidence}%` }} /></div>
     {currentAddresses.size === 1 && <FactButton fact={current[0]} inspect={inspect} />}
     {currentAddresses.size > 1 && <p className="candidate-note">Sources report different current residences. Compare the address records.</p>}
@@ -206,22 +257,24 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
     <ul>{rows.map((row, index) => <li key={`${row.provider}-${index}`}>
       <div>{sourceLink(row.url, row.provider)}<span>{row.family}</span></div>
       <div><strong className={`coverage-badge coverage-${row.status.replaceAll(" ", "-")}`}><span aria-hidden="true">{row.status === "blocked" ? "⊘" : "•"}</span> {labels[row.status]}
-        {["ok", "empty", "cached", "fixture"].includes(row.status) && ` · ${row.count}`}</strong><span>{row.detail}</span></div>
+        {["ok", "empty", "cached", "fixture", "capped"].includes(row.status) && ` · ${row.count}`}</strong><span>{row.detail}</span></div>
     </li>)}</ul>
   </details>;
 }
 
 export default function Workstation() {
   const [mode, setMode] = useState<Mode>("offline");
-  const [sparse, setSparse] = useState(false);
+  const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
   const [given, setGiven] = useState("");
+  const [full, setFull] = useState("");
   const [aliases, setAliases] = useState<Record<string, string[]>>({});
   const [excluded, setExcluded] = useState<string[]>([]);
-  const [liveSparse, setLiveSparse] = useState(false);
   const [localities, setLocalities] = useState<string[]>([]);
   const [plan, setPlan] = useState<DiscoveryPlan>();
   const [active, setActive] = useState<string>();
   const [progress, setProgress] = useState<DiscoveryProgress>();
+  const [streamCoverage, setStreamCoverage] = useState<Coverage[]>([]);
+  const [leads, setLeads] = useState<IndexLead[]>([]);
   const [stopping, setStopping] = useState(false);
   const [purgePending, setPurgePending] = useState(false);
   const [purgeMessage, setPurgeMessage] = useState("");
@@ -230,35 +283,24 @@ export default function Workstation() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Fact>();
+  const [related, setRelated] = useState<Fact[]>([]);
   const [solid, setSolid] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const owner = useRef<HTMLElement | SVGElement>(null);
-  const request = useRef<AbortController | null>(null);
+  const running = useRef(false);
+  const aliasName = (given || (full.includes(",") ? full.split(",")[1]?.trim() : full.trim())?.split(/\s+/)[0] || "")
+    .normalize("NFKC").trim().toLowerCase();
 
   useEffect(() => {
     const controller = new AbortController();
     void post("discovery-options", {}, controller.signal).then(async response => {
       if (response.ok) {
-        const data = await response.json() as { aliases: Record<string, string[]>; live: boolean };
+        const data = await response.json() as { aliases: Record<string, string[]> };
         setAliases(data.aliases);
-        setLiveSparse(data.live);
       }
     }).catch(() => undefined);
     return () => controller.abort();
   }, []);
-
-  useEffect(() => {
-    if (!active) return;
-    const controller = new AbortController();
-    const poll = async () => {
-      try {
-        const response = await post("discovery-status", { run_id: active }, controller.signal);
-        if (response.ok && !controller.signal.aborted) setProgress(await response.json() as DiscoveryProgress);
-      } catch { /* The run response reports failures. */ }
-    };
-    const timer = window.setInterval(() => void poll(), 300);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, [active]);
 
   const discoveryId = result?.status ? result.id : undefined;
   const expiry = result?.candidates.flatMap(candidate => candidate.facts).reduce((soonest, fact) =>
@@ -273,7 +315,8 @@ export default function Workstation() {
         const refreshed = response.ok ? await response.json() as SearchResult : undefined;
         if (!controller.signal.aborted) {
           setResult(current => current?.id === discoveryId ? refreshed : current);
-          setSelected(current => current?.provenance?.expires_at && Date.parse(current.provenance.expires_at) <= Date.now() ? undefined : current);
+          setSelected(current => current && isCurrent(current) ? current : undefined);
+          setRelated(current => current.filter(isCurrent));
         }
       } catch { /* Retry on next focus. */ }
     };
@@ -283,9 +326,10 @@ export default function Workstation() {
     return () => { controller.abort(); window.clearTimeout(timer); window.removeEventListener("focus", refresh); };
   }, [discoveryId, expiry]);
 
-  function inspect(fact: Fact, button: HTMLElement | SVGElement) {
+  function inspect(fact: Fact, button: HTMLElement | SVGElement, citations: Fact[] = []) {
     owner.current = button;
     setSelected(fact);
+    setRelated(citations.filter(isCurrent));
   }
 
   function dismiss() {
@@ -294,23 +338,17 @@ export default function Workstation() {
   }
 
   function populateFixture() {
-    const fields = form.current?.elements;
-    if (!fields) return;
+    if (!form.current) return;
+    form.current.reset();
+    setGiven("Bob");
+    setFull("");
+    setExcluded([]);
     setPlan(undefined);
     setLocalities([]);
-    if (sparse) {
-      setGiven("Bob");
-      setExcluded([]);
-      for (const [key, value] of Object.entries({ city: "Boca Raton", county: "Palm Beach", state: "FL", zip_code: "33432" })) {
-        (fields.namedItem(key) as HTMLInputElement).value = value;
-      }
-      (fields.namedItem("first_name") as HTMLInputElement).focus();
-      setMode("offline");
-      return;
-    }
-    const sample = { full_name: "Robert Valefinch", handle: "", city: "Boca Raton", county: "Palm Beach", state: "FL", zip_code: "33432", middle: "M" };
-    for (const [key, value] of Object.entries(sample)) (fields.namedItem(key) as HTMLInputElement).value = value;
-    (fields.namedItem("full_name") as HTMLInputElement).focus();
+    (form.current.elements.namedItem("city") as HTMLInputElement).value = "Boca Raton";
+    (form.current.elements.namedItem("state") as HTMLInputElement).value = "FL";
+    (form.current.elements.namedItem("zip_code") as HTMLInputElement).value = "33432";
+    (form.current.elements.namedItem("first_name") as HTMLInputElement).focus();
     setMode("offline");
   }
 
@@ -318,15 +356,23 @@ export default function Workstation() {
     setActive(prepared.id);
     setPlan(undefined);
     setProgress(undefined);
+    setStreamCoverage([]);
+    setLeads([]);
     setStopping(false);
     setPending(true);
     setError("");
     try {
-      const response = await post("discovery-run", { run_id: prepared.id });
+      const response = await post("search-stream", { run_id: prepared.id });
       if (!response.ok) throw new Error(await requestError(response));
-      const data = await response.json() as SearchResult;
-      setContext({ full_name: "", handle: "", city: prepared.city, state: "FL" });
-      setResult(data);
+      await readSearchStream(response, (event: string, data: unknown) => {
+        if (event === "progress") {
+          const update = data as DiscoveryProgress;
+          setProgress(update);
+          if (update.leads.length) setLeads(update.leads);
+        } else if (event === "coverage") setStreamCoverage(rows => [...rows, data as Coverage]);
+        else if (event === "result") setResult(data as SearchResult);
+        else if (event === "error") throw new Error((data as { detail: string }).detail);
+      });
     } catch (error) {
       setError(error instanceof Error ? error.message : "Discovery failed.");
     } finally {
@@ -334,6 +380,7 @@ export default function Workstation() {
       setProgress(undefined);
       setPending(false);
       setStopping(false);
+      running.current = false;
     }
   }
 
@@ -358,6 +405,7 @@ export default function Workstation() {
       setResult(undefined);
       setSelected(undefined);
       setPlan(undefined);
+      setLeads([]);
       setPurgeMessage("Local searches, cache, dossiers and attached photos cleared.");
     } catch (error) {
       setPurgeMessage(error instanceof Error ? error.message : "Purge failed.");
@@ -366,74 +414,86 @@ export default function Workstation() {
     }
   }
 
-  async function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (request.current || pending || purgePending) return;
-    const body = new FormData(event.currentTarget);
-    const text = (key: string) => String(body.get(key) ?? "").trim();
-    if (sparse) {
-      setPlan(undefined);
-      setLocalities([]);
-      setResult(undefined);
-      setError("");
-      setPending(true);
-      try {
-        const response = await post("discovery-plan", { first_name: given, city: text("city"), county: text("county"),
-          state: text("state"), zip_code: text("zip_code"), excluded_aliases: excluded, mode });
-        if (!response.ok) {
-          const detail = await response.json().catch(() => null);
-          if (Array.isArray(detail?.localities)) setLocalities(detail.localities);
-          throw new Error(typeof detail?.detail === "string" ? detail.detail : "Sparse discovery could not be prepared.");
-        }
-        const prepared = await response.json() as DiscoveryPlan;
-        if (mode === "live") setPlan(prepared);
-        else await runDiscovery(prepared);
-      } catch (error) {
-        setError(error instanceof Error ? error.message : "Discovery could not start.");
-      } finally {
-        setPending(false);
-      }
-      return;
-    }
-    const submitted = { full_name: text("full_name"), handle: text("handle"), city: text("city"), state: text("state") };
-    if (!submitted.full_name && !submitted.handle) {
-      setError("Enter a first and last name or a public handle.");
-      setResult(undefined);
-      return;
-    }
-    const age = (key: string) => text(key) ? Number(text(key)) : null;
-    const controller = new AbortController();
-    request.current = controller;
+  async function submit(criteria: Record<string, string>, deselected: string[] = []) {
+    if (running.current || purgePending) return;
+    running.current = true;
     setPending(true);
+    setPlan(undefined);
+    setLocalities([]);
     setError("");
     setResult(undefined);
+    setLeads([]);
+    setStreamCoverage([]);
+    const { age_min, age_max, ...fields } = criteria;
+    if (fields.city?.includes(",") && !fields.county && !fields.state && !fields.zip_code) {
+      fields.locality = fields.city;
+      delete fields.city;
+    } else if (fields.city && /^\d{5}$/.test(fields.city) && !fields.zip_code) {
+      fields.zip_code = fields.city;
+      delete fields.city;
+    } else if (fields.city?.toLowerCase().endsWith(" county") && !fields.county) {
+      fields.county = fields.city;
+      delete fields.city;
+    }
     try {
-      const response = await fetch("/api/search", {
-        method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...submitted, county: text("county"),
-          zip_code: text("zip_code"), middle: text("middle"), age_min: age("age_min"), age_max: age("age_max"),
-          keyword: text("keyword"), mode,
-        }),
+      const response = await post("smart-plan", {
+        ...fields, age_min: age_min ? Number(age_min) : null, age_max: age_max ? Number(age_max) : null,
+        excluded_aliases: deselected, mode, analyst_mode: analystMode, allow_remote_analyst: analystMode === "openrouter",
       });
-      if (!response.ok) throw new Error(await requestError(response));
-      setContext(submitted);
-      setResult(await response.json() as SearchResult);
-    } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "Search failed.");
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setPending(false);
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        if (Array.isArray(data?.localities)) setLocalities(data.localities);
+        throw new Error(typeof data?.detail === "string" ? data.detail : "The search could not be prepared.");
       }
+      const prepared = await response.json() as DiscoveryPlan;
+      setContext({ full_name: fields.full_name || [fields.first_name, fields.last_name].filter(Boolean).join(" "),
+        handle: fields.handle || "", city: prepared.city, state: prepared.state });
+      if (mode === "live") setPlan(prepared);
+      else await runDiscovery(prepared);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Search failed.");
+    } finally {
+      running.current = false;
+      setPending(false);
     }
   }
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const criteria = Object.fromEntries(Array.from(new FormData(event.currentTarget), ([key, value]) => [key, String(value).trim()]));
+    delete criteria.mode;
+    void submit(criteria, excluded);
+  }
+
+  function follow(pivot: AnalystPivot) {
+    if (!form.current || running.current) return;
+    form.current.reset();
+    setExcluded([]);
+    setGiven(pivot.query.first_name || "");
+    setFull(pivot.query.full_name || "");
+    for (const [key, value] of Object.entries(pivot.query)) {
+      const input = form.current.elements.namedItem(key);
+      if (input instanceof HTMLInputElement && key !== "first_name" && key !== "full_name") input.value = value;
+    }
+    form.current.scrollIntoView({ block: "start" });
+    void submit(pivot.query);
+  }
+
+  const shortcuts = indexShortcuts(context.full_name || context.handle, context.city);
 
   return <div className={solid ? "workstation solid" : "workstation"}>
     <header className="topbar">
       <div className="header-inner">
         <Link className="brand" href="/"><span className="brand-mark" aria-hidden="true"><i /></span>
           <span>PublicScope<span className="brand-version"> OSINT</span></span></Link>
+        <label className="analyst-selector">AI Analyst Mode
+          <select value={analystMode} disabled={pending} onChange={event => {
+            setAnalystMode(event.target.value as AnalystMode);
+            setPlan(undefined);
+          }}>
+            {Object.entries(analystLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
         <button type="button" className="button subtle display-toggle" aria-pressed={solid} onClick={() => setSolid(value => !value)}>
           Solid surfaces
         </button>
@@ -449,91 +509,88 @@ export default function Workstation() {
       <form className="search surface" ref={form} onSubmit={search} onChange={() => setPlan(undefined)} aria-label="Public records search">
         <fieldset disabled={pending || purgePending}>
           <legend className="sr-only">Search fields</legend>
-          <fieldset className="mode-picker query-picker">
-            <legend>Query type</legend>
-            <div>
-              <label><input type="radio" name="query_type" checked={!sparse} onChange={() => { setSparse(false); setLocalities([]); }} /> Name or handle</label>
-              <label><input type="radio" name="query_type" checked={sparse} onChange={() => { setSparse(true); setLocalities([]); if (!liveSparse) setMode("offline"); }} /> First Name + City</label>
-            </div>
-          </fieldset>
           <div className="search-primary">
-            {sparse ? <label className="field name-field">First name
-              <input name="first_name" placeholder="First name" autoComplete="off" required maxLength={40}
+            <label className="field name-field">First name
+              <input name="first_name" placeholder="First name" autoComplete="off" maxLength={40}
                 value={given} onChange={event => { setGiven(event.target.value); setExcluded([]); }} />
-            </label> : <><label className="field name-field">Full name
-              <input name="full_name" placeholder="First and last name" autoComplete="off" minLength={3} maxLength={100} />
             </label>
+            <label className="field">Last name<input name="last_name" placeholder="Last name" autoComplete="off" maxLength={64} /></label>
             <label className="field handle-field">@Username / Social Handle
               <input name="handle" placeholder="@username" autoComplete="off" maxLength={40} />
-            </label></>}
-            <label className="field">City<input name="city" placeholder="City" autoComplete="off" maxLength={64} required={sparse} /></label>
-            <label className="field">County<input name="county" placeholder="County" autoComplete="off" maxLength={64} /></label>
+            </label>
+            <label className="field">City<input name="city" placeholder="City or City, State" autoComplete="off" maxLength={64} /></label>
+            <label className="field">County<input name="county" placeholder="County or FIPS" autoComplete="off" maxLength={64} /></label>
             <label className="field">State<input name="state" placeholder="FL" autoComplete="off" maxLength={2} pattern="[A-Za-z]{2}" /></label>
             <label className="field">ZIP<input name="zip_code" placeholder="33432" autoComplete="off" maxLength={5} pattern="[0-9]{5}" inputMode="numeric" /></label>
+            <label className="field keyword-field">Company, license or street
+              <input name="keyword" placeholder="Keyword or identifier" autoComplete="off" maxLength={100} />
+            </label>
           </div>
-          {sparse ? <div className="sparse-criteria">
-            <p className="candidate-note">Florida Census place crosswalk. A ZIP can cross city or county lines.</p>
-            {aliases[given.normalize("NFKC").trim().toLowerCase()]?.length > 0 && <fieldset className="mode-picker">
-              <legend>Nickname variants</legend><div>{aliases[given.normalize("NFKC").trim().toLowerCase()].map(alias =>
-                <label key={alias}><input type="checkbox" checked={!excluded.includes(alias)}
-                  onChange={event => setExcluded(event.target.checked ? excluded.filter(value => value !== alias) : [...excluded, alias])} /> {alias}</label>)}</div>
-            </fieldset>}
-          </div> : <details className="advanced">
+          {!!aliases[aliasName]?.length && <div className="sparse-criteria"><fieldset className="mode-picker">
+            <legend>Nickname variants</legend><div>{aliases[aliasName].map(alias =>
+              <label key={alias}><input type="checkbox" checked={!excluded.includes(alias)}
+                onChange={event => setExcluded(event.target.checked ? excluded.filter(value => value !== alias) : [...excluded, alias])} /> {alias}</label>)}</div>
+          </fieldset></div>}
+          <details className="advanced" open={full ? true : undefined}>
             <summary>Additional match criteria</summary>
             <div className="advanced-fields">
+              <label className="field">Full name<input name="full_name" placeholder="First, middle and last" autoComplete="off" maxLength={100}
+                value={full} onChange={event => { setFull(event.target.value); setExcluded([]); }} /></label>
               <label className="field">Middle initial<input name="middle" autoComplete="off" maxLength={1} /></label>
               <label className="field">Minimum age<input name="age_min" type="number" inputMode="numeric" min="0" max="120" /></label>
               <label className="field">Maximum age<input name="age_max" type="number" inputMode="numeric" min="0" max="120" /></label>
-              <label className="field">Company or license keyword<input name="keyword" autoComplete="off" maxLength={100} /></label>
             </div>
-          </details>}
+          </details>
           <div className="search-footer">
             <fieldset className="mode-picker">
               <legend>Search mode</legend>
               <div>
                 <label><input type="radio" name="mode" checked={mode === "offline"} onChange={() => setMode("offline")} /> Offline fixtures</label>
-                <label><input type="radio" name="mode" disabled={sparse && !liveSparse} checked={mode === "live"} onChange={() => setMode("live")} /> Live public registries</label>
+                <label><input type="radio" name="mode" checked={mode === "live"} onChange={() => setMode("live")} /> Live public registries</label>
               </div>
             </fieldset>
             <div className="search-actions">
               <button type="button" className="button subtle" onClick={populateFixture}>Load sample</button>
-              <button type="submit" className="button primary"><span className="search-icon" aria-hidden="true" /> {sparse && mode === "live" ? "Preview live search" : "Search records"}</button>
+              <button type="submit" className="button primary"><span className="search-icon" aria-hidden="true" /> {mode === "live" ? "Preview live search" : "Search records"}</button>
             </div>
           </div>
           {mode === "live" && <p className="live-note">Live mode sends search terms directly to the registries you query.</p>}
-          {sparse && !liveSparse && <p className="live-note">Sparse live discovery is disabled on this workstation.</p>}
+          {analystMode === "openrouter" && <p className="live-note">OpenRouter receives anonymous signal categories for this search. Record links, names and photos stay on this workstation.</p>}
         </fieldset>
       </form>
 
       {plan && <section className="surface discovery-panel" aria-label="Live query preview">
         <h2>Live query preview</h2>
-        <p>{plan.variants.join(", ")} · {plan.city}, {plan.county} County ({plan.county_fips}){plan.zip_code && ` · ${plan.zip_code}`}</p>
+        <p>{[plan.variants.join(", ") || context.full_name || context.handle, plan.city,
+          plan.county ? plan.county + " County" + (plan.county_fips ? " (" + plan.county_fips + ")" : "") : "",
+          plan.state, plan.zip_code].filter(Boolean).join(" · ")}</p>
         <ul>{plan.recipients.map(item => <li key={item.provider}><strong>{item.provider}</strong> · {item.fields}</li>)}</ul>
         <div className="discovery-actions">
           <button type="button" className="button subtle" onClick={() => setPlan(undefined)}>Back to search</button>
-          <button type="button" className="button primary" onClick={() => void runDiscovery(plan)}>Start live discovery</button>
+          <button type="button" className="button primary" onClick={() => { if (!running.current) { running.current = true; void runDiscovery(plan); } }}>Start live discovery</button>
         </div>
       </section>}
 
-      <section className="results" aria-busy={pending} aria-labelledby="results-title">
+      <section className="results" aria-labelledby="results-title">
         <div className="section-header">
           <h2 id="results-title">Candidates {result && <span>{result.candidates.length}</span>}</h2>
           {result && <span className="mode-label">{result.mode === "offline" ? "Synthetic fixtures" : "Live public records"}</span>}
         </div>
         {error && <div className="empty surface" role="alert"><h3>Search could not complete</h3><p>{error}</p>
           {localities.length > 0 && <ul className="localities">{localities.map(place => <li key={place}>{place}</li>)}</ul>}</div>}
-        {pending && <div className="empty surface" role="status"><h3>Searching {mode === "offline" ? "local fixtures" : "public registries"}…</h3>
+        {(pending || result) && <SummaryStrip rows={result?.coverage ?? streamCoverage} pending={pending} />}
+        {pending && <div className="stream-status surface" role="status">
+          <h3>Searching {mode === "offline" ? "local fixtures" : "public registries"}…</h3>
           {progress && <p>{progress.stage}</p>}
-          {active ? <button className="button secondary" type="button" disabled={stopping} onClick={() => void stopDiscovery()}>{stopping ? "Stopping…" : "Stop discovery"}</button> :
-            !sparse && <button className="button secondary" type="button" onClick={() => request.current?.abort()}>Cancel search</button>}</div>}
-        {pending && progress && (progress.outgoing.length > 0 || progress.leads.length > 0) &&
-          <section className="surface discovery-panel" aria-label="Outbound requests">
-            <h3>Outbound requests</h3><ol>{progress.outgoing.map(item => <li key={item.url}>
+          {streamCoverage.length > 0 && <p>{streamCoverage.at(-1)?.provider} · {streamCoverage.at(-1)?.count} hits · {streamCoverage.at(-1)?.status}</p>}
+          {active && <button className="button secondary" type="button" disabled={stopping} onClick={() => void stopDiscovery()}>
+            {stopping ? "Stopping…" : "Stop discovery"}</button>}
+        </div>}
+        {pending && progress && progress.outgoing.length > 0 &&
+          <details className="surface discovery-panel" aria-label="Outbound requests">
+            <summary>Outbound requests</summary><ol>{progress.outgoing.map(item => <li key={item.url}>
               Hop {item.hop} · {item.provider} · {item.state === "queued" ? "Queued" : "Dispatched"}<br /><code>{item.url}</code></li>)}</ol>
-            {progress.leads.map(lead => <div key={lead.url}>
-              {sourceLink(lead.url, lead.url)}<p className="candidate-note">Index observation · {sourceLink(lead.source.url, lead.source.provider)} · {formatTimestamp(lead.source.retrieved_at)}</p>
-            </div>)}
-          </section>}
+          </details>}
         {!error && !pending && !result && <div className="empty surface">
           <span className="empty-mark" aria-hidden="true"><span className="search-icon" /></span>
           <h3>Ready to search</h3><p>Load the sample to see how one name can lead to several distinct candidates.</p>
@@ -543,9 +600,24 @@ export default function Workstation() {
             `Partial snapshot (${result.partial}). ` : ""}{result.status === "abstained ambiguous" ? "Add a surname, ZIP or employer to narrow the search." :
               "Corroboration applies to linked records. Match estimates are uncalibrated."}</> : result.candidates.length ?
             "Ranked by match confidence. Scores are heuristic estimates." : "No candidates in the records searched. Check coverage for unavailable sources."}</p>
+          {result.analyst && <p className="results-note">Analyst used {analystLabels[result.analyst.used]}
+            {result.analyst.fallback && " · " + analystLabels[result.analyst.requested] + " unavailable for this run"}.</p>}
           <CoveragePanel rows={result.coverage} />
-          <div className="candidate-grid">{result.candidates.map(candidate =>
-            <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} />)}</div>
+          {!!shortcuts.length && <details className="surface discovery-panel index-shortcuts">
+            <summary>Preview public index searches</summary>
+            <p className="candidate-note">DuckDuckGo receives the terms shown when you open a search.</p>
+            <ul className="social-matrix">{shortcuts.map(shortcut => <li key={shortcut.label}><strong>{shortcut.label}</strong>
+              <code>{shortcut.terms}</code>{sourceLink(shortcut.url, "Open " + shortcut.label + " index search")}</li>)}</ul>
+          </details>}
+          {!!leads.length && <section className="surface discovery-panel" aria-label="Transient web index leads">
+            <h3>Web index leads</h3>
+            {leads.map(lead => <div key={lead.url}>{sourceLink(lead.url, lead.url)}<p className="candidate-note">
+              {sourceLink(lead.source.url, lead.source.provider)} · {formatTimestamp(lead.source.retrieved_at)}
+            </p></div>)}
+          </section>}
+          <div className="candidate-grid">{[...result.candidates].sort((a, b) =>
+            (a.ai_rank ?? Infinity) - (b.ai_rank ?? Infinity) || b.confidence - a.confidence).map(candidate =>
+            <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} follow={follow} />)}</div>
         </>}
       </section>
       <details className="surface discovery-panel purge-panel">
@@ -557,6 +629,6 @@ export default function Workstation() {
         {purgeMessage && <p role="status">{purgeMessage}</p>}
       </details>
     </main>
-    {selected && <Inspector fact={selected} dismiss={dismiss} />}
+    {selected && <Inspector fact={selected} related={related} dismiss={dismiss} />}
   </div>;
 }
