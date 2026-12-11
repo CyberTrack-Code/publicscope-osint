@@ -45,8 +45,9 @@ test("exactly six implementation council slots retain order and stop at 25", () 
 
 test("public-index shortcuts are manually opened with fixed sites and quoted preview terms", () => {
   const links = indexShortcuts('Taylor O\'River" site:unsafe.invalid', "Boca Raton");
-  assert.equal(links.length, 10);
-  assert.deepEqual(links.map(link => link.label), ["Local news", "Business directories", "LinkedIn", "Instagram", "X",
+  assert.equal(links.length, 13);
+  assert.deepEqual(links.map(link => link.label), ["Local news", "South Florida local news", "Business directories",
+    "County clerk directory", "County recorded documents", "LinkedIn", "Instagram", "X",
     "Facebook", "YouTube", "GitHub", "TikTok", "Reddit"]);
   for (const link of links) {
     const url = new URL(link.url);
@@ -144,4 +145,18 @@ test("text palettes clear 7:1 against glass, accents and solid surfaces", () => 
     assert.ok(contrast(rgb(token("ink")), rgb(badge)) >= 7, badge);
   }
   console.log(`PS5 WCAG 1.4.6 min ${Math.min(...ratios).toFixed(2)}:1 across glass 0.82 over ${glassBases.join(", ")} and solid/hover/selected palettes`);
+});
+
+test("evidence board text clears 7:1 and all thread colors have distinct labels", () => {
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const view = readFileSync(new URL("../components/evidence-board.tsx", import.meta.url), "utf8");
+  const styles = [...css.matchAll(/\.evidence-board \[data-thread=(\w+)\] \{ --thread: (#[0-9a-f]{6}); \}/g)];
+  assert.equal(styles.length, 5);
+  assert.equal(new Set(styles.map(match => match[2])).size, 5);
+  for (const [, kind] of styles) assert.match(view, new RegExp(`\\b${kind}: "[^"]+"`));
+  for (const fg of ["#102640", "#294359", "#073e65"]) {
+    for (const bg of ["#ffffff", "#eef7ff", "#d4efff", "#f4faff"]) {
+      assert.ok(contrast(rgb(fg), rgb(bg)) >= 7);
+    }
+  }
 });

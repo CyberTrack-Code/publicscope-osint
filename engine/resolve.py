@@ -216,7 +216,8 @@ def evidence(record: Record):
 
 def relationship_graph(facts: list[Fact]) -> list[GraphEdge]:
     categories = {
-        "co-owner": "Property and household records", "reported-relative": "Property and household records",
+        "co-owner": "Property and household records", "co-grantee": "Property and household records",
+        "reported-relative": "Property and household records",
         "reported-co-resident": "Property and household records", "co-officer": "Business and professional affiliations",
         "organization": "Business and professional affiliations", "practice-location": "Business and professional affiliations",
         "co-filer": "Business and professional affiliations",
@@ -229,7 +230,7 @@ def relationship_graph(facts: list[Fact]) -> list[GraphEdge]:
             continue
         target = str(fact.value)
         # Individual roles stay scoped to their filing. Identical published sites may share a node.
-        scope = fact.record_key if fact.relation in {"co-owner", "co-officer", "co-filer", "reported-relative", "reported-co-resident", "public-handle"} else ""
+        scope = fact.record_key if fact.relation in {"co-owner", "co-grantee", "co-officer", "co-filer", "reported-relative", "reported-co-resident", "public-handle"} else ""
         key = (fact.label, target.casefold(), scope)
         grouped.setdefault(key, []).append(fact)
     return [
@@ -346,10 +347,13 @@ def smart_criteria(query: SmartSearch, record: Record) -> bool:
         return False
     if query.keyword:
         keyword = normalized(query.keyword)
+        identifier = keyword.replace(" ", "")
         values = [record.name, record.address, record.stable_id]
         values.extend(str(field.value) for field in record.fields if field.section in
                       {"properties", "addresses", "businesses", "licenses"})
-        if not any(f" {keyword} " in f" {normalized(value)} " for value in values):
+        exact_id = bool(identifier) and any(normalized(str(field.value)).replace(" ", "") == identifier
+                   for field in record.fields if field.label in {"DBPR license number", "Parcel ID", "National Provider Identifier"})
+        if not exact_id and not any(f" {keyword} " in f" {normalized(value)} " for value in values):
             return False
     if record.birth_year is not None:
         age = date.today().year - record.birth_year
@@ -358,12 +362,23 @@ def smart_criteria(query: SmartSearch, record: Record) -> bool:
     return True
 
 
+def identity_conflicts(left: Observation, right: Observation) -> tuple[str, ...]:
+    a, b = left.record, right.record
+    an, bn = discovery_tokens(a.name), discovery_tokens(b.name)
+    aid, bid = left.authority, right.authority
+    return tuple(reason for reason, present in (
+        ("Published middle names conflict", middle_conflicts(an[1], bn[1])),
+        ("Published suffixes conflict", an[3] and bn[3] and an[3] != bn[3]),
+        ("Published birth years conflict", a.birth_year is not None and b.birth_year is not None and a.birth_year != b.birth_year),
+        ("Published IDs differ in the same authority", aid and bid and aid[0] == bid[0] and aid[1] != bid[1]),
+    ) if present)
+
+
 def identity_pair(left: Observation, right: Observation) -> bool:
     a, b = left.record, right.record
     an, bn = discovery_tokens(a.name), discovery_tokens(b.name)
     if (not an[0] or not bn[0] or left.lineage == right.lineage or not left.lineage or not right.lineage
-            or middle_conflicts(an[1], bn[1]) or an[3] and bn[3] and an[3] != bn[3]
-            or a.birth_year is not None and b.birth_year is not None and a.birth_year != b.birth_year):
+            or identity_conflicts(left, right)):
         return False
     aid, bid = left.authority, right.authority
     if aid and bid and aid[0] == bid[0]:
@@ -547,7 +562,7 @@ def sparse_cards(query: SparseSearch | SmartSearch, place: Place, rows: list[Obs
         graph = relationship_graph(facts)
         for edge in graph:
             fact = edge.evidence[0]
-            edge.target_kind = {"co-owner": "person", "co-filer": "person", "co-officer": "person",
+            edge.target_kind = {"co-owner": "person", "co-grantee": "person", "co-filer": "person", "co-officer": "person",
                                 "public-handle": "account", "organization": "organization",
                                 "practice-location": "place"}.get(fact.relation, "link")
             edge.target_id = f"{fact.record_key}/{fact.relation}/{edge.target}"

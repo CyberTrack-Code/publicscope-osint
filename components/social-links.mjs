@@ -43,7 +43,11 @@ export function indexShortcuts(name, city) {
   const locality = phrase(city);
   if (!subject) return [];
   const quoted = locality ? `"${subject}" "${locality}"` : `"${subject}"`;
-  return [["Local news", "site:wusf.org"], ["Business directories", "site:search.sunbiz.org"],
+  return [["Local news", "site:wusf.org"], ["South Florida local news", "site:wlrn.org"],
+    ["Business directories", "site:search.sunbiz.org"], ["County clerk directory", "site:flclerks.com"],
+    ["County recorded documents", `site:${locality.toLowerCase().includes("miami") ? "miamidadeclerk.gov" :
+      locality.toLowerCase().includes("broward") || locality.toLowerCase().includes("fort lauderdale") ? "broward.org" :
+      "myfloridacounty.com"}`],
     ...indexSites.map(([label, domain]) => [label, `site:${domain}`])].map(([label, filter]) => {
     const terms = `${quoted} ${filter}`;
     const url = new URL("https://duckduckgo.com/");

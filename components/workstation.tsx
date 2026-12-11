@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { DossierTools } from "./dossier-tools";
+import { CasePanels } from "./evidence-board";
 import { indexShortcuts } from "./social-links.mjs";
 import { readSearchStream } from "./search-stream.mjs";
 import type { AnalystMode, AnalystPivot, Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
@@ -96,7 +97,9 @@ function Inspector({ fact, related, dismiss }: { fact: Fact; related: Fact[]; di
       <dl className="source-fields">
         <div><dt>Registry</dt><dd>{fact.source.provider}</dd></div>
         <div><dt>Evidence type</dt><dd>{fact.source.kind}</dd></div>
-        <div><dt>Retrieved</dt><dd><time dateTime={fact.source.retrieved_at}>{formatTimestamp(fact.source.retrieved_at)}</time></dd></div>
+        <div><dt>Record ID</dt><dd>{fact.record_key}</dd></div>
+        <div><dt>{fact.source.kind === "local attachment" ? "Attached" : "Retrieved"}</dt>
+          <dd><time dateTime={fact.source.retrieved_at}>{formatTimestamp(fact.source.retrieved_at)}</time></dd></div>
         <div><dt>Exact source URL</dt><dd>{sourceLink(fact.source.url, fact.source.url)}</dd></div>
         {fact.source.retrieval_url && <div><dt>Retrieval URL</dt><dd>{sourceLink(fact.source.retrieval_url, fact.source.retrieval_url)}</dd></div>}
         {fact.provenance && <>
@@ -117,15 +120,15 @@ function Inspector({ fact, related, dismiss }: { fact: Fact; related: Fact[]; di
       </dl>
       {related.length > 0 && <section className="factors"><h3>Additional edge citations</h3>
         <ul>{related.map(peer => <li key={peer.record_key + peer.label}>
-          <span>{peer.label} · {String(peer.value)} · {sourceLink(peer.source.url, peer.source.provider)}</span>
+          <span>{peer.label} · {String(peer.value)} · {sourceLink(peer.source.url, peer.record_key)}</span>
           <time dateTime={peer.source.retrieved_at}>{formatTimestamp(peer.source.retrieved_at)}</time>
         </li>)}</ul>
       </section>}
-      <section className="factors">
+      {fact.source.kind !== "local attachment" && <section className="factors">
         <h3>Match confidence for this record <strong>{fact.weight}%</strong></h3>
         <ul>{fact.factors.map(({ label, weight }) =>
           <li key={label}><span>{label}</span><b>{weight >= 0 ? "+" : ""}{weight} pts</b></li>)}</ul>
-      </section>
+      </section>}
     </dialog>
   );
 }
@@ -143,7 +146,7 @@ function CandidateCard({ candidate, context, inspect, follow }: {
   candidate: Candidate;
   context: QueryContext;
   inspect: (fact: Fact, button: HTMLElement | SVGElement, related?: Fact[]) => void;
-  follow: (pivot: AnalystPivot) => void;
+  follow: (pivot: Pick<AnalystPivot, "query">) => void;
 }) {
   const [exportState, setExportState] = useState("");
   const [format, setFormat] = useState<"md" | "json">("md");
@@ -231,6 +234,7 @@ function CandidateCard({ candidate, context, inspect, follow }: {
           <li key={factor.label}>{factor.label} <b>{factor.weight >= 0 ? "+" : ""}{factor.weight} pts</b></li>)}</ul>
       </details>
     </div>
+    {candidate.deduction && <CasePanels deduction={candidate.deduction} identityStatus={candidate.status} inspect={inspect} follow={follow} />}
     <DossierTools candidate={candidate} context={context} inspect={inspect} />
     {canExport && <div className="export-controls">
       <label className="sr-only" htmlFor={`format-${candidate.id}`}>Dossier format for {candidate.name}</label>
@@ -273,6 +277,7 @@ export default function Workstation() {
   const [plan, setPlan] = useState<DiscoveryPlan>();
   const [active, setActive] = useState<string>();
   const [progress, setProgress] = useState<DiscoveryProgress>();
+  const [scopeNote, setScopeNote] = useState("");
   const [streamCoverage, setStreamCoverage] = useState<Coverage[]>([]);
   const [leads, setLeads] = useState<IndexLead[]>([]);
   const [stopping, setStopping] = useState(false);
@@ -425,6 +430,7 @@ export default function Workstation() {
     setLeads([]);
     setStreamCoverage([]);
     const { age_min, age_max, ...fields } = criteria;
+    setScopeNote("");
     if (fields.city?.includes(",") && !fields.county && !fields.state && !fields.zip_code) {
       fields.locality = fields.city;
       delete fields.city;
@@ -446,6 +452,7 @@ export default function Workstation() {
         throw new Error(typeof data?.detail === "string" ? data.detail : "The search could not be prepared.");
       }
       const prepared = await response.json() as DiscoveryPlan;
+      if (prepared.neighborhood) setScopeNote(`${prepared.neighborhood} uses the ${prepared.city} municipal search area.`);
       setContext({ full_name: fields.full_name || [fields.first_name, fields.last_name].filter(Boolean).join(" "),
         handle: fields.handle || "", city: prepared.city, state: prepared.state });
       if (mode === "live") setPlan(prepared);
@@ -465,7 +472,7 @@ export default function Workstation() {
     void submit(criteria, excluded);
   }
 
-  function follow(pivot: AnalystPivot) {
+  function follow(pivot: Pick<AnalystPivot, "query">) {
     if (!form.current || running.current) return;
     form.current.reset();
     setExcluded([]);
@@ -561,6 +568,7 @@ export default function Workstation() {
 
       {plan && <section className="surface discovery-panel" aria-label="Live query preview">
         <h2>Live query preview</h2>
+        {plan.neighborhood && <p>{plan.neighborhood} uses the {plan.city} municipal search area.</p>}
         <p>{[plan.variants.join(", ") || context.full_name || context.handle, plan.city,
           plan.county ? plan.county + " County" + (plan.county_fips ? " (" + plan.county_fips + ")" : "") : "",
           plan.state, plan.zip_code].filter(Boolean).join(" · ")}</p>
@@ -596,6 +604,7 @@ export default function Workstation() {
           <h3>Ready to search</h3><p>Load the sample to see how one name can lead to several distinct candidates.</p>
         </div>}
         {result && <>
+          {scopeNote && <p className="results-note">{scopeNote}</p>}
           <p className="results-note" role="status">{result.status ? <><strong>{statuses[result.status]}</strong> · {result.partial ?
             `Partial snapshot (${result.partial}). ` : ""}{result.status === "abstained ambiguous" ? "Add a surname, ZIP or employer to narrow the search." :
               "Corroboration applies to linked records. Match estimates are uncalibrated."}</> : result.candidates.length ?

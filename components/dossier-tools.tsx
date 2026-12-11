@@ -3,11 +3,12 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { indexShortcuts, socialLinks } from "./social-links.mjs";
+import { EvidenceBoard } from "./evidence-board";
 import type { Candidate, Fact, GraphEdge } from "./types";
 
 type Inspector = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
 type SearchContext = { handle: string; full_name: string; city: string; state: string };
-const tabs = ["Web presence", "Connect the Dots", "Reference photo"] as const;
+const tabs = ["Web presence", "Connect the Dots", "Evidence Board", "Reference photo"] as const;
 type Tab = typeof tabs[number];
 
 function SocialPresence({ candidate, context, inspect }: { candidate: Candidate; context: SearchContext; inspect: Inspector }) {
@@ -239,7 +240,8 @@ export function DossierTools({ candidate, context, inspect }: {
     {tabs.map((label, index) => <section key={label} role="tabpanel" hidden={tab !== label}
       id={`${base}-panel-${index}`} aria-labelledby={`${base}-tab-${index}`}>
       {tab === label && (index === 0 ? <SocialPresence candidate={candidate} context={context} inspect={inspect} /> :
-        index === 1 ? <RelationshipGraph candidate={candidate} inspect={inspect} /> : <ReferencePhoto candidate={candidate} inspect={inspect} />)}
+        index === 1 ? <RelationshipGraph candidate={candidate} inspect={inspect} /> :
+        index === 2 ? <EvidenceBoard candidate={candidate} inspect={inspect} /> : <ReferencePhoto candidate={candidate} inspect={inspect} />)}
     </section>)}
   </div>;
 }

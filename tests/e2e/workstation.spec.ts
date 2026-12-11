@@ -94,6 +94,62 @@ async function searchSample(page: Page) {
 }
 
 for (const [width, height] of [[320, 800], [1440, 900]]) {
+  test(`deductive board, conflicts and cited timeline at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await page.getByRole("textbox", { name: "First name", exact: true }).fill("Cora");
+    await page.getByRole("textbox", { name: "Last name", exact: true }).fill("Meridian");
+    await page.getByRole("textbox", { name: "City", exact: true }).fill("Lakeland");
+    await page.getByRole("textbox", { name: "ZIP", exact: true }).fill("33801");
+    await page.getByRole("button", { name: "Search records" }).click();
+    const card = page.getByRole("article", { name: "Cora June Meridian" }).first();
+    const tab = card.getByRole("tab", { name: "Connect the Dots" });
+    await tab.click();
+    await tab.press("ArrowRight");
+    const boardTab = card.getByRole("tab", { name: "Evidence Board" });
+    await expect(boardTab).toBeFocused();
+    await expect(boardTab).toHaveAttribute("aria-selected", "true");
+    const board = card.getByRole("region", { name: "Evidence string-board" });
+    const pins = board.getByRole("list", { name: "Pinned evidence" });
+    await expect(pins.getByRole("button", { name: /License.*PK-L-17/i })).toBeVisible();
+    const conflict = board.getByRole("list", { name: "Deductive threads" }).getByRole("button", { name: /Conflict veto/ }).first();
+    await conflict.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog");
+    await expect(drawer.getByText("Additional edge citations")).toBeVisible();
+    await expect(drawer.getByText("Cora Jane Meridian", { exact: false }).first()).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "PK-L-43" })).toHaveAttribute("href", "https://publicscope-fixture.invalid/dbpr/PK-L-43");
+    await page.keyboard.press("Escape");
+    await expect(conflict).toBeFocused();
+    const pin = pins.getByRole("button", { name: /License.*PK-L-17/i });
+    await pin.focus();
+    await pin.press("Space");
+    await expect(drawer.getByRole("link").first()).toHaveAttribute("href", "https://publicscope-fixture.invalid/dbpr/PK-L-17");
+    await page.keyboard.press("Escape");
+    await expect(pin).toBeFocused();
+    await card.getByText("Deductive case narrative", { exact: true }).click();
+    for (const phase of ["Observe", "Hypothesize", "Cross-Examine", "Reconstruct"]) {
+      await expect(card.locator(".deduction-steps").getByText(phase, { exact: true })).toBeVisible();
+    }
+    await card.getByText("Chronological timeline", { exact: true }).click();
+    const dates = await card.locator(".timeline-date").allTextContents();
+    expect(dates).toEqual([...dates].sort());
+    expect(dates).toContain("2021-04-09");
+    expect(dates).toContain("2024-06-03");
+    await card.getByText("Investigative next moves", { exact: true }).click();
+    await expect(card.getByRole("button", { name: "Search co-grantee Mila Examplefern" })).toBeVisible();
+    await spacing(card.page(), ".board-pins", "button");
+    await spacing(card.page(), ".board-threads", "button");
+    await spacing(card.page(), ".case-timeline", ":scope > li");
+    await spacing(card.page(), ".deduction-steps", "li > button, li > a");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await controlContrast(pin)).toBeGreaterThanOrEqual(7);
+    expect(await controlContrast(conflict)).toBeGreaterThanOrEqual(7);
+    console.log(`v4 ${width}×${height}: cited board pins and conflict threads, keyboard focus return, sorted timeline, ≥8 px clearance`);
+  });
+}
+
+for (const [width, height] of [[320, 800], [1440, 900]]) {
   test(`sparse discovery, manual index preview and provenance at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const outgoing: string[] = [];
@@ -443,6 +499,12 @@ for (const width of [320, 1440]) {
     await expect(first.getByText("No EXIF found")).toBeVisible();
     await spacing(page, ".dossier-tabs", "button");
     await spacing(page, ".photo-comparison", "figure");
+    await first.getByRole("tab", { name: "Evidence Board" }).click();
+    await first.getByRole("list", { name: "Pinned evidence" }).getByRole("button", { name: /Reference photo/ }).click();
+    await expect(drawer.getByText("Operator-supplied photo for manual visual comparison")).toBeVisible();
+    await expect(drawer.getByText("http://127.0.0.1:4319/api/photo-preview")).toBeVisible();
+    await expect(drawer.getByText(/Match confidence for this record/)).toHaveCount(0);
+    await page.keyboard.press("Escape");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await first.getByRole("combobox", { name: /^Dossier format for/ }).selectOption("json");
     const waiting = page.waitForEvent("download");

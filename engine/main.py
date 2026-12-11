@@ -123,7 +123,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "3.1.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "4.0.0", "ready": True}
 
     @app.post("/search", response_model=SearchResult)
     async def search(request: Request):
@@ -286,6 +286,14 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         return Response(contents, media_type="image/png", headers={
             "X-PublicScope-Photo-EXIF": "removed" if metadata["input_had_exif"] else "absent",
         })
+
+    @app.post("/photo-evidence")
+    async def photo_evidence(request: Request):
+        spec = await parse_request(request, EntityRequest)
+        reference = await asyncio.to_thread(app.state.store.photo_evidence, spec.entity_id)
+        if reference is None:
+            raise HTTPException(404, "No local reference photo is attached.")
+        return reference
 
     @app.post("/avatar")
     async def avatar(request: Request):

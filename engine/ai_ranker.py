@@ -52,7 +52,7 @@ def phrase(fact, factors):
     return SIGNALS.get(fact.label, "contains the cited evidence for this lead")
 
 
-def pivots(query: SmartSearch, place, facts):
+def pivots(query: SmartSearch, place, facts, *, limit=2):
     base = {field: getattr(query, field) for field in ("first_name", "last_name", "full_name", "handle", "keyword")
             if getattr(query, field)}
     offers = {}
@@ -73,7 +73,7 @@ def pivots(query: SmartSearch, place, facts):
         except ValidationError:
             continue
         offers.setdefault(label, AnalystPivot(label=label, query=criteria, citation=citation(fact)))
-    return list(offers.values())[:2]
+    return list(offers.values())[:limit]
 
 
 def evidence_options(card):

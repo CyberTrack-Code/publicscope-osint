@@ -24,8 +24,8 @@ from httpcore._backends.auto import AutoBackend
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/3.1 (+https://github.com/CyberTrack-Code/publicscope-osint)"
-SEC_USER_AGENT = "PublicScope-OSINT/3.1"
+USER_AGENT = AGENT + "/4.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+SEC_USER_AGENT = AGENT + "/4.0"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
 HOSTS = frozenset({
     *SEC_HOSTS, "services9.arcgis.com",
@@ -33,13 +33,16 @@ HOSTS = frozenset({
     "api.github.com", "pub.orcid.org", "www.courtlistener.com", "api.gravatar.com", "dev.to",
     "en.wikipedia.org", "www.wikidata.org", "avatars.githubusercontent.com",
     "gravatar.com", "secure.gravatar.com", "www.gravatar.com",
-    "api.search.brave.com", "vgispublic.ocpafl.org",
+    "api.search.brave.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov", "egisportal.pinellas.gov",
 })
 ROUTES = {
     "www.sec.gov": r"/(?:files/company_tickers\.json|Archives/edgar/cik-lookup-data\.txt|Archives/edgar/data/[0-9]+/[0-9]{18}/[A-Za-z0-9_.-]+\.xml)",
     "data.sec.gov": r"/submissions/CIK[0-9]{10}\.json",
     "services9.arcgis.com": r"/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0/query",
     "vgispublic.ocpafl.org": r"/server/rest/services/Nearby_Amenities_MIL1/MapServer/14/query",
+    "gisweb.miamidade.gov": r"/arcgis/rest/services/MD_LandInformation/MapServer/24/query",
+    "gis.polkfl.gov": r"/hosting/rest/services/Accela/APO_Layer_Map/MapServer/7/query",
+    "egisportal.pinellas.gov": r"/portalagsfed/rest/services/Accela/AccelaMobile/MapServer/2/query",
     "npiregistry.cms.hhs.gov": r"/api/?",
     "www2.myfloridalicense.com": r"/sto/file_download/extracts/(?:lic08el|lic48auc|RE_rgn(?:[1-9]|10|12|13)|RealEstateCorpLicense)\.csv",
     "api.open.fec.gov": r"/v1/schedules/schedule_a/",
@@ -169,7 +172,7 @@ class RegistryClient:
             return USER_AGENT
         contact = os.environ.get("PUBLICSCOPE_SEC_CONTACT", "").strip()
         if re.fullmatch(r"[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", contact):
-            return f"{AGENT}/3.1 ({contact})"
+            return f"{SEC_USER_AGENT} ({contact})"
         return SEC_USER_AGENT
 
     def _cooldown(self, host, seconds, reason):

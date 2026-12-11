@@ -2,7 +2,7 @@
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .models import STATES, Record, SmartSearch, SparseSearch, folded
@@ -11,7 +11,15 @@ DATA = json.loads(Path(__file__).with_name("florida_geography.json").read_text(e
 VERSION = DATA["version"]
 ALIASES = {"ft lauderdale": "fort lauderdale", "ft myers": "fort myers", "st petersburg": "st. petersburg",
            "saint petersburg": "st. petersburg", "st augustine": "st. augustine", "saint augustine": "st. augustine",
-           "st cloud": "st. cloud", "ft pierce": "fort pierce", "saint cloud": "st. cloud"}
+           "st cloud": "st. cloud", "ft pierce": "fort pierce", "saint cloud": "st. cloud",
+           "st pete": "st. petersburg", "west palm": "west palm beach", "ft walton beach": "fort walton beach",
+           "saint augustine beach": "st. augustine beach", "st pete beach": "st. pete beach"}
+# Miami neighborhood GIS and the Miami-Dade District 5 city description. These
+# are parent-city search hints, never a determination of neighborhood boundaries.
+NEIGHBORHOODS = {
+    "brickell": "Miami", "little havana": "Miami", "wynwood": "Miami", "little haiti": "Miami",
+    "overtown": "Miami", "coconut grove": "Miami", "south beach": "Miami Beach",
+}
 
 
 def place_key(value: str) -> str:
@@ -22,6 +30,10 @@ def place_key(value: str) -> str:
 def county_key(value: str) -> str:
     key = folded(value).replace("-", " ").replace(".", "").removesuffix(" county")
     return {"dade": "miami dade", "saint johns": "st johns", "saint lucie": "st lucie"}.get(key, key)
+
+
+def county_matches(value: str, code: str, name: str) -> bool:
+    return not value or value in {code, code[2:]} or county_key(value) == county_key(name)
 
 
 # The DOR numbering predates the Miami-Dade rename. See the Florida DOR NAL
@@ -42,6 +54,7 @@ class Place:
     zip_code: str
     zctas: tuple[str, ...]
     state: str = "FL"
+    neighborhood: str = ""
 
     @property
     def scoped(self) -> bool:
@@ -94,7 +107,7 @@ def locality(query: SparseSearch | SmartSearch) -> Place:
         (name, code, tuple(zips))
         for _, name, counties, zips in DATA["places"] if place_key(name) == place_key(query.city)
         for code in counties
-        if (not query.county or query.county == code or county_key(query.county) == county_key(DATA["counties"][code]))
+        if county_matches(query.county, code, DATA["counties"][code])
         and (not query.zip_code or query.zip_code in zips and code in DATA["postal_counties"][query.zip_code])
     ]
     if not places:
@@ -135,11 +148,13 @@ def smart_locality(query: SmartSearch) -> Place:
     if not (city or county or zip_code):
         return Place("", "", "", "", (), state)
     if city:
-        return locality(SparseSearch(first_name="Lookup", city=city, county=county, state="FL", zip_code=zip_code))
+        parent = NEIGHBORHOODS.get(folded(city))
+        result = locality(SparseSearch(first_name="Lookup", city=parent or city, county=county, state="FL", zip_code=zip_code))
+        return replace(result, neighborhood=city) if parent else result
     if zip_code and zip_code not in DATA["postal_counties"]:
         raise LocalityError("This ZIP is absent from the pinned Florida Census ZCTAs. Use city and county instead.")
     matches = [(code, name) for code, name in DATA["counties"].items()
-               if (not county or county == code or county_key(county) == county_key(name))
+               if county_matches(county, code, name)
                and (not zip_code or code in DATA["postal_counties"][zip_code])]
     if len(matches) > 1:
         raise LocalityError("This ZIP spans possible jurisdictions. Enter the county name or FIPS.",

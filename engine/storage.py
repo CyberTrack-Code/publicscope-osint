@@ -235,24 +235,30 @@ class Storage:
 
         allowed = {identity(fact): fact for fact in facts}
         known_records = {fact.record_key for fact in candidate.facts}
+        def lookup(embedded):
+            if embedded.record_key not in known_records:
+                known_records.add(embedded.record_key)
+                related = db.execute("SELECT payload FROM entity_attributes WHERE query_id=? AND record_key=?",
+                                     (row[1], embedded.record_key)).fetchall()
+                for payload, in related:
+                    fact = Fact.model_validate_json(payload)
+                    if visible(fact):
+                        allowed[identity(fact)] = fact
+            return allowed.get(identity(embedded))
+
         graph = []
         for edge in candidate.graph:
-            citations = []
-            for embedded in edge.evidence:
-                if embedded.record_key not in known_records:
-                    known_records.add(embedded.record_key)
-                    related = db.execute("SELECT payload FROM entity_attributes WHERE query_id=? AND record_key=?",
-                                         (row[1], embedded.record_key)).fetchall()
-                    for payload, in related:
-                        fact = Fact.model_validate_json(payload)
-                        if visible(fact):
-                            allowed[identity(fact)] = fact
-                if citation := allowed.get(identity(embedded)):
-                    citations.append(citation)
+            citations = [cite for embedded in edge.evidence if (cite := lookup(embedded))]
             if len(citations) == len(edge.evidence):
                 graph.append(edge.model_copy(update={"evidence": citations}))
+        deduction = candidate.deduction
+        if deduction and not all(lookup(fact) for fact in (
+            *(pin.fact for pin in deduction.pins), *(move.fact for move in deduction.next_moves),
+            *(fact for item in (*deduction.narrative, *deduction.timeline, *deduction.threads) for fact in item.evidence),
+        )):
+            deduction = None
         if len(facts) == len(candidate.facts) and len(graph) == len(candidate.graph):
-            return candidate.model_copy(update={"graph": graph})
+            return candidate.model_copy(update={"graph": graph, "deduction": deduction})
         if not any(fact.label == "Name as reported" and fact.value == candidate.name for fact in facts):
             return None
         return candidate.model_copy(update={
@@ -261,6 +267,7 @@ class Storage:
             "handles": [str(fact.value).removeprefix("@") for fact in facts if fact.relation == "public-handle"],
             "reasons": ["Some evidence is withheld by current retention or export policy."],
             "ai_rank": None, "ai_signal_badge": None, "ai_rationale": None, "ai_citations": [], "next_best_pivots": [],
+            "deduction": None,
         })
 
     def read_discovery(self, run_id: str) -> SearchResult | None:
@@ -387,6 +394,23 @@ class Storage:
                     for fact in edge.evidence
                 )
                 lines.append(f"| {markdown_escape(edge.label)} · {markdown_escape(edge.target)} | {edge.strength} | {citations} |")
+            if case := candidate.deduction:
+                def cites(evidence):
+                    return "; ".join(f"{markdown_escape(fact.record_key)} · {markdown_escape(fact.label)}"
+                                     f" · <{fact.source.url}> · {fact.source.retrieved_at.isoformat()}" for fact in evidence)
+                lines.extend(["", "## Deductive case narrative", "", f"Confidence: {case.confidence}", ""])
+                lines.extend(f"- **{step.stage}** · {markdown_escape(step.explanation)} · {cites(step.evidence)}"
+                             for step in case.narrative)
+                lines.extend(["", "## Chronological timeline", ""])
+                lines.extend(f"- {event.date} ({event.precision}) · {markdown_escape(event.label)}"
+                             f"{' · ' + markdown_escape(event.detail) if event.detail else ''} · {cites(event.evidence)}"
+                             for event in case.timeline)
+                lines.extend(["", "## Deductive threads", ""])
+                lines.extend(f"- {thread.kind} · {markdown_escape(thread.explanation)} · {cites(thread.evidence)}"
+                             for thread in case.threads)
+                lines.extend(["", "## Investigative next moves", ""])
+                lines.extend(f"- {markdown_escape(move.label)}{' · <' + move.url + '>' if move.url else ''} · {cites([move.fact])}"
+                             for move in case.next_moves)
             lines.extend(["", "## Reference photo metadata", ""])
             if metadata:
                 lines.extend(f"- {markdown_escape(key.replace('_', ' ').title())} — {markdown_escape(value)}"
@@ -442,7 +466,8 @@ class Storage:
                     stream.write(contents)
                     stream.flush()
                     os.fsync(stream.fileno())
-                metadata = {**metadata, "attached_at": timestamp(), "comparison": "Manual visual comparison"}
+                metadata = {**metadata, "attached_at": timestamp(), "attachment_id": identifier,
+                            "source_url": "http://127.0.0.1:4319/api/photo-preview", "comparison": "Manual visual comparison"}
                 db.execute("INSERT OR REPLACE INTO reference_photos VALUES (?, ?, ?)", (entity, identifier, json.dumps(metadata)))
             committed = True
         finally:
@@ -454,6 +479,13 @@ class Storage:
             except OSError:
                 pass
         return metadata
+
+    def photo_evidence(self, entity: str) -> dict | None:
+        with self.connect() as db:
+            row = db.execute("SELECT file_id, metadata FROM reference_photos WHERE entity_id=?", (entity,)).fetchone()
+        if not row or not re.fullmatch(r"[a-f0-9]{32}", row[0]):
+            return None
+        return {"id": row[0], "attached_at": json.loads(row[1])["attached_at"]}
 
     def read_photo(self, entity: str) -> tuple[bytes, dict] | None:
         with self.connect() as db:

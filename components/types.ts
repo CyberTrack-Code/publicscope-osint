@@ -7,7 +7,7 @@ export type Source = {
   retrieval_url?: string | null;
   response_sha256?: string | null;
   retrieved_at: string;
-  kind: "official" | "open index" | "synthetic fixture";
+  kind: "official" | "open index" | "synthetic fixture" | "local attachment";
 };
 
 export type Factor = { label: string; weight: number };
@@ -44,6 +44,7 @@ export type IndexLead = { url: string; source: Source; provenance: Provenance };
 export type DiscoveryPlan = {
   id: string; variants: string[]; city: string; county: string; county_fips: string; zip_code: string; state: string;
   geography: string; recipients: { provider: string; fields: string }[];
+  neighborhood?: string;
 };
 export type DiscoveryProgress = { stage: string; outgoing: { hop: number; provider: string; url: string;
   state?: "queued" | "dispatched" }[]; leads: IndexLead[] };
@@ -60,6 +61,20 @@ export type GraphEdge = {
 
 export type AnalystCitation = { record_key: string; label: string; source: Source };
 export type AnalystPivot = { label: string; query: Record<string, string>; citation: AnalystCitation };
+export type InvestigativeMove = { label: string; query: Record<string, string>; url?: string | null; fact: Fact };
+export type TimelineEvent = { date: string; precision: "day" | "month" | "year"; label: string; detail: string; evidence: Fact[] };
+export type EvidencePin = { id: string; category: string; label: string; fact: Fact };
+export type DeductiveThread = {
+  kind: "confirmed" | "address" | "web" | "conflict" | "context"; left: string; right: string; explanation: string; evidence: Fact[];
+};
+export type DeductiveCase = {
+  confidence: DiscoveryStatus;
+  narrative: { stage: string; explanation: string; evidence: Fact[] }[];
+  timeline: TimelineEvent[];
+  pins: EvidencePin[];
+  threads: DeductiveThread[];
+  next_moves: InvestigativeMove[];
+};
 
 export type Candidate = {
   id: string;
@@ -77,6 +92,7 @@ export type Candidate = {
   ai_rationale?: string | null;
   ai_citations?: AnalystCitation[];
   next_best_pivots?: AnalystPivot[];
+  deduction?: DeductiveCase | null;
 };
 
 export type Coverage = {

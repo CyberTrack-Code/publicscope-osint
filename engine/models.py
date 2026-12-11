@@ -251,7 +251,7 @@ class EvidenceField(BaseModel):
     section: Literal["addresses", "properties", "businesses", "licenses", "finance", "indexes", "relationships", "identity"]
     label: Annotated[str, Field(min_length=1, max_length=100)]
     value: Scalar
-    relation: Literal["co-owner", "co-officer", "reported-relative", "reported-co-resident",
+    relation: Literal["co-owner", "co-officer", "co-grantee", "reported-relative", "reported-co-resident",
                       "organization", "co-filer", "practice-location", "public-handle", "published-website",
                       "published-profile", "public-avatar"] | None = None
 
@@ -378,6 +378,7 @@ class Candidate(BaseModel):
     ai_rationale: str | None = None
     ai_citations: list[AnalystCitation] = Field(default_factory=list)
     next_best_pivots: list[AnalystPivot] = Field(default_factory=list)
+    deduction: DeductiveCase | None = None
 
 
 class AnalystCitation(BaseModel):
@@ -390,6 +391,56 @@ class AnalystPivot(BaseModel):
     label: str
     query: dict[str, str]
     citation: AnalystCitation
+
+
+class TimelineEvent(BaseModel):
+    date: str
+    precision: Literal["day", "month", "year"]
+    label: str
+    detail: str = ""
+    evidence: Annotated[list[Fact], Field(min_length=1, max_length=2)]
+
+
+class EvidencePin(BaseModel):
+    id: str
+    category: str
+    label: str
+    fact: Fact
+
+
+class DeductiveThread(BaseModel):
+    kind: Literal["confirmed", "address", "web", "conflict", "context"]
+    left: str
+    right: str
+    explanation: str
+    evidence: Annotated[list[Fact], Field(min_length=2, max_length=4)]
+
+
+class DeductiveStep(BaseModel):
+    stage: Literal["Observe", "Hypothesize", "Cross-Examine", "Reconstruct"]
+    explanation: str
+    evidence: Annotated[list[Fact], Field(min_length=1, max_length=4)]
+
+
+class InvestigativeMove(BaseModel):
+    label: str
+    query: dict[str, str] = Field(default_factory=dict)
+    url: str | None = None
+    fact: Fact
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str | None) -> str | None:
+        return public_url(value) if value else None
+
+
+class DeductiveCase(BaseModel):
+    confidence: DiscoveryStatus
+    narrative: list[DeductiveStep]
+    timeline: list[TimelineEvent]
+    pins: list[EvidencePin]
+    threads: list[DeductiveThread]
+    next_moves: list[InvestigativeMove]
 
 
 class AnalystReport(BaseModel):

@@ -28,6 +28,9 @@ from .transport import Page, RegistryClient, UpstreamBlocked, UpstreamError, Ups
 SUNBIZ = "https://search.sunbiz.org"
 PARCEL = "https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0"
 ORANGE_PARCEL = "https://vgispublic.ocpafl.org/server/rest/services/Nearby_Amenities_MIL1/MapServer/14"
+MIAMI_PARCEL = "https://gisweb.miamidade.gov/arcgis/rest/services/MD_LandInformation/MapServer/24"
+POLK_PARCEL = "https://gis.polkfl.gov/hosting/rest/services/Accela/APO_Layer_Map/MapServer/7"
+PINELLAS_PARCEL = "https://egisportal.pinellas.gov/portalagsfed/rest/services/Accela/AccelaMobile/MapServer/2"
 CMS = "https://npiregistry.cms.hhs.gov"
 FL_ELECTIONS = "https://dos.elections.myflorida.com"
 GITHUB = "https://api.github.com"
@@ -161,7 +164,7 @@ async def edgar_ownership(client: RegistryClient, query: Search, cik: str, limit
             reports = fields("businesses", [
                 ("Issuer", root.findtext("./issuer/issuerName")), ("Filing form", forms[i]),
                 ("Officer title", owner.findtext("./reportingOwnerRelationship/officerTitle")),
-                ("Filing date", dates[i]), ("Accession number", accession),
+                ("Filing date", dates[i]), ("Accession number", accession), ("SEC reporting owner CIK", owner_id),
             ])
             co_filers = []
             for peer in owners:
@@ -263,7 +266,7 @@ def parse_npi(page: Page, query: Search) -> list[Record]:
         basic = row.get("basic") or {}
         name = " ".join(filter(None, (text(basic.get(key)) for key in ("first_name", "middle_name", "last_name"))))
         number = text(row.get("number"))
-        if not matching(query, name) or not re.fullmatch(r"\d{10}", number):
+        if not re.fullmatch(r"\d{10}", number) or (not isinstance(query, SmartSearch) and not matching(query, name)):
             continue
         addresses = objects(row.get("addresses") or [])
         practice = next((item for item in addresses if item.get("address_purpose") == "LOCATION"), {})
@@ -297,6 +300,21 @@ async def npi(client: RegistryClient, query: Search) -> list[Record]:
         "last_name": last, "use_first_name_alias": "True", "state": query.state, "limit": MAX_ROWS,
     })
     return parse_npi(page, query)
+
+
+async def smart_npi(client, query: SmartSearch, place: Place):
+    if not (query.given or query.surname or re.fullmatch(r"[0-9]{10}", query.keyword)):
+        return DiscoveryBatch(status="skipped", detail="Use a name or a ten-digit provider identifier.")
+    params = {"version": "2.1", "enumeration_type": "NPI-1", "use_first_name_alias": "False", "limit": MAX_ROWS}
+    if re.fullmatch(r"[0-9]{10}", query.keyword):
+        params["number"] = query.keyword
+    params.update({field: value for field, value in (
+        ("first_name", query.given), ("last_name", query.surname), ("city", place.name),
+        ("state", place.state), ("postal_code", place.zip_code),
+    ) if value})
+    rows = parse_npi(await client.get(f"{CMS}/api/", params=params), query)
+    return batch([Observation(row, "practice", 1, row.key) for row in rows
+                  if smart_criteria(query, row) and place.match(row, role="practice")], capped=len(rows) == MAX_ROWS)
 
 
 def parse_dbpr(page: Page, query: Search, specialty: str) -> list[Record]:
@@ -424,7 +442,8 @@ def github_profile(page: Page, row: dict) -> Record:
     return profile_record("GitHub public profiles", page, f"https://github.com/{login}", login,
                           text(row.get("name")), bio=row.get("bio"), location=row.get("location"),
                           website=row.get("blog"), avatar=row.get("avatar_url"),
-                          extra=(("GitHub username", login), ("Self-reported affiliation", row.get("company"))))
+                          extra=(("GitHub username", login), ("Self-reported affiliation", row.get("company")),
+                                 ("Profile created", row.get("created_at"))))
 
 
 async def gravatar(client: RegistryClient, query: Search) -> list[Record]:
@@ -676,6 +695,9 @@ PARCEL_FIELDS = "OBJECTID,PARCEL_ID,OWN_NAME,PHY_ADDR1,PHY_CITY,PHY_ZIPCD,CO_NO,
 DISCOVERY_SOURCES = {
     "parcel": ("Florida DOR · County parcel roll", PROPERTY, PARCEL),
     "orange-parcel": ("Orange County Property Appraiser", PROPERTY, ORANGE_PARCEL),
+    "miami-parcel": ("Miami-Dade County Property GIS", PROPERTY, MIAMI_PARCEL),
+    "polk-parcel": ("Polk County Property GIS", PROPERTY, POLK_PARCEL),
+    "pinellas-parcel": ("Pinellas County Property GIS", PROPERTY, PINELLAS_PARCEL),
     "dbpr": ("Florida DBPR", LICENSES, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"),
     "fec": ("Federal Election Commission", FINANCE, "https://www.fec.gov/data/receipts/individual-contributions/"),
     "sec": ("SEC EDGAR", CORPORATIONS, "https://www.sec.gov/edgar/search/"),
@@ -690,7 +712,21 @@ DISCOVERY_SOURCES = {
     "index": ("Public web search", INDEXES, "https://duckduckgo.com/"),
     "npi": ("CMS NPI Registry", LICENSES, CMS + "/search"),
     "sunbiz": ("Florida Sunbiz", CORPORATIONS, SUNBIZ + "/Inquiry/CorporationSearch/ByName"),
+    "faa-airmen": ("FAA Airmen", LICENSES, "https://aircraft.faa.gov/airmeninquiry/"),
+    "faa-aircraft": ("FAA Aircraft", LICENSES, "https://registry.faa.gov/aircraftinquiry/Search/NNumberInquiry"),
+    "fcc": ("FCC ULS", LICENSES, "https://www.fcc.gov/wireless/universal-licensing-system"),
 }
+
+COUNTY_PORTALS = {
+    "12009": ("Brevard", "https://www.bcpao.us/"), "12011": ("Broward", "https://bcpa.net/"),
+    "12031": ("Duval", "https://www.jacksonville.gov/departments/property-appraiser"),
+    "12057": ("Hillsborough", "https://www.hcpafl.org/"), "12071": ("Lee", "https://www.leepa.org/"),
+    "12086": ("Miami-Dade", "https://www.miamidade.gov/pa/"), "12095": ("Orange", "https://ocpaweb.ocpafl.org/"),
+    "12099": ("Palm Beach", "https://pbcpao.gov/"), "12103": ("Pinellas", "https://www.pcpao.gov/quick-search"),
+    "12105": ("Polk", "https://www.polkpa.org/"), "12127": ("Volusia", "https://vcpa.vcgov.org/"),
+}
+DISCOVERY_SOURCES.update({f"county-{code}": (f"{name} County Property Search", PROPERTY, url)
+                          for code, (name, url) in COUNTY_PORTALS.items()})
 
 
 def person_name(value: str, *, surname_leads=False) -> str:
@@ -980,6 +1016,101 @@ async def orange_parcels(client, query: SmartSearch, place: Place) -> DiscoveryB
             records.append(Observation(record, "parcel situs", 1, record.key))
     return batch(records, capped=bool(data.get("exceededTransferLimit")) or len(features) == 25,
                  detail="Orange County publishes situs and parcel identifier for this layer.")
+
+
+@dataclass(frozen=True)
+class CountyLayer:
+    provider: str
+    parcel: str
+    owners: tuple[str, ...]
+    mailing: tuple[str, ...]
+    street: tuple[str, ...]
+    city: str
+    zip_code: str
+    year: str = ""
+    object_id: str = "OBJECTID"
+    street_search: str = ""
+
+
+def pinellas_fields(*names):
+    return tuple("PGIS.PGIS.PAOGENERAL." + name for name in names)
+
+
+COUNTY_LAYERS = {
+    "12086": CountyLayer("miami-parcel", "FOLIO", ("TRUE_OWNER1", "TRUE_OWNER2", "TRUE_OWNER3"),
+                         ("TRUE_MAILING_ADDR1", "TRUE_MAILING_ADDR2", "TRUE_MAILING_ADDR3", "TRUE_MAILING_CITY",
+                          "TRUE_MAILING_STATE", "TRUE_MAILING_ZIP_CODE"), ("TRUE_SITE_ADDR",),
+                         "TRUE_SITE_CITY", "TRUE_SITE_ZIP_CODE", "ASSESSMENT_YEAR_CUR"),
+    "12105": CountyLayer("polk-parcel", "PARCELID", ("NAME",), ("MAIL_ADDR_1", "MAIL_ADDR_2", "MAIL_ADDR_3", "MAIL_ZIP"),
+                         ("PROP_ADRNO", "PROP_ADRDIR", "PROP_ADRSTR", "PROP_ADRSUF", "PROP_UNITNO"),
+                         "PROP_CITY", "PROP_ZIP", street_search="PROP_ADRSTR"),
+    "12103": CountyLayer("pinellas-parcel", pinellas_fields("PIN_NUM")[0], pinellas_fields("OWNER1", "OWNER2"),
+                         pinellas_fields("OWNADD_1", "OWNADD_2", "OWNCITY", "OWNSTATE", "OWNZIP"),
+                         pinellas_fields("SITE_NUM", "SITE_ST"), *pinellas_fields("SITE_CITY", "SITE_ZIP"),
+                         object_id="PGIS.PGIS.Parcels.OBJECTID", street_search=pinellas_fields("SITE_ST")[0]),
+}
+
+
+async def county_parcels(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
+    layer = COUNTY_LAYERS[place.fips]
+    provider, _, endpoint = DISCOVERY_SOURCES[layer.provider]
+    clauses = []
+    if place.name:
+        clauses.append(f"UPPER({layer.city})='{sql_literal(place.name)}'")
+    if place.zip_code:
+        clauses.append(f"{layer.zip_code} LIKE '{place.zip_code}%'")
+    if query.surname or query.given:
+        tokens = (query.surname,) if query.surname else query.variants()
+        clauses.append("(" + " OR ".join(f"UPPER({owner}) LIKE '%{sql_literal(token)}%'" for owner in layer.owners
+                                        for token in tokens) + ")")
+    if query.keyword:
+        term = sql_literal(query.keyword)
+        street = layer.street_search or layer.street[0]
+        search = (layer.parcel, street, *layer.owners)
+        # Whole street input is verified against the assembled street; query the street-name field by token.
+        clauses.append("(" + " OR ".join(f"UPPER({field}) LIKE '%{term}%'" for field in search)
+                       + (f" OR UPPER({street}) LIKE '%{term.split()[1]}%'" if len(layer.street) > 1
+                          and len(term.split()) >= 2 and term.split()[0].isdigit() else "") + ")")
+    if not (query.surname or query.given or query.keyword):
+        return DiscoveryBatch(status="skipped", detail="Use a name, street, or parcel identifier.")
+    columns = (layer.object_id, layer.parcel, *layer.owners, *layer.street, layer.city, layer.zip_code, *layer.mailing)
+    if layer.year:
+        columns += (layer.year,)
+    page = await client.get(endpoint + "/query", params={"where": " AND ".join(clauses), "outFields": ",".join(columns),
+        "returnGeometry": "false", "orderByFields": f"{layer.object_id} ASC", "resultRecordCount": 25, "f": "json"})
+    data = page.json()
+    features = objects(data.get("features"), limit=25)
+    records = []
+    for feature in features:
+        row = feature.get("attributes") or {}
+        parcel, oid = text(row.get(layer.parcel)), row.get(layer.object_id)
+        if not parcel or type(oid) is not int or oid < 0:
+            continue
+        owners = [(column, text(row.get(column))) for column in layer.owners if safe_street(text(row.get(column)))]
+        for slot, (column, label) in enumerate(owners or [("", "")]):
+            canonical_name = person_name(label, surname_leads=True)
+            if canonical_name and not smart_criteria(query.model_copy(update={"keyword": ""}),
+                                                     Record(key="", source=source(provider, page), name=canonical_name)):
+                canonical_name = person_name(label)
+            name = canonical_name or (label or parcel if query.keyword else "")
+            if not name:
+                continue
+            origin = source(provider, page, url=f"{endpoint}/{oid}?f=json")
+            properties = fields("properties", [("Parcel ID", parcel), ("Roll year", row.get(layer.year)),
+                                                 ("Owner on tax roll", label)])
+            mailing = safe_street(", ".join(filter(None, (text(row.get(field)) for field in layer.mailing))))
+            peers = tuple(entry("relationships", "Co-owner on tax roll", peer, "co-owner")
+                          for field, peer in owners if field != column and peer != label)
+            record = Record(key=f"{layer.provider}:{oid}:{slot}", source=origin, name=name, reported_name=label,
+                            subject_kind="person" if canonical_name else "organization" if label else "parcel",
+                            county=place.county, state="FL", city=text(row.get(layer.city)), zip_code=text(row.get(layer.zip_code)),
+                            address=safe_street(" ".join(filter(None, (text(row.get(field)) for field in layer.street)))),
+                            address_kind="parcel",
+                            fields=(*properties, *fields("addresses", [("Owner mailing address on roll", mailing)]), *peers))
+            if smart_criteria(query, record) and place.match(record, role="parcel situs"):
+                records.append(Observation(record, "parcel situs", 1, record.key))
+    return batch(records[:50], capped=len(records) > 50 or len(features) == 25 or bool(data.get("exceededTransferLimit")),
+                 detail="Bounded county GIS report. Situs, mailing address and ownership fields retain separate roles.")
 
 
 DBPR_RE_REGIONS = (
