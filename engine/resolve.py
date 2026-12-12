@@ -343,7 +343,10 @@ def smart_criteria(query: SmartSearch, record: Record) -> bool:
                 expected_suffix and suffix and expected_suffix != suffix
             ):
                 return False
-    if not (query.given or query.surname or query.keyword or exact_handle):
+    if query.handle and not exact_handle and not (query.given or query.surname or query.keyword):
+        return False
+    if not (query.given or query.surname or query.keyword or exact_handle or query.city or query.county
+            or query.state or query.zip_code or query.locality):
         return False
     if query.keyword:
         keyword = normalized(query.keyword)
@@ -445,7 +448,7 @@ def sparse_factors(query: SparseSearch | SmartSearch, place: Place, row: Observa
             direct.append(("Exact publisher handle", 25))
         if query.keyword and smart_criteria(query, row.record):
             direct.append(("Publisher field contains keyword", 15))
-    if row.hop == 3:
+    if row.hop == 3 and not row.standalone:
         return [Factor(label=f"Inherited context: {label}", weight=weight * multiplier // 10) for label, weight in direct]
     if corroborated and row is not seed:
         direct.append(("Direct subject evidence", 25))
@@ -468,6 +471,12 @@ DISCOVERY_LOCATORS = {
         "Latest deed instrument": "attributes/CLERK_NO1", "Earlier deed instrument": "attributes/CLERK_NO2"},
     "Orange County Property Appraiser": {"Parcel ID": "attributes/PARCEL", "Reported city": "attributes/SITUS_CITY",
         "Reported ZIP": "attributes/SITUS_ZIP", "Parcel situs": "attributes/SITUS", "Deeded area (sq ft)": "attributes/DEEDED_SQFT",
+        "Reported county": "publisher service jurisdiction", "Reported state": "publisher service jurisdiction"},
+    "Palm Beach County Property Appraiser": {"Parcel ID": "attributes/PARID", "Reported city": "attributes/MUNICIPALITY or ZIP_CITY",
+        "Reported ZIP": "attributes/ZIP_CODE", "Parcel situs": "attributes/SITE_ADDR_STR",
+        "Name as reported": "attributes/OWNER_NAME1 or OWNER_NAME2", "Owner on tax roll": "attributes/OWNER_NAME1 or OWNER_NAME2",
+        "Co-owner on tax roll": "attributes/OWNER_NAME1 or OWNER_NAME2",
+        "Owner mailing address on roll": "attributes/PADDR1 + PADDR2 + PADDR3 + CITYNAME + STATE + ZIP1",
         "Reported county": "publisher service jurisdiction", "Reported state": "publisher service jurisdiction"},
     "Florida DBPR": {"Name as reported": "CSV column 3", "Reported city": "CSV column 9", "Reported state": "CSV column 10",
         "Reported ZIP": "CSV column 11", "Mailing address": "CSV columns 6-8", "DBPR license number": "CSV column 21 or 13",
@@ -526,18 +535,18 @@ def sparse_cards(query: SparseSearch | SmartSearch, place: Place, rows: list[Obs
                  blocked: set[str], duplicates=None) -> list[tuple[Candidate, list[Record]]]:
     bundles = []
     roots = {row.record.key: row for row in rows if row.hop == 1}
-    subjects = [row for row in rows if row.hop < 3]
+    subjects = [row for row in rows if row.hop < 3 or row.standalone]
     for group in paired_components(subjects):
         group.sort(key=lambda row: (seed_order.get(row.record.key, len(seed_order)), row.record.key))
         anchor = group[0]
         group_keys = {item.record.key for item in group}
         proved = len(group) > 1 and any(item.hop == 1 for item in group)
-        inherited = [item for item in rows if item.hop == 3 and item.parent in group_keys]
+        inherited = [item for item in rows if item.hop == 3 and not item.standalone and item.parent in group_keys]
         reasons = []
         if anchor.record.key in blocked:
             reasons.append("No pivot: equally ranked seeds straddle the branch cap.")
-        if anchor.parent and anchor.parent in roots:
-            reasons.append("Separate provider observation from a name pivot. Identity remains unlinked.")
+        if anchor.parent and (anchor.parent in roots or anchor.standalone):
+            reasons.append("Separate provider observation from a research pivot. Identity remains unlinked.")
         if isinstance(query, SmartSearch) and anchor.hop == 1 and place.scoped and not place.match(anchor.record, role=anchor.role):
             reasons.append("The publisher record does not verify the requested locality.")
         if isinstance(query, SmartSearch) and query.handle and not anchor.record.handle:
@@ -548,7 +557,7 @@ def sparse_cards(query: SparseSearch | SmartSearch, place: Place, rows: list[Obs
         facts = []
         for item in (*group, *inherited):
             row_factors = sparse_factors(query, place, item, anchor, proved)
-            for factor in row_factors if item.hop < 3 else ():
+            for factor in row_factors if item.hop < 3 or item.standalone else ():
                 key = "given" if factor.label == "Literal given name" or factor.label.startswith("Selected alias:") else factor.label
                 if key not in factors or factors[key].weight < factor.weight:
                     factors[key] = factor

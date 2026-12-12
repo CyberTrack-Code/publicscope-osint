@@ -32,7 +32,7 @@ async function controlContrast(control: ReturnType<Page["locator"]>) {
 test("analyst ranking, one-click pivot and interactive contrast", async ({ page }) => {
   await page.goto("/");
   const analyst = page.getByRole("combobox", { name: "AI Analyst Mode" });
-  await expect(analyst).toHaveValue("offline");
+  await expect(analyst).toHaveValue("auto");
   const contrast = [await controlContrast(analyst)];
   await searchSample(page);
   const top = page.getByRole("article").first();
@@ -116,7 +116,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     await conflict.focus();
     await page.keyboard.press("Enter");
     const drawer = page.getByRole("dialog");
-    await expect(drawer.getByText("Additional edge citations")).toBeVisible();
+    await expect(drawer.getByText("Additional citations")).toBeVisible();
     await expect(drawer.getByText("Cora Jane Meridian", { exact: false }).first()).toBeVisible();
     await expect(drawer.getByRole("link", { name: "PK-L-43" })).toHaveAttribute("href", "https://publicscope-fixture.invalid/dbpr/PK-L-43");
     await page.keyboard.press("Escape");
@@ -383,6 +383,8 @@ test("keyboard search, accessibility scans, and reduced transparency", async ({ 
   await expect(page.locator(".search.surface")).toHaveCSS("backdrop-filter", "none");
   const field = page.getByRole("textbox", { name: "First name", exact: true });
   for (let index = 0; index < 4; index++) await page.keyboard.press("Tab");
+  await expect(page.getByRole("textbox", { name: "Ask or Search Anything" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
   await page.keyboard.type("Bob");
   await page.getByRole("textbox", { name: "City", exact: true }).fill("Boca Raton");
@@ -516,3 +518,68 @@ for (const width of [320, 1440]) {
     expect(dossier.candidate.ai_rank).toBe(1);
   });
 }
+for (const [width, height] of [[320, 800], [1440, 900]]) {
+  test(`keyless Boynton command, three-hop briefing and provenance at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const outbound: string[] = [];
+    page.on("request", request => {
+      if (!request.url().startsWith("http://127.0.0.1:4319/")) outbound.push(request.url());
+    });
+    await page.goto("/");
+    await expect(page.getByText("Built-In AI Strategist Active — Add OPENAI_API_KEY anytime for live GPT-6.1 Terra synthesis")).toBeVisible();
+    const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
+    await command.fill(width === 320 ? "Boynton" : "Alex in Boynton");
+    await command.press("Enter");
+    const plan = page.getByRole("region", { name: "AI query interpretation" });
+    await expect(plan.getByText("Boynton Beach, Palm Beach County, FL")).toBeVisible();
+    await expect(plan.getByText("County FIPS 12099")).toBeVisible();
+    await plan.getByText("Research plan", { exact: true }).click();
+    await expect(plan.getByText(/ZIP search hints.*33437/)).toBeVisible();
+    await expect(plan.getByText("Property records", { exact: true })).toBeVisible();
+    const briefing = page.getByRole("region", { name: "AI Executive Intelligence Briefing" });
+    const claim = briefing.locator(".briefing-claim").first();
+    await expect(claim).toBeVisible();
+    expect(await controlContrast(claim)).toBeGreaterThanOrEqual(7);
+    expect(await controlContrast(page.locator(".strategist-status"))).toBeGreaterThanOrEqual(7);
+    await spacing(page, ".research-chips", "li");
+    await spacing(page, ".briefing-follow", "button");
+    await expect(page.getByText("Autonomous follow-ups")).toBeVisible();
+    await page.getByText("Autonomous follow-ups").click();
+    await expect(page.getByRole("button", { name: /^Hop 2/ }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Hop 3/ }).first()).toBeVisible();
+    await claim.click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("time").first()).toHaveText("2026-12-08 00:00:00 UTC");
+    await expect(drawer.getByRole("link").first()).toHaveAttribute("href", /^https:\/\/publicscope-fixture\.invalid\//);
+    await expect(drawer.getByText("Record ID", { exact: true }).locator("..")).toContainText("BB-");
+    await page.keyboard.press("Escape");
+    await expect(claim).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const follow = briefing.getByRole("button", { name: /What does the roll publish/ }).first();
+    await expect(follow).toBeVisible();
+    const pivot = page.waitForRequest(request => request.url().endsWith("/api/research-plan") && !!request.postDataJSON().keyword);
+    await follow.click();
+    expect((await pivot).postDataJSON().county).toBe("12099");
+    expect(outbound).toEqual([]);
+  });
+}
+
+test("provider status distinguishes configuration from a successful OpenAI response", async ({ page }) => {
+  await page.route("**/api/discovery-options", route => route.fulfill({ json: {
+    aliases: {}, openai_configured: true, openai_model: "gpt-6.1-terra",
+  } }));
+  await page.route("**/api/research-plan", async route => {
+    const response = await route.fetch();
+    const plan = await response.json();
+    plan.research.strategist = "openai";
+    await route.fulfill({ response, json: plan });
+  });
+  await page.goto("/");
+  await expect(page.getByText("OpenAI GPT-6.1 Terra configured")).toBeVisible();
+  const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
+  await command.fill("Boynton");
+  await command.press("Enter");
+  await expect(page.getByText("OpenAI GPT-6.1 Terra Connected")).toBeVisible();
+  await expect(page.getByRole("region", { name: "AI Executive Intelligence Briefing" })).toBeVisible();
+});

@@ -46,7 +46,7 @@ test("exactly six implementation council slots retain order and stop at 25", () 
 test("public-index shortcuts are manually opened with fixed sites and quoted preview terms", () => {
   const links = indexShortcuts('Taylor O\'River" site:unsafe.invalid', "Boca Raton");
   assert.equal(links.length, 13);
-  assert.deepEqual(links.map(link => link.label), ["Local news", "South Florida local news", "Business directories",
+  assert.deepEqual(links.map(link => link.label), ["Local news", "South Florida local news", "Sunbiz business search",
     "County clerk directory", "County recorded documents", "LinkedIn", "Instagram", "X",
     "Facebook", "YouTube", "GitHub", "TikTok", "Reddit"]);
   for (const link of links) {
@@ -56,6 +56,17 @@ test("public-index shortcuts are manually opened with fixed sites and quoted pre
     assert.match(link.terms, /^"[^":]+" "Boca Raton" site:[a-z.]+$/);
   }
   assert.match(indexShortcuts("@example", "")[0].terms, /^"@example" site:/);
+});
+
+test("Palm Beach command launchers keep clerk and social searches operator-opened", () => {
+  const links = indexShortcuts("Alex", "Boynton Beach", "Palm Beach");
+  assert.equal(links.find(link => link.label === "County recorded documents").terms,
+    '"Alex" "Boynton Beach" site:mypalmbeachclerk.com');
+  assert.equal(links.find(link => link.label === "Sunbiz business search").terms,
+    '"Alex" "Boynton Beach" site:search.sunbiz.org');
+  assert.equal(links.find(link => link.label === "Instagram").terms,
+    '"Alex" "Boynton Beach" site:instagram.com');
+  assert.equal(indexShortcuts("", "Boynton Beach", "Palm Beach")[0].terms, '"Boynton Beach" site:wusf.org');
 });
 
 test("official social matrix URLs preserve the search and reject path injection", () => {

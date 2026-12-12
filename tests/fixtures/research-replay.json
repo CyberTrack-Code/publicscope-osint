@@ -1,0 +1,19 @@
+{
+  "cases": [
+    {
+      "id": "boynton-public-records",
+      "seed": [
+        {"id":"BB-PAPA-001","publisher":"palm-beach-parcel","name":"Alex Rowan Fenford","city":"Boynton Beach","county":"Palm Beach","zip":"33426","address":"19 Example Fern Way","parcel":"SYNTH-PBC-001","role":"parcel situs","observed":"2024"},
+        {"id":"BB-DBPR-004","publisher":"dbpr","name":"Alex Rowan Fenford","city":"Boynton Beach","county":"Palm Beach","zip":"33426","address":"19 Example Fern Way","role":"owner mailing","issued":"2021-04-09","authority":["DBPR-RE","SYNTH-RE-004"]},
+        {"id":"BB-DBPR-018","publisher":"dbpr","name":"Alexander Juniper Ternmere","city":"Boynton Beach","county":"Palm Beach","zip":"33435","address":"25 Example Palm Lane","role":"owner mailing","issued":"2020-07"}
+      ],
+      "corroborate": [
+        {"id":"BB-DOR-012","publisher":"parcel","trigger":"BB-PAPA-001","name":"Alex Rowan Fenford","city":"Boynton Beach","county":"Palm Beach","zip":"33426","address":"19 Example Fern Way","parcel":"SYNTH-PBC-001","role":"parcel situs","observed":"2025"},
+        {"id":"BB-ORCID-013","publisher":"orcid","trigger":"BB-DBPR-004","name":"Alex Rowan Fenford","orcid":"0000-0000-0000-0000"}
+      ],
+      "expand": [
+        {"id":"BB-ORCID-PERSON-013","publisher":"orcid","trigger":"BB-ORCID-013","name":"Alex Rowan Fenford","orcid":"0000-0000-0000-0000","handle":"0000-0000-0000-0000","observed":"2025-02-08"}
+      ]
+    }
+  ]
+}

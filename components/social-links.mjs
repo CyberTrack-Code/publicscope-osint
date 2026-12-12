@@ -36,17 +36,18 @@ const indexSites = [
   ["TikTok", "tiktok.com"], ["Reddit", "reddit.com"],
 ];
 
-export function indexShortcuts(name, city) {
+export function indexShortcuts(name, city, county = "") {
   const phrase = value => value.normalize("NFKC").replace(/[^\p{L}\p{M}\p{N} .,'’&/-]/gu, " ")
     .trim().split(/\s+/).filter(Boolean).join(" ");
-  const subject = /^@[a-z\d][a-z\d._-]{0,38}$/i.test(name) ? name : phrase(name);
-  const locality = phrase(city);
+  const subject = (/^@[a-z\d][a-z\d._-]{0,38}$/i.test(name) ? name : phrase(name)) || phrase(city || county);
+  const locality = phrase(city || county);
   if (!subject) return [];
-  const quoted = locality ? `"${subject}" "${locality}"` : `"${subject}"`;
+  const quoted = locality && locality.toLowerCase() !== subject.toLowerCase() ? `"${subject}" "${locality}"` : `"${subject}"`;
   return [["Local news", "site:wusf.org"], ["South Florida local news", "site:wlrn.org"],
-    ["Business directories", "site:search.sunbiz.org"], ["County clerk directory", "site:flclerks.com"],
-    ["County recorded documents", `site:${locality.toLowerCase().includes("miami") ? "miamidadeclerk.gov" :
-      locality.toLowerCase().includes("broward") || locality.toLowerCase().includes("fort lauderdale") ? "broward.org" :
+    ["Sunbiz business search", "site:search.sunbiz.org"], ["County clerk directory", "site:flclerks.com"],
+    ["County recorded documents", `site:${county.toLowerCase() === "palm beach" ? "mypalmbeachclerk.com" :
+      locality.toLowerCase().includes("miami") ? "miamidadeclerk.gov" :
+      county.toLowerCase() === "broward" || locality.toLowerCase().includes("fort lauderdale") ? "browardclerk.org" :
       "myfloridacounty.com"}`],
     ...indexSites.map(([label, domain]) => [label, `site:${domain}`])].map(([label, filter]) => {
     const terms = `${quoted} ${filter}`;

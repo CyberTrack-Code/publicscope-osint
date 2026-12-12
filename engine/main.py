@@ -14,9 +14,11 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .ai_ranker import analyze
+from .ai_strategist import plan_research
 from .discovery import Discovery, PlanMissing, RunBusy
 from .geography import LocalityError
-from .models import ALIASES, Search, SearchResult, SmartSearch, SparseSearch
+from .model_provider import OPENAI_MODEL, openai_configured
+from .models import ALIASES, ResearchRequest, Search, SearchResult, SmartSearch, SparseSearch
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
 from .registries import Registries
 from .resolve import resolve
@@ -143,16 +145,27 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     @app.post("/discovery-options")
     async def discovery_options(request: Request):
         await parse_request(request, EmptyRequest)
-        return {"aliases": ALIASES, "live": app.state.discovery.live}
+        return {"aliases": ALIASES, "live": app.state.discovery.live, "openai_configured": openai_configured(),
+                "openai_model": os.getenv("PUBLICSCOPE_OPENAI_MODEL", "").strip() or OPENAI_MODEL}
 
     @app.post("/discovery-plan")
     @app.post("/smart-plan")
+    @app.post("/research-plan")
     async def discovery_plan(request: Request):
-        query = await parse_request(request, SmartSearch if request.url.path == "/smart-plan" else SparseSearch)
+        model = {"/smart-plan": SmartSearch, "/research-plan": ResearchRequest}.get(request.url.path, SparseSearch)
+        query = await parse_request(request, model)
         try:
+            if isinstance(query, ResearchRequest):
+                if app.state.live.locked():
+                    raise RunBusy()
+                async with app.state.live:
+                    parsed, place, plan = await plan_research(query)
+                    return app.state.discovery.prepare(parsed, place=place, research=plan)
             return app.state.discovery.prepare(query)
         except LocalityError as error:
             return JSONResponse({"detail": str(error), "localities": error.options}, status_code=422)
+        except ValidationError:
+            raise HTTPException(422, "Review conflicting or invalid structured filters.") from None
         except PermissionError as error:
             raise HTTPException(403, str(error)) from None
         except RunBusy:

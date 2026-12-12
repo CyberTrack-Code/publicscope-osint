@@ -61,7 +61,7 @@ def test_edgar_custom_agent_on_policy_index_submissions_and_archives(monkeypatch
         </ownershipDocument>""")
 
     record, = run_with_transport(edgar, handler, QUERY.model_copy(update={"keyword": "HERON"}))
-    assert len(trace) == 5 and {user_agent for _, _, user_agent in trace} == {"PublicScope-OSINT/4.0 (research@example.invalid)"}
+    assert len(trace) == 5 and {user_agent for _, _, user_agent in trace} == {"PublicScope-OSINT/5.0 (research@example.invalid)"}
     assert record.name == "Valefinch, Robert Miles"
     assert record.reported_name == "Valefinch Robert Miles"
     assert record.source.url.endswith("/form4.xml") and record.source.response_sha256

@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import json
-import os
 import re
 
-import httpx
 from pydantic import ValidationError
 
 from .models import AnalystCitation, AnalystPivot, SmartSearch
-from .transport import PublicNetwork
+from .model_provider import MODEL_FAILURES, ORDINAL_ARRAY, model_json, selected_provider
 
 LIMIT = 16
 LOCATION_FIELDS = {"Reported city", "Reported county", "Reported state", "Reported ZIP"}
@@ -99,46 +96,12 @@ def validate_choice(data, options):
 
 
 async def provider_choice(mode, options, profiles):
-    headers = {}
-    transport = httpx.AsyncHTTPTransport(trust_env=False, retries=0)
-    if mode == "ollama":
-        model = os.getenv("PUBLICSCOPE_OLLAMA_MODEL", "gemma4")
-        # Explicit loopback mode must not resolve to Ollama's hosted models.
-        if not re.fullmatch(r"[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)?", model) or "cloud" in model.casefold():
-            raise ValueError("A locally installed Ollama model is required")
-        endpoint = "http://127.0.0.1:11434/api/chat"
-        configuration = {"format": "json", "stream": False, "options": {"num_predict": 400, "temperature": 0}}
-    else:
-        key = os.getenv("OPENROUTER_API_KEY", "").strip()
-        model = os.getenv("PUBLICSCOPE_OPENROUTER_MODEL", "").strip()
-        if not key or not model.endswith(":free"):
-            raise ValueError("An OpenRouter key and explicit free model are required")
-        endpoint = "https://openrouter.ai/api/v1/chat/completions"
-        transport._pool._network_backend = PublicNetwork()
-        headers = {"Authorization": f"Bearer {key}"}
-        configuration = {"max_tokens": 400, "temperature": 0,
-                         "provider": {"data_collection": "deny", "allow_fallbacks": False,
-                                      "max_price": {"prompt": 0, "completion": 0}}}
-    messages = [{
-        "role": "system", "content": "Rank only the provided candidates within equal evidence tiers. "
-        "Choose their most useful cited signal. Return only JSON with keys order and evidence. "
-        "order is a permutation of every candidate's zero-based index; evidence is one zero-based "
-        "option per candidate in original input order. Do not return text or add facts."
-    }, {
-        "role": "user", "content": json.dumps(profiles, separators=(",", ":"))
-    }]
-    async with httpx.AsyncClient(transport=transport, follow_redirects=False, trust_env=False,
-                                 timeout=httpx.Timeout(5), headers=headers) as client:
-        async with client.stream("POST", endpoint, json={"model": model, "messages": messages, **configuration}) as response:
-            response.raise_for_status()
-            body = bytearray()
-            async for chunk in response.aiter_bytes(4096):
-                body.extend(chunk)
-                if len(body) > 65_536:
-                    raise ValueError("Analyst response exceeds limit")
-    payload = json.loads(body)
-    reply = payload["message"] if mode == "ollama" else payload["choices"][0]["message"]
-    return validate_choice(json.loads(reply["content"]), options)
+    reply = await model_json(mode, "publicscope_evidence_ranking",
+        "Rank only the provided candidates within equal evidence tiers. Choose their most useful cited signal. "
+        "Return JSON with keys order and evidence. Order is a permutation of every candidate's zero-based index. "
+        "Evidence is one zero-based option per candidate in original input order. Do not add facts.",
+        profiles, {"order": ORDINAL_ARRAY, "evidence": ORDINAL_ARRAY})
+    return validate_choice(reply, options)
 
 
 async def analyze(query, place, cards, status, *, allow_provider=True, choose=provider_choice):
@@ -148,7 +111,8 @@ async def analyze(query, place, cards, status, *, allow_provider=True, choose=pr
     options = [profiles[i][1] for i in indices]
     model_order, choices = {}, {}
     mode = "offline"
-    if requested != "offline" and allow_provider and indices:
+    provider = selected_provider(requested)
+    if provider and allow_provider and indices:
         # Only hard-coded categories and aggregate values leave the worker.
         # Record keys, names, query strings, URLs, photos and FEC rows stay local.
         compact = [
@@ -158,12 +122,12 @@ async def analyze(query, place, cards, status, *, allow_provider=True, choose=pr
         ]
         try:
             async with asyncio.timeout(6):
-                order, evidence = await choose(requested, options, compact)
+                order, evidence = await choose(provider, options, compact)
             order, evidence = validate_choice({"order": order, "evidence": evidence}, options)
             model_order = {indices[i]: rank for rank, i in enumerate(order)}
             choices = dict(zip(indices, evidence, strict=True))
-            mode = requested
-        except (httpx.HTTPError, TimeoutError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
+            mode = provider
+        except MODEL_FAILURES:
             pass
     def priority(index):
         candidate = cards[index][0]
@@ -200,4 +164,4 @@ async def analyze(query, place, cards, status, *, allow_provider=True, choose=pr
         candidate.next_best_pivots = pivots(query, place, facts) if all(map(permitted, facts)) else []
     unranked = len(cards) + 1
     cards.sort(key=lambda pair: pair[0].ai_rank or unranked)
-    return {"requested": requested, "used": mode, "fallback": requested != mode}
+    return {"requested": requested, "used": mode, "fallback": (provider or ("openai" if requested == "openai" else "offline")) != mode}

@@ -50,6 +50,21 @@ button, a, summary, input, select { -webkit-tap-highlight-color: transparent; }
 h1 { margin: 5px 0 5px; font-size: clamp(2rem, 4.2vw, 3.85rem); line-height: 1.11; letter-spacing: -.055em; font-weight: 750; }
 .intro > p:last-child { font-size: 1.025rem; color: var(--muted); }
 .search { padding: 24px; }
+.command { display: grid; gap: 8px; margin-bottom: 16px; }
+.command-field { font-size: 1rem; }
+.strategist-status { justify-self: start; padding: 6px 10px; border: 1px solid #86abc3; border-radius: 9px;
+  background: #e3f3fe; color: var(--ink); font-size: .82rem; overflow-wrap: anywhere; }
+.query-interpretation { display: grid; gap: 8px; margin-bottom: 16px; overflow-wrap: anywhere; }
+.query-interpretation h2 { font-size: 1rem; }
+.research-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.research-chips li { padding: 5px 9px; border-radius: 9px; background: #e3f3fe; color: var(--ink); font-size: .85rem; }
+.briefing { margin: 0 0 16px; }
+.briefing-lines { display: grid; gap: 8px; }
+.briefing-claim { display: inline-block; text-align: start; padding: 6px 4px; border: 0; background: #fff;
+  color: #073e65; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.briefing-follow { display: grid; gap: 8px; }
+.briefing-pivot { display: flex; flex-wrap: wrap; gap: 8px; }
+.briefing-pivot .button { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
 fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
 .search-primary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .field { display: grid; min-width: 0; gap: 5px; font-size: .86rem; font-weight: 700; }
@@ -57,6 +72,7 @@ fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
   width: 100%; min-width: 0; min-height: 46px; padding: 9px 11px; border: 1px solid #6e8ca6;
   border-radius: 11px; color: var(--ink); background: var(--field); font-size: .95rem; font-weight: 500;
 }
+.command-field input { min-height: 58px; font-size: 1rem; }
 input::placeholder { opacity: 1; color: #243d54; }
 .advanced { margin: 10px 0 12px; }
 .advanced summary { min-height: 38px; padding: 8px 2px; width: fit-content; font-size: .86rem; font-weight: 700; color: #174567; }

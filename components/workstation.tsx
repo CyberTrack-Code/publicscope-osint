@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { DossierTools } from "./dossier-tools";
-import { CasePanels } from "./evidence-board";
+import { Briefing, CasePanels } from "./evidence-board";
 import { indexShortcuts } from "./social-links.mjs";
 import { readSearchStream } from "./search-stream.mjs";
 import type { AnalystMode, AnalystPivot, Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
@@ -57,7 +57,8 @@ const statuses: Record<DiscoveryStatus, string> = {
   "abstained no-match": "Abstained · no match",
 };
 const analystLabels = {
-  offline: "Offline Analyst", ollama: "Local Ollama", openrouter: "OpenRouter",
+  auto: "Automatic", offline: "Built-In AI Strategist", openai: "OpenAI",
+  ollama: "Local Ollama", openrouter: "OpenRouter",
 };
 const summaryGroups = [
   ["Parcels", row => row.family === "Property"],
@@ -97,7 +98,7 @@ function Inspector({ fact, related, dismiss }: { fact: Fact; related: Fact[]; di
       <dl className="source-fields">
         <div><dt>Registry</dt><dd>{fact.source.provider}</dd></div>
         <div><dt>Evidence type</dt><dd>{fact.source.kind}</dd></div>
-        <div><dt>Record ID</dt><dd>{fact.record_key}</dd></div>
+        <div><dt>Record ID</dt><dd>{fact.source.record_id || fact.record_key}</dd></div>
         <div><dt>{fact.source.kind === "local attachment" ? "Attached" : "Retrieved"}</dt>
           <dd><time dateTime={fact.source.retrieved_at}>{formatTimestamp(fact.source.retrieved_at)}</time></dd></div>
         <div><dt>Exact source URL</dt><dd>{sourceLink(fact.source.url, fact.source.url)}</dd></div>
@@ -118,9 +119,9 @@ function Inspector({ fact, related, dismiss }: { fact: Fact; related: Fact[]; di
           <div><dt>Response SHA-256</dt><dd>{fact.source.response_sha256 || "Unavailable"}</dd></div>
         </>}
       </dl>
-      {related.length > 0 && <section className="factors"><h3>Additional edge citations</h3>
+      {related.length > 0 && <section className="factors"><h3>Additional citations</h3>
         <ul>{related.map(peer => <li key={peer.record_key + peer.label}>
-          <span>{peer.label} · {String(peer.value)} · {sourceLink(peer.source.url, peer.record_key)}</span>
+          <span>{peer.label} · {String(peer.value)} · {sourceLink(peer.source.url, peer.source.record_id || peer.record_key)}</span>
           <time dateTime={peer.source.retrieved_at}>{formatTimestamp(peer.source.retrieved_at)}</time>
         </li>)}</ul>
       </section>}
@@ -140,7 +141,7 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
   </button>;
 }
 
-type QueryContext = { full_name: string; handle: string; city: string; state: string };
+type QueryContext = { full_name: string; handle: string; city: string; state: string; county?: string; keyword?: string };
 
 function CandidateCard({ candidate, context, inspect, follow }: {
   candidate: Candidate;
@@ -268,13 +269,15 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
 
 export default function Workstation() {
   const [mode, setMode] = useState<Mode>("offline");
-  const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
+  const [analystMode, setAnalystMode] = useState<AnalystMode>("auto");
+  const [openAI, setOpenAI] = useState({ configured: false, model: "gpt-6.1-terra" });
   const [given, setGiven] = useState("");
   const [full, setFull] = useState("");
   const [aliases, setAliases] = useState<Record<string, string[]>>({});
   const [excluded, setExcluded] = useState<string[]>([]);
   const [localities, setLocalities] = useState<string[]>([]);
   const [plan, setPlan] = useState<DiscoveryPlan>();
+  const [interpretation, setInterpretation] = useState<DiscoveryPlan>();
   const [active, setActive] = useState<string>();
   const [progress, setProgress] = useState<DiscoveryProgress>();
   const [scopeNote, setScopeNote] = useState("");
@@ -300,8 +303,9 @@ export default function Workstation() {
     const controller = new AbortController();
     void post("discovery-options", {}, controller.signal).then(async response => {
       if (response.ok) {
-        const data = await response.json() as { aliases: Record<string, string[]> };
+        const data = await response.json() as { aliases: Record<string, string[]>; openai_configured: boolean; openai_model: string };
         setAliases(data.aliases);
+        setOpenAI({ configured: data.openai_configured, model: data.openai_model });
       }
     }).catch(() => undefined);
     return () => controller.abort();
@@ -349,6 +353,7 @@ export default function Workstation() {
     setFull("");
     setExcluded([]);
     setPlan(undefined);
+    setInterpretation(undefined);
     setLocalities([]);
     (form.current.elements.namedItem("city") as HTMLInputElement).value = "Boca Raton";
     (form.current.elements.namedItem("state") as HTMLInputElement).value = "FL";
@@ -419,11 +424,12 @@ export default function Workstation() {
     }
   }
 
-  async function submit(criteria: Record<string, string>, deselected: string[] = []) {
+  async function submit(criteria: Record<string, string>, deselected: string[] = [], forceResearch = false) {
     if (running.current || purgePending) return;
     running.current = true;
     setPending(true);
     setPlan(undefined);
+    setInterpretation(undefined);
     setLocalities([]);
     setError("");
     setResult(undefined);
@@ -442,8 +448,12 @@ export default function Workstation() {
       delete fields.city;
     }
     try {
-      const response = await post("smart-plan", {
-        ...fields, age_min: age_min ? Number(age_min) : null, age_max: age_max ? Number(age_max) : null,
+      const { query, ...filters } = fields;
+      const research = !!query || forceResearch;
+      const response = await post(research ? "research-plan" : "smart-plan", {
+        ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)),
+        ...(research ? { query: query || "" } : {}),
+        age_min: age_min ? Number(age_min) : null, age_max: age_max ? Number(age_max) : null,
         excluded_aliases: deselected, mode, analyst_mode: analystMode, allow_remote_analyst: analystMode === "openrouter",
       });
       if (!response.ok) {
@@ -452,9 +462,14 @@ export default function Workstation() {
         throw new Error(typeof data?.detail === "string" ? data.detail : "The search could not be prepared.");
       }
       const prepared = await response.json() as DiscoveryPlan;
+      if (prepared.research) setInterpretation(prepared);
       if (prepared.neighborhood) setScopeNote(`${prepared.neighborhood} uses the ${prepared.city} municipal search area.`);
-      setContext({ full_name: fields.full_name || [fields.first_name, fields.last_name].filter(Boolean).join(" "),
-        handle: fields.handle || "", city: prepared.city, state: prepared.state });
+      const subject = prepared.research?.subject;
+      setContext({ full_name: prepared.research?.intent === "person" ? subject || "" :
+        fields.full_name || [fields.first_name, fields.last_name].filter(Boolean).join(" "),
+        handle: prepared.research?.intent === "handle" ? subject || "" : fields.handle || "",
+        keyword: prepared.research?.intent === "keyword" ? subject : fields.keyword,
+        city: prepared.city, county: prepared.county, state: prepared.state });
       if (mode === "live") setPlan(prepared);
       else await runDiscovery(prepared);
     } catch (error) {
@@ -483,10 +498,19 @@ export default function Workstation() {
       if (input instanceof HTMLInputElement && key !== "first_name" && key !== "full_name") input.value = value;
     }
     form.current.scrollIntoView({ block: "start" });
-    void submit(pivot.query);
+    void submit(pivot.query, [], !!interpretation?.research);
   }
 
-  const shortcuts = indexShortcuts(context.full_name || context.handle, context.city);
+  const shortcuts = indexShortcuts(context.full_name || context.handle || context.keyword || "", context.city, context.county);
+  const openAISelected = analystMode === "auto" || analystMode === "openai";
+  const openAIWorked = interpretation?.research?.strategist === "openai" || result?.analyst?.used === "openai" ||
+    result?.briefing?.strategist === "openai";
+  const openAILabel = openAI.model === "gpt-6.1-terra" ? "GPT-6.1 Terra" : openAI.model;
+  const providerStatus = openAISelected && openAIWorked ? `OpenAI ${openAILabel} Connected` :
+    openAISelected && openAI.configured ?
+      result ? "Built-In AI Strategist Active — OpenAI was unavailable for this search" : `OpenAI ${openAILabel} configured` :
+    analystMode === "ollama" ? "Local Ollama selected" : analystMode === "openrouter" ? "OpenRouter selected" :
+    "Built-In AI Strategist Active — Add OPENAI_API_KEY anytime for live GPT-6.1 Terra synthesis";
 
   return <div className={solid ? "workstation solid" : "workstation"}>
     <header className="topbar">
@@ -516,6 +540,31 @@ export default function Workstation() {
       <form className="search surface" ref={form} onSubmit={search} onChange={() => setPlan(undefined)} aria-label="Public records search">
         <fieldset disabled={pending || purgePending}>
           <legend className="sr-only">Search fields</legend>
+          <div className="command">
+            <label className="field command-field">Ask or Search Anything
+              <input name="query" autoComplete="off" maxLength={280} placeholder='e.g., "Alex in Boynton" or "Vance Palm Beach"'
+                onChange={() => setInterpretation(undefined)} />
+            </label>
+            <p className="strategist-status">{providerStatus}</p>
+          </div>
+          {interpretation?.research && <section className="query-interpretation" aria-label="AI query interpretation" aria-live="polite">
+            <h2>AI query interpretation</h2>
+            <ul className="research-chips">
+              {interpretation.research.subject && <li>{interpretation.research.subject}</li>}
+              {(interpretation.city || interpretation.county || interpretation.state) && <li>{[interpretation.city,
+                interpretation.county ? `${interpretation.county} County` : "", interpretation.state].filter(Boolean).join(", ")}</li>}
+              {interpretation.county_fips && <li>County FIPS {interpretation.county_fips}</li>}
+              {interpretation.zip_code && <li>ZIP {interpretation.zip_code}</li>}
+              {interpretation.variants.length > 1 && <li>Names {interpretation.variants.join(", ")}</li>}
+              {interpretation.research.alternate_surname && <li>Surname search for {interpretation.research.alternate_surname}</li>}
+            </ul>
+            {interpretation.research.note && <p>{interpretation.research.note}</p>}
+            <details>
+              <summary>Research plan</summary>
+              <ol>{interpretation.research.angles.map(angle => <li key={angle}>{angle}</li>)}</ol>
+              {!!interpretation.research.zip_hints.length && <p>ZIP search hints {interpretation.research.zip_hints.slice(0, 20).join(", ")}</p>}
+            </details>
+          </section>}
           <div className="search-primary">
             <label className="field name-field">First name
               <input name="first_name" placeholder="First name" autoComplete="off" maxLength={40}
@@ -599,11 +648,18 @@ export default function Workstation() {
             <summary>Outbound requests</summary><ol>{progress.outgoing.map(item => <li key={item.url}>
               Hop {item.hop} · {item.provider} · {item.state === "queued" ? "Queued" : "Dispatched"}<br /><code>{item.url}</code></li>)}</ol>
           </details>}
+        {(pending ? !!progress?.pivots?.length : !!result?.pivots?.length) && <details className="surface discovery-panel">
+          <summary>Autonomous follow-ups</summary>
+          <ul className="briefing-lines">{(pending ? progress?.pivots : result?.pivots)?.map(pivot =>
+            <li key={pivot.hop + pivot.label}><button className="briefing-claim" type="button"
+              onClick={event => inspect(pivot.evidence, event.currentTarget)}>Hop {pivot.hop} · {pivot.label}</button></li>)}</ul>
+        </details>}
         {!error && !pending && !result && <div className="empty surface">
           <span className="empty-mark" aria-hidden="true"><span className="search-icon" /></span>
           <h3>Ready to search</h3><p>Load the sample to see how one name can lead to several distinct candidates.</p>
         </div>}
         {result && <>
+          {result.briefing && <Briefing briefing={result.briefing} inspect={inspect} follow={follow} />}
           {scopeNote && <p className="results-note">{scopeNote}</p>}
           <p className="results-note" role="status">{result.status ? <><strong>{statuses[result.status]}</strong> · {result.partial ?
             `Partial snapshot (${result.partial}). ` : ""}{result.status === "abstained ambiguous" ? "Add a surname, ZIP or employer to narrow the search." :

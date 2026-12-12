@@ -24,8 +24,8 @@ from httpcore._backends.auto import AutoBackend
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/4.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
-SEC_USER_AGENT = AGENT + "/4.0"
+USER_AGENT = AGENT + "/5.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+SEC_USER_AGENT = AGENT + "/5.0"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
 HOSTS = frozenset({
     *SEC_HOSTS, "services9.arcgis.com",
@@ -34,6 +34,7 @@ HOSTS = frozenset({
     "en.wikipedia.org", "www.wikidata.org", "avatars.githubusercontent.com",
     "gravatar.com", "secure.gravatar.com", "www.gravatar.com",
     "api.search.brave.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov", "egisportal.pinellas.gov",
+    "gis.pbcgov.org",
 })
 ROUTES = {
     "www.sec.gov": r"/(?:files/company_tickers\.json|Archives/edgar/cik-lookup-data\.txt|Archives/edgar/data/[0-9]+/[0-9]{18}/[A-Za-z0-9_.-]+\.xml)",
@@ -43,6 +44,7 @@ ROUTES = {
     "gisweb.miamidade.gov": r"/arcgis/rest/services/MD_LandInformation/MapServer/24/query",
     "gis.polkfl.gov": r"/hosting/rest/services/Accela/APO_Layer_Map/MapServer/7/query",
     "egisportal.pinellas.gov": r"/portalagsfed/rest/services/Accela/AccelaMobile/MapServer/2/query",
+    "gis.pbcgov.org": r"/hosting/rest/services/Parcels/(?:PARCELS_DETAILS/MapServer/14|PARCEL_Data/MapServer/7)/query",
     "npiregistry.cms.hhs.gov": r"/api/?",
     "www2.myfloridalicense.com": r"/sto/file_download/extracts/(?:lic08el|lic48auc|RE_rgn(?:[1-9]|10|12|13)|RealEstateCorpLicense)\.csv",
     "api.open.fec.gov": r"/v1/schedules/schedule_a/",

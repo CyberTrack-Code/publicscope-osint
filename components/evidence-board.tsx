@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type KeyboardEvent } from "react";
-import type { Candidate, DeductiveCase, DeductiveThread, EvidencePin, Fact, InvestigativeMove } from "./types";
+import type { Candidate, DeductiveCase, DeductiveThread, EvidencePin, ExecutiveBriefing, Fact,
+  InvestigativeMove, ResearchPivot } from "./types";
 
 type Inspect = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
 
@@ -29,6 +30,32 @@ function Citation({ fact, evidence, inspect }: { fact: Fact; evidence?: Fact[]; 
     inspect(fact, event.currentTarget, evidence?.filter(item => item !== fact))}>
     <span>{fact.record_key}</span><time dateTime={fact.source.retrieved_at}>{utc(fact.source.retrieved_at)}</time>
   </button>;
+}
+
+export function Briefing({ briefing, inspect, follow }: {
+  briefing: ExecutiveBriefing; inspect: Inspect; follow: (pivot: ResearchPivot) => void;
+}) {
+  function line(item: ExecutiveBriefing["lines"][number], index: number) {
+    const [first, ...related] = item.evidence;
+    return <li key={index}><button type="button" className="briefing-claim"
+      onClick={event => inspect(first, event.currentTarget, related)}>{item.text}</button></li>;
+  }
+  return <section className="surface discovery-panel briefing" aria-labelledby="briefing-title">
+    <h2 id="briefing-title">AI Executive Intelligence Briefing</h2>
+    {briefing.lines.length ? <ul className="briefing-lines">{briefing.lines.slice(0, 6).map(line)}</ul> :
+      <p>No cited records are available for this briefing.</p>}
+    {briefing.lines.length > 6 && <details>
+      <summary>More cited observations ({briefing.lines.length - 6})</summary>
+      <ul className="briefing-lines">{briefing.lines.slice(6).map(line)}</ul>
+    </details>}
+    {!!briefing.follow_ups.length && <div className="briefing-follow">
+      <h3>Follow-up questions</h3>
+      {briefing.follow_ups.map(pivot => <div className="briefing-pivot" key={pivot.label}>
+        <button type="button" className="button secondary" onClick={() => follow(pivot)}>{pivot.label}</button>
+        <Citation fact={pivot.evidence} inspect={inspect} />
+      </div>)}
+    </div>}
+  </section>;
 }
 
 export function CasePanels({ deduction, identityStatus, inspect, follow }: {

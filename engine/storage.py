@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from .models import Candidate, Coverage, Fact, Record, Search, SearchResult, SparseSearch
+from .models import Candidate, Coverage, ExecutiveBriefing, Fact, Record, ResearchPivot, Search, SearchResult, SparseSearch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = """
@@ -83,6 +83,18 @@ def timestamp() -> str:
 def markdown_escape(value: object) -> str:
     text = " ".join(str(value).split())
     return re.sub(r"([!#$%&()*+,./:;<=>?@\[\]\\^`_{|}~\-])", r"\\\1", text)
+
+
+def fact_identity(fact: Fact):
+    return fact.record_key, fact.label, fact.value, fact.source.url, fact.source.retrieved_at
+
+
+def cited_briefing(briefing: ExecutiveBriefing, facts: list[Fact]) -> ExecutiveBriefing:
+    available = {fact_identity(fact) for fact in facts}
+    return briefing.model_copy(update={
+        "lines": [line for line in briefing.lines if all(fact_identity(fact) in available for fact in line.evidence)],
+        "follow_ups": [pivot for pivot in briefing.follow_ups if fact_identity(pivot.evidence) in available],
+    })
 
 
 class Storage:
@@ -289,6 +301,14 @@ class Storage:
             for item in coverage:
                 if item['count']:
                     item.update(count=0, status='policy disabled', detail='Previously retrieved evidence is now withheld.')
+        if summary.get("briefing") or summary.get("pivots"):
+            facts = [fact for candidate in candidates for fact in candidate.facts]
+            if summary.get("briefing"):
+                summary["briefing"] = cited_briefing(ExecutiveBriefing.model_validate(summary["briefing"]), facts)
+            if summary.get("pivots"):
+                available = {fact_identity(fact) for fact in facts}
+                summary["pivots"] = [pivot for entry in summary["pivots"] if
+                                     fact_identity((pivot := ResearchPivot.model_validate(entry)).evidence) in available]
         return SearchResult(id=run_id, mode=row[0], coverage=coverage, candidates=candidates, **summary)
 
     def purge(self, *, expired_only=False) -> None:
@@ -327,8 +347,9 @@ class Storage:
         self.purge(expired_only=True)
         with self.connect() as db:
             db.execute("BEGIN")
-            row = db.execute("""SELECT e.payload, q.mode, q.coverage FROM resolved_entities e
-                             JOIN queries q ON e.query_id=q.id WHERE e.id=?""", (entity_id,)).fetchone()
+            row = db.execute("""SELECT e.payload, q.mode, q.coverage, s.summary FROM resolved_entities e
+                             JOIN queries q ON e.query_id=q.id LEFT JOIN discovery_snapshots s ON s.query_id=q.id
+                             WHERE e.id=?""", (entity_id,)).fetchone()
             if not row:
                 return None
             candidate = self._candidate(db, entity_id, exporting=True)
@@ -336,11 +357,15 @@ class Storage:
         if candidate is None:
             return None
         metadata = json.loads(photo[0]) if photo else None
+        snapshot = json.loads(row[3]) if row[3] else {}
+        briefing = (cited_briefing(ExecutiveBriefing.model_validate(snapshot["briefing"]), candidate.facts)
+                    if snapshot.get("briefing") else None)
         created_at = timestamp()
         if format == "json":
             content = json.dumps({
                 "schema_version": 2, "created_at": created_at, "mode": row[1],
                 "candidate": candidate.model_dump(mode="json"), "coverage": json.loads(row[2]),
+                **({"briefing": briefing.model_dump(mode="json")} if briefing else {}),
                 "reference_photo": metadata,
                 "score_interpretation": "Heuristic match estimate. Source evidence and identity linkage are distinct.",
             }, ensure_ascii=False, indent=2) + "\n"
@@ -364,6 +389,15 @@ class Storage:
                       f"{markdown_escape(pivot.citation.label)} · <{pivot.citation.source.url}> · "
                       f"{pivot.citation.source.retrieved_at.isoformat()}" for pivot in candidate.next_best_pivots), "",
                 ]
+            if briefing and briefing.lines:
+                block = ["## Executive briefing", ""]
+                for line in briefing.lines:
+                    citations = " · ".join(
+                        f"{markdown_escape(fact.source.record_id or fact.record_key)} · <{fact.source.url}> · "
+                        f"{fact.source.retrieved_at.isoformat()}" for fact in line.evidence)
+                    block.append(f"- {markdown_escape(line.text)} · {citations}")
+                offset = lines.index("## Confidence factors")
+                lines[offset:offset] = [*block, ""]
             for fact in candidate.facts:
                 lines.append(
                     f"- **{markdown_escape(fact.label)}** — {markdown_escape(fact.value)}  \n"
@@ -371,6 +405,8 @@ class Storage:
                     f"<{fact.source.url.replace('<', '%3C').replace('>', '%3E')}> · "
                     f"{fact.source.retrieved_at.isoformat()} · Record match score {fact.weight:g}%"
                 )
+                if fact.source.record_id:
+                    lines[-1] += f" · Record {markdown_escape(fact.source.record_id)}"
                 if fact.source.retrieval_url:
                     retrieval = fact.source.retrieval_url.replace("<", "%3C").replace(">", "%3E")
                     lines[-1] += f" · Retrieved from <{retrieval}>"

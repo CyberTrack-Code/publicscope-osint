@@ -10,7 +10,8 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 Mode = Literal["offline", "live"]
-AnalystMode = Literal["offline", "ollama", "openrouter"]
+ModelProvider = Literal["openai", "ollama", "openrouter"]
+AnalystMode = Literal["offline", "auto", "openai", "ollama", "openrouter"]
 DiscoveryStatus = Literal["corroborated", "provisional", "abstained ambiguous", "abstained no-match"]
 STATES = frozenset("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI".split())
 COUNTY_NUMBERS = {
@@ -159,6 +160,7 @@ class SmartSearch(Search):
     first_name: Annotated[str, Field(max_length=40)] = ""
     last_name: Annotated[str, Field(max_length=64)] = ""
     locality: Annotated[str, Field(max_length=100)] = ""
+    handle_provider: Literal["", "github", "dev", "gravatar", "orcid", "wikipedia", "wikidata"] = ""
     excluded_aliases: Annotated[tuple[str, ...], Field(max_length=2)] = ()
     analyst_mode: AnalystMode = "offline"
     allow_remote_analyst: bool = False
@@ -175,8 +177,11 @@ class SmartSearch(Search):
             raise ValueError("Enable OpenRouter explicitly before using the remote analyst")
         if self.full_name and (self.first_name or self.last_name):
             raise ValueError("Enter a full name or its first and last fields")
-        if not (self.full_name or self.first_name or self.last_name or self.handle or self.keyword):
-            raise ValueError("Enter a name, public handle, company, license or street keyword")
+        if self.handle_provider and not self.handle:
+            raise ValueError("Enter a handle to search a specific publisher")
+        if not (self.full_name or self.first_name or self.last_name or self.handle or self.keyword
+                or self.city or self.county or self.state or self.zip_code or self.locality):
+            raise ValueError("Enter a query or at least one search filter")
         if self.full_name and len(self.full_name.split()) < 2:
             raise ValueError("Enter a first and last name in the full name field")
         for part in filter(None, (self.first_name, self.last_name, self.full_name)):
@@ -221,9 +226,42 @@ class SmartSearch(Search):
                                                  if folded(alias) not in disabled))))
 
 
+class ResearchRequest(SmartSearch):
+    analyst_mode: AnalystMode = "auto"
+    query: Annotated[str, Field(max_length=280)] = ""
+
+    @field_validator("query")
+    @classmethod
+    def ordinary_input(cls, value: str) -> str:
+        return " ".join("".join(" " if unicodedata.category(char).startswith("C") else char
+                                for char in unicodedata.normalize("NFKC", value)).split())
+
+    @model_validator(mode="after")
+    def ranges_and_name(self) -> ResearchRequest:
+        if not self.query:
+            return super().ranges_and_name()
+        self.validate_ranges()
+        if self.analyst_mode == "openrouter" and not self.allow_remote_analyst:
+            raise ValueError("Enable OpenRouter explicitly before using the remote analyst")
+        return self
+
+
+class ResearchPlan(BaseModel):
+    query: str
+    subject: str = ""
+    intent: Literal["person", "handle", "keyword", "locality"]
+    alternate_surname: str = ""
+    location_hint: str = ""
+    note: str = ""
+    zip_hints: tuple[str, ...] = ()
+    angles: tuple[str, ...]
+    strategist: Literal["offline", "openai", "ollama", "openrouter"] = "offline"
+
+
 class Source(BaseModel):
     provider: str
     url: str
+    record_id: Annotated[str, Field(max_length=300)] = ""
     retrieval_url: str | None = None
     response_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     retrieved_at: datetime
@@ -299,6 +337,7 @@ class Observation:
     egress: bool = True
     export: bool = True
     cached: bool = False
+    standalone: bool = False
 
 
 class Coverage(BaseModel):
@@ -449,6 +488,24 @@ class AnalystReport(BaseModel):
     fallback: bool = False
 
 
+class ResearchPivot(BaseModel):
+    hop: Literal[2, 3]
+    label: str
+    query: dict[str, str]
+    evidence: Fact
+
+
+class BriefingLine(BaseModel):
+    text: str
+    evidence: Annotated[list[Fact], Field(min_length=1, max_length=4)]
+
+
+class ExecutiveBriefing(BaseModel):
+    strategist: Literal["offline", "openai", "ollama", "openrouter"] = "offline"
+    lines: list[BriefingLine]
+    follow_ups: list[ResearchPivot]
+
+
 class IndexLead(BaseModel):
     url: str
     source: Source
@@ -466,3 +523,6 @@ class SearchResult(BaseModel):
     partial: Literal["cancelled", "deadline"] | None = None
     leads: list[IndexLead] = Field(default_factory=list)
     analyst: AnalystReport | None = None
+    research: ResearchPlan | None = None
+    briefing: ExecutiveBriefing | None = None
+    pivots: list[ResearchPivot] = Field(default_factory=list)

@@ -19,6 +19,8 @@ export default defineConfig({
       env: {
         PUBLICSCOPE_WORKER_TOKEN: token,
         PUBLICSCOPE_RUNTIME: path.resolve(".runtime", `e2e-${token.slice(0, 12)}`),
+        OPENAI_API_KEY: "",
+        OPENROUTER_API_KEY: "",
       },
     },
     {

@@ -1,4 +1,4 @@
-"""Pinned 2020 Census place, county and ZCTA relationships for Florida."""
+"""Pinned Florida Census geographies and search aliases."""
 
 import json
 import re
@@ -13,19 +13,62 @@ ALIASES = {"ft lauderdale": "fort lauderdale", "ft myers": "fort myers", "st pet
            "saint petersburg": "st. petersburg", "st augustine": "st. augustine", "saint augustine": "st. augustine",
            "st cloud": "st. cloud", "ft pierce": "fort pierce", "saint cloud": "st. cloud",
            "st pete": "st. petersburg", "west palm": "west palm beach", "ft walton beach": "fort walton beach",
-           "saint augustine beach": "st. augustine beach", "st pete beach": "st. pete beach"}
+           "saint augustine beach": "st. augustine beach", "st pete beach": "st. pete beach",
+           "boynton": "boynton beach", "boca": "boca raton", "delray": "delray beach",
+           "lauderdale": "fort lauderdale", "fll": "fort lauderdale", "wpb": "west palm beach",
+           "jax": "jacksonville", "jax beach": "jacksonville beach", "jville": "jacksonville",
+           "ft laud": "fort lauderdale", "st aug": "st. augustine", "st lucie": "port st. lucie",
+           "port st lucie": "port st. lucie", "psl": "port st. lucie", "pcola": "pensacola",
+           "tally": "tallahassee", "daytona": "daytona beach", "pcb": "panama city beach",
+           "deerfield": "deerfield beach", "hallandale": "hallandale beach", "pompano": "pompano beach",
+           "new smyrna": "new smyrna beach", "np richey": "new port richey", "merritt is": "merritt island",
+           "ft lauderdale beach": "fort lauderdale"}
 # Miami neighborhood GIS and the Miami-Dade District 5 city description. These
 # are parent-city search hints, never a determination of neighborhood boundaries.
 NEIGHBORHOODS = {
     "brickell": "Miami", "little havana": "Miami", "wynwood": "Miami", "little haiti": "Miami",
     "overtown": "Miami", "coconut grove": "Miami", "south beach": "Miami Beach",
+    "design district": "Miami", "allapattah": "Miami", "miami design district": "Miami",
+    "las olas": "Fort Lauderdale", "flagler village": "Fort Lauderdale",
+    "northwood village": "West Palm Beach", "clematis": "West Palm Beach",
+    "mizner park": "Boca Raton", "ybor city": "Tampa", "hyde park tampa": "Tampa",
+    "lake nona": "Orlando", "college park orlando": "Orlando",
+    "riverside jacksonville": "Jacksonville", "san marco jacksonville": "Jacksonville",
 }
+
+BOYNTON_POSTAL_HINTS = ("33424", "33425", "33426", "33435", "33436", "33437")
 
 
 def place_key(value: str) -> str:
     key = folded(value)
     return ALIASES.get(key.replace(".", ""), key)
 
+
+# Use longest phrases first so Palm Beach never overrides West Palm Beach.
+_CITY_KEYS = {name.casefold().replace(".", ""): name for _, name, _, _ in DATA["places"]}
+_CITY_KEYS.update({alias: _CITY_KEYS[canonical.replace(".", "")] for alias, canonical in ALIASES.items()
+                   if canonical.replace(".", "") in _CITY_KEYS})
+_CITY_KEYS.update({name: name.title() for name in NEIGHBORHOODS})
+_COUNTY_KEYS = {f"{name.casefold()} county": name for name in DATA["counties"].values()}
+_COUNTY_KEYS.update({"dade county": "Miami-Dade", "miami dade county": "Miami-Dade", "pbc": "Palm Beach"})
+_PLACE_PHRASE = re.compile(r"(?<![\w@-])(?:" + "|".join(
+    re.escape(key).replace(r"\ ", r"[\s,-]+").replace(r"\.", r"\.?")
+    for key in sorted({*_CITY_KEYS, *_COUNTY_KEYS}, key=lambda item: (-len(item), item))
+) + r")(?![\w.-])", re.I)
+
+
+def research_places(value: str):
+    """Yield original text spans with normalized Florida place or county hints."""
+    # Keep offsets from the operator's input while accepting St./Ft. abbreviations.
+    scrubbed = re.sub(r"(?i)\b(st|ft)\.(?=\s)", r"\1 ", value)
+    for match in _PLACE_PHRASE.finditer(scrubbed):
+        key = " ".join(re.split(r"[\s,-]+", match.group().casefold()))
+        if key in _COUNTY_KEYS:
+            yield match.span(), "", _COUNTY_KEYS[key]
+        else:
+            city = _CITY_KEYS.get(key, _CITY_KEYS.get(match.group().casefold()))
+            if city:
+                yield match.span(), city, ""
 
 def county_key(value: str) -> str:
     key = folded(value).replace("-", " ").replace(".", "").removesuffix(" county")
@@ -149,6 +192,9 @@ def smart_locality(query: SmartSearch) -> Place:
         return Place("", "", "", "", (), state)
     if city:
         parent = NEIGHBORHOODS.get(folded(city))
+        if place_key(parent or city) == "boynton beach" and zip_code in BOYNTON_POSTAL_HINTS:
+            result = locality(SparseSearch(first_name="Lookup", city=parent or city, county=county, state="FL"))
+            return replace(result, zip_code=zip_code, neighborhood=city if parent else "")
         result = locality(SparseSearch(first_name="Lookup", city=parent or city, county=county, state="FL", zip_code=zip_code))
         return replace(result, neighborhood=city) if parent else result
     if zip_code and zip_code not in DATA["postal_counties"]:

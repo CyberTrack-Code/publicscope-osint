@@ -1,9 +1,10 @@
 export type Mode = "offline" | "live";
-export type AnalystMode = "offline" | "ollama" | "openrouter";
+export type AnalystMode = "offline" | "auto" | "openai" | "ollama" | "openrouter";
 
 export type Source = {
   provider: string;
   url: string;
+  record_id?: string;
   retrieval_url?: string | null;
   response_sha256?: string | null;
   retrieved_at: string;
@@ -41,13 +42,19 @@ export type Provenance = {
 
 export type DiscoveryStatus = "corroborated" | "provisional" | "abstained ambiguous" | "abstained no-match";
 export type IndexLead = { url: string; source: Source; provenance: Provenance };
+export type ResearchPlan = {
+  query: string; subject: string; intent: "person" | "handle" | "keyword" | "locality";
+  alternate_surname: string; location_hint: string; note: string; zip_hints: string[]; angles: string[];
+  strategist: Exclude<AnalystMode, "auto">;
+};
 export type DiscoveryPlan = {
   id: string; variants: string[]; city: string; county: string; county_fips: string; zip_code: string; state: string;
   geography: string; recipients: { provider: string; fields: string }[];
   neighborhood?: string;
+  research?: ResearchPlan | null;
 };
 export type DiscoveryProgress = { stage: string; outgoing: { hop: number; provider: string; url: string;
-  state?: "queued" | "dispatched" }[]; leads: IndexLead[] };
+  state?: "queued" | "dispatched" }[]; leads: IndexLead[]; pivots?: ResearchPivot[] };
 
 export type GraphEdge = {
   label: string;
@@ -61,6 +68,12 @@ export type GraphEdge = {
 
 export type AnalystCitation = { record_key: string; label: string; source: Source };
 export type AnalystPivot = { label: string; query: Record<string, string>; citation: AnalystCitation };
+export type ResearchPivot = { hop: 2 | 3; label: string; query: Record<string, string>; evidence: Fact };
+export type ExecutiveBriefing = {
+  strategist: Exclude<AnalystMode, "auto">;
+  lines: { text: string; evidence: Fact[] }[];
+  follow_ups: ResearchPivot[];
+};
 export type InvestigativeMove = { label: string; query: Record<string, string>; url?: string | null; fact: Fact };
 export type TimelineEvent = { date: string; precision: "day" | "month" | "year"; label: string; detail: string; evidence: Fact[] };
 export type EvidencePin = { id: string; category: string; label: string; fact: Fact };
@@ -114,4 +127,6 @@ export type SearchResult = {
   partial?: "cancelled" | "deadline" | null;
   leads?: IndexLead[];
   analyst?: { requested: AnalystMode; used: AnalystMode; fallback: boolean } | null;
+  briefing?: ExecutiveBriefing | null;
+  pivots?: ResearchPivot[];
 };
