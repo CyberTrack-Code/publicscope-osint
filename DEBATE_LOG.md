@@ -1182,3 +1182,408 @@ Independent qualification remains open. The council reviewed `e2faa75135a3c82199
 | 34 | DeepSeek V4.1 Flash | Response states 10.0 / 10 | None stated. The response format failed the scoring contract. |
 
 Follow-up commit `f9eada11a5ff3d20ea6b5df5d2e8e83380435afc` adds county FIPS, ZIP5, nickname-selection and analyst-citation parity receipts. Markdown now retains the pivot's record ID and field. The follow-up records each diff command's exit and binds the full passing suite to tree `961e64b133625db4d26d59418640fdd5d473448d`. The council verdicts apply to the submitted tree. See the [verification receipts](PUBLICSCOPE_V3_VERIFICATION.md).
+
+# PublicScope-OSINT v6.0 architecture council
+
+The four Relentless Personality Max reviewers audit [PUBLICSCOPE_V6_MASTERPLAN.md](PUBLICSCOPE_V6_MASTERPLAN.md). Pass 1 uses Rounds 35-38 against the same draft. Pass 2 uses Rounds 39-42 against one hardened revision. Each reservation consumes its round, including an upstream rejection or incomplete result. A valid score grades the submitted architecture only.
+
+
+## Round 35 - opus
+
+<!-- publicscope-v6 round=35 submission=2d891080caa63f03203acfb71d0a6b8102948cd7886db6017379237cdfa19cab -->
+
+V6 architecture Pass 1. Blueprint SHA-256 5f468dcbcf2e37a9bdf3d9369fb42284c52b25eec72010c669ba6976fb0fff80.
+
+Reserved 2026-12-12T01:00:21.239Z for anthropic/claude-opus-5.5. Submission 10705 characters, 10705 UTF-8 bytes. Message SHA-256 2d891080caa63f03203acfb71d0a6b8102948cd7886db6017379237cdfa19cab. Output budget 4200.
+
+Received 2026-12-12T01:01:03.409Z. HTTP 200. Response ID gen-1797037222-b460R1I9ZpbBXEygnyNj. Returned model anthropic/claude-opus-5.5. Finish stop. Cost USD 0.098232. Score 7.5 / 10. Mandatory blockers V6-G1, V6-G3, V6-G5.
+
+Verbatim response (UTF-8 SHA-256 c9542f5f24c975b32e973ef639300c94de74a1367030aec1bf121ef71a8794c6, 3355 bytes).
+
+~~~text
+Mandatory blockers: V6-G1, V6-G3, V6-G5
+Score: 7.5 / 10
+
+**Mandatory blockers**
+
+**V6-G1: Alias contract contradicts itself.** The rule requires the "longest *unambiguous* city or neighborhood alias," but the fixture hard-maps "Boca" to Boca Raton. Boca Grande in Lee County is in scope, so "Boca" is a prefix collision.
+- *Reproduction:* Parse "Vance Boca." The rule should yield provisional alternatives (Boca Raton 12099, Boca Grande 12071). The fixture requires a confirmed Boca Raton. Both conditions cannot pass, and confirming would silently narrow scope.
+- *Smallest fix:* Pin an explicit alias table with collision entries. "Boca" should yield ranked provisional alternatives, with Boca Raton first, unless a structured filter resolves it. Add a fixture asserting that "Boca" produces two alternatives and zero auto-confirmation.
+
+**V6-G3: Complete-linkage merge depends on input order.** The rule "Every cross-pair has same-subject authority" is non-transitive, and "stable sort" keeps input order for ties.
+- *Reproduction:* A shares NPI *x* with B. B shares ORCID *y* with C. A and C share no authority ID. Processing A→B→C yields {A,B},{C}. Processing C→B→A yields {B,C},{A}. The permutation fixture fails, or passes only by luck of fixture choice.
+- *Smallest fix:* Define authority closure explicitly, either as cliques only or as transitive closure followed by a veto split. Resolve ties with a content-derived canonical key (namespace, publisher record ID, version hash), never input order. Add the A/B/C chain to the frozen permutation fixture.
+
+**V6-G5: DNS-rebinding exfiltration through GET and SSE.** Host/Origin checks apply only to POST.
+- *Reproduction:* An attacker domain rebinds to 127.0.0.1. The victim's browser fetches `GET /events` or a snapshot route with `Host: evil.example`. The response is same-origin to the attacker page, so local search data leaks.
+- *Smallest fix:* Enforce an exact Host allowlist (`127.0.0.1:4319`, `localhost:4319`) on every Next.js and Python route, including GET, SSE, static, and export routes. Reject foreign Origin on SSE. Add a rebinding test that sends a forged Host per route and expects 421/403.
+
+**Optional observations**
+
+- **G5, disconnect semantics:** "Stop/disconnect fences dispatch" is ambiguous when eight subscribers are connected. If one slow reader is dropped by queue bounds, does that cancel the run? The spec should define the controlling session and a grace window.
+- **G2, robots budget:** Robots rechecks before every dispatch count toward the 40 attempts. Caching rechecks per route and expiry, then documenting the effective data-request budget, would help. A TOCTOU gap between the robots verdict and dispatch also needs an expiry-bound receipt.
+- **G2, persisted clock:** Persisted UTC cooldowns need a test for backward wall-clock jumps across restart.
+- **G2, FEC controls:** The FEC purpose/reuse controls lack a concrete acceptance test, such as a denial on export or pivot for contributor-derived fields.
+- **G6, ranking scope:** The "top-five" metric needs a defined candidate universe.
+
+**Implementation qualification**
+
+Not established. No fresh receipts, exit codes, tree hashes, or SHA-256 records were supplied. Baseline `5194d63` is cited only as the design baseline. Architecture approval, if later granted, does not qualify the implementation.
+~~~
+
+
+## Round 36 - grok
+
+<!-- publicscope-v6 round=36 submission=322d01b57188ecd1da342ce7056c19eeeb02fc7780565f9053330a832afbcf44 -->
+
+V6 architecture Pass 1. Blueprint SHA-256 5f468dcbcf2e37a9bdf3d9369fb42284c52b25eec72010c669ba6976fb0fff80.
+
+Reserved 2026-12-12T01:01:03.470Z for x-ai/grok-4.7. Submission 10691 characters, 10691 UTF-8 bytes. Message SHA-256 322d01b57188ecd1da342ce7056c19eeeb02fc7780565f9053330a832afbcf44. Output budget 4200.
+
+Received 2026-12-12T01:03:33.477Z. HTTP 200. Response ID unavailable. Returned model unavailable. Finish unavailable. Cost USD unreported. No accepted verdict.
+
+Council request failed (TimeoutError).
+
+No model response body was received.
+
+
+## Round 37 - neon
+
+<!-- publicscope-v6 round=37 submission=636321a5313e50a41fea1625e824aee7337829414befb5c7094bfc237030e748 -->
+
+V6 architecture Pass 1. Blueprint SHA-256 5f468dcbcf2e37a9bdf3d9369fb42284c52b25eec72010c669ba6976fb0fff80.
+
+Reserved 2026-12-12T01:04:06.924Z for google/gemini-4-neon. Submission 10715 characters, 10715 UTF-8 bytes. Message SHA-256 636321a5313e50a41fea1625e824aee7337829414befb5c7094bfc237030e748. Output budget 4200.
+
+Received 2026-12-12T01:04:48.710Z. HTTP 200. Response ID gen-1797037448-W3aCS4fAx1ljDb04qnhJ. Returned model google/gemini-4-neon. Finish length. Cost USD 0.070323. No accepted verdict.
+
+The review did not complete.
+
+No model response body was received.
+
+
+## Round 38 - deepseek
+
+<!-- publicscope-v6 round=38 submission=b806f929f7dafb8188896e6041708294bc8a4886e389b647471e1cd6ad94fb6e -->
+
+V6 architecture Pass 1. Blueprint SHA-256 5f468dcbcf2e37a9bdf3d9369fb42284c52b25eec72010c669ba6976fb0fff80.
+
+Reserved 2026-12-12T01:04:48.771Z for deepseek/deepseek-v4.1-flash. Submission 10709 characters, 10709 UTF-8 bytes. Message SHA-256 b806f929f7dafb8188896e6041708294bc8a4886e389b647471e1cd6ad94fb6e. Output budget 4200.
+
+Received 2026-12-12T01:04:53.201Z. HTTP 200. Response ID gen-1797037489-RAlHlpmjv2klchVNbmgm. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.00080272. Score 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 8babc84bfc89e26742dc5261e04daa7d827175d87d6d77c2785eaf36869b914a, 3836 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+All six gates define coherent, testable contracts with no mandatory blocker requiring a concrete failure scenario or untestable acceptance criterion.
+
+**V6-G1 (Planning).** Deterministic keyless path is default; model egress is opt-in, ordinal-ranked, and excludes raw text, names, IDs, URLs, images. Fixture asserts alias precedence (Boynton→12099), filter override, collision handling, and zero offline provider traffic. Safe: failure falls back locally with a 6s ceiling.
+
+**V6-G2 (Mesh/dispatch).** Manifest pins origin, parameters, receipts, quota group, credential, permissions. Egress broker: TLS hostname validation, redirect/cookie/private-IP rejection, exact-route robots, fail-closed on 401/403/challenge/malformed robots. 403 terminal, 429 respects Retry-After and forbids in-run retry, 503 seeded-jitter single retry. Atomic reservation charges every attempt. Race-attacked: monotonic in-process plus persisted UTC across restart bounds the 35s/15/10/8s ceilings; 6s socket is limited by remaining time, so no unbounded hang. Strictest-quota-token-bucket with burst ≤2 and durable cooldowns is measurable. Platform-only sources are operator-opened. Brave gated by key, cost, current written permission.
+
+**V6-G3 (Deduction/FTS).** Observations immutable and namespaced; merge requires same-subject authority across every cross-pair and no veto. Explicit veto set (authority IDs, subject types, middle names, suffixes, birth years). Names, handles, addresses, AI scores, FTS matches carry zero join authority. Single WAL writer commits observations, index rows, and outbox atomically; MATCH terms bounded and SQL parameterized; revocation purges index atomically and rechecks policy on read. Fixture permutation invariance is the acceptance test.
+
+**V6-G4 (Synthesis).** Strict schema, catalogued ordinals, one publisher field per atomic claim, deterministic comparison with attached premises. Model supplies no prose, tools, source, or identity edits; invalid/cross-run/expired items stripped or deterministic briefing substituted. UI/SQLite/Markdown/JSON citation parity is the test.
+
+**V6-G5 (Workstation).** Same-origin Host/Origin POST plus worker secret; loopback-only browser traffic. SSE typed, sequenced, resync-from-snapshot on gaps; bounded subscriber queues. Stop fences dispatch, is idempotent, terminal outcome immutable. Image pipeline: 8 MiB raw, 16 MP decoded, metadata stripped. Geometry and contrast gates measurable: ≥7:1 text, ≥8 CSS px clearance, zero overflow at 320x800 and 1440x900. Untrusted data rendered as text.
+
+**V6-G6 (Qualification).** Frozen seeds/hashes/labels, pure-function timings with p50/p95/max over 100 warm runs; p95 <250 ms on mixed and colliding sets. 40 positives / 20 negatives: top-five ≥36/40, 20/20 abstention, zero false merges. 30-run mock 403/429/503 storm with virtual clock and healthy control asserts no forbidden/excess dispatch and one retry max. Barrier races (Stop vs dispatch/commit, reconnect, crash, purge, export), 8 subscribers incl. slow reader and cursor gap: zero post-Stop dispatch, p95 ≤500 ms close, ≤1s coherent snapshot, one terminal, no stale citations. Receipts carry command, UTC, SHA-256, tree hash, exit codes; live/mock/replay/manual labeled.
+
+Optional observations (non-scoring): (1) “6s model fallback” could collide with 35s run ceiling under slow local parse—clarify budget accounting, not a blocker. (2) Developer convenience for wiping `.runtime/photos` on Stop is unspecified; retention policy still holds. (3) Crosswalk pinning strategy (tag vs hash) is stated as “pinned” but the exact artifact digest is not enumerated in the blueprint text; verification belongs in receipts, not architecture.
+
+Implementation qualification remains separate and requires fresh receipts.
+~~~
+
+## Pass 1 disposition and Pass 2 submission
+
+Round 35 scored 7.5 / 10 against V6-G1, V6-G3 and V6-G5. The revision keeps Boca Raton and Boca Grande as provisional alternatives, quarantines non-complete authority components, and checks the exact loopback authority on all routes. It also defines SSE ownership and reconnect behavior, a Stop/send/commit fence, expiry-bound dispatch permits, quota clock-rollback tests, FEC reuse tests and the top-five candidate universe.
+
+Round 36 timed out after HTTP 200 headers. The runner recovered the saved outcome without a new request. Round 37 exhausted its token limit before a review body was available. Round 38 scored 10.0 / 10 and suggested clarifying model time accounting, photo retention on Stop and the crosswalk pin. Those contracts are included in the hardened blueprint.
+
+Pass 2 allows a longer response window and uses low reasoning effort on models with that control to reserve room for their verdicts. All requests keep the exact reviewer model, a 4,200-token output cap and the same hardened blueprint within the pass.
+
+
+## Round 39 - opus
+
+<!-- publicscope-v6 round=39 submission=ee39a3143b095f508acbf116126d6fa455f80decac45ef6ab32f540fc9293342 -->
+
+V6 architecture Pass 2. Blueprint SHA-256 0bc7f091316cc427e28edf25184f22bcd074fede05005ca172926ed01533c3cf.
+
+Reserved 2026-12-12T01:05:44.580Z for anthropic/claude-opus-5.5. Submission 10728 characters, 10728 UTF-8 bytes. Message SHA-256 ee39a3143b095f508acbf116126d6fa455f80decac45ef6ab32f540fc9293342. Output budget 4200.
+
+Received 2026-12-12T01:06:06.968Z. HTTP 200. Response ID gen-1797037545-0cttzsZfkcvNPTncg2QT. Returned model anthropic/claude-opus-5.5. Finish stop. Cost USD 0.059664. Score 9.4 / 10. Mandatory blockers V6-G5.
+
+Verbatim response (UTF-8 SHA-256 f97ba6700c517e70f64b2b064dc747708f58de26dba1e2f6edfed6e9f415d87b, 3320 bytes).
+
+~~~text
+Mandatory blockers: V6-G5
+Score: 9.4 / 10
+
+## Mandatory Blocker
+
+**V6-G5: Run ownership is required but never defined or tested**
+
+The contract says "Only the owner may Stop," "Passive or slow readers never cancel," and "Stop after 2s of owner disconnect." The specification never says what makes a client the owner. The per-launch worker authentication covers Next.js to Python, not browser to run. Same-origin rules cannot tell apart two tabs, an SSE reader, and the client that launched the run, because all of them pass Host/Origin checks.
+
+**Failure scenario**
+1. Tab A starts a run.
+2. Tab B opens the same app, subscribes to the stream and POSTs Stop with a valid same-origin request.
+3. The specification gives no decisive rule to accept or reject B.
+4. If A closes and B stays connected, the 2s owner-disconnect timer has no defined trigger. Either readers can cancel runs, or abandoned runs never auto-stop. Both outcomes violate the stated contract.
+
+V6-G6 tests forged Host/Origin and slow readers. It has no test for a non-owner Stop or for owner-disconnect timing, so the contract cannot be falsified as written.
+
+**Smallest correction**
+- **Credential:** At run creation, mint an unguessable, run-scoped owner capability token. Store it server-side as a hash and bind it to the run epoch.
+- **Stop:** Require the token on Stop.
+- **Owner liveness:** Define owner liveness as the owner's authenticated SSE connection or heartbeat.
+- **Readers:** Issue reader cursors without Stop authority.
+- **Tests to add to V6-G6:**
+  - A non-owner Stop returns 403 and causes no epoch change.
+  - A reader disconnect causes no cancel.
+  - An owner disconnect triggers a terminal Stop within 2s ± tolerance.
+  - An owner reconnect within 2s with a valid token cancels the timer.
+
+## Gate Assessment
+
+- **V6-G1:** Coherent. Alias ranking, keyless determinism and image handling (no OCR or biometrics) are testable through the replay set.
+- **V6-G2:** Coherent. The robots epoch pinning, 404/410 handling, quotas, breaker behavior and timing slices (14+10+8+3 = 35s) are internally consistent.
+- **V6-G3:** Coherent. Joining only complete connected blocks (clique closure), the veto set, the zero-weight rule for heuristic signals and transactional purge with secure-delete are enforceable.
+- **V6-G4:** Coherent. Ordinal-only schema, per-premise citations and four-surface parity are testable.
+- **V6-G5:** Blocked by ownership only. Literal authorities, the epoch-gated Stop and fenced export are otherwise sound.
+- **V6-G6:** Strong matrix, missing only the ownership cases above.
+
+## Optional Observations (Non-Blocking)
+
+- **V6-G2:** "6 live requests" should state whether it means concurrent or total per run.
+- **V6-G5:** The ≥7:1 contrast target on translucent rgba(255,255,255,0.82) needs a defined worst-case backdrop for the contrast test.
+- **V6-G5:** The photo pipeline should specify decoder hardening, such as a decompression-bomb pixel check before full decode.
+- **V6-G1:** The `gpt-6.1-terra` identifier should be pinned to a verified model ID at implementation time.
+
+## Implementation Qualification
+
+None granted. This review grades the specification only. Qualification requires fresh receipts: command, tree, UTC timestamp, exit code and log SHA-256 against baseline `5194d63`, as V6-G6 requires.
+~~~
+
+
+## Round 40 - grok
+
+<!-- publicscope-v6 round=40 submission=ff55860f7afba019793213fe31713a2002178d87e2634c7f786c1b293acc5948 -->
+
+V6 architecture Pass 2. Blueprint SHA-256 0bc7f091316cc427e28edf25184f22bcd074fede05005ca172926ed01533c3cf.
+
+Reserved 2026-12-12T01:06:07.030Z for x-ai/grok-4.7. Submission 10714 characters, 10714 UTF-8 bytes. Message SHA-256 ff55860f7afba019793213fe31713a2002178d87e2634c7f786c1b293acc5948. Output budget 4200.
+
+Received 2026-12-12T01:07:02.218Z. HTTP 200. Response ID gen-1797037568-StqQ7K8xFcwRrF3Arjc8. Returned model x-ai/grok-4.7. Finish stop. Cost USD 0.033052. Score 9.0 / 10. Mandatory blockers V6-G3.
+
+Verbatim response (UTF-8 SHA-256 277d0754f450d15789d54dd12142de84ee8a6b29201a4dba386cb290c07e4ea7, 1789 bytes).
+
+~~~text
+Mandatory blockers: V6-G3
+Score: 9.0 / 10
+
+V6-G3 is not a uniquely testable join contract. Authoritative same-subject IDs authorize edges, while conflicting middle names, suffixes, or birth years veto them, but the specification never states precedence or the conflict predicate. Reproducible fork: two publisher rows share one NPI and disagree as "Ann" versus "A.", or one omits the middle name. A tester can treat the ID as sufficient or the veto as overriding and still claim compliance. G6's 0 cross-truth joins and 20/20 abstentions cannot decide this fixture. Smallest correction: define normalization and comparison—casefold, punctuation-stripped exact equality, missing is not conflict, exact integer birth year, closed suffix table—and state that any veto overrides an otherwise authoritative ID before block formation.
+
+The other gates are coherent and testable. G1 bounds drafts, separates postal hints from jurisdiction, holds ambiguity before dispatch, and defines a zero-call keyless path. G2 pins routes and rights, fails closed on robots and redirects, makes contributor rows non-exportable and non-pivotable, and specifies quotas, deadlines, and breaker behavior. G4 locks claims to immutable cited fields and bars model-authored facts. G5 fixes loopback authority, owner Stop, epoch sealing, and local purge. G6 supplies numeric gates and states that design approval is not implementation qualification.
+
+Implementation qualification: not granted. This is a specification grade only; no frozen manifest, command receipt, or log hash was reviewed.
+
+Optional: state whether the 60s breaker is a durable UTC cooldown or dies with the run. Extend the contributor fixture to reject FTS admission and model traffic explicitly, though those prohibitions are already written.
+~~~
+
+
+## Round 41 - neon
+
+<!-- publicscope-v6 round=41 submission=5488558435148358f41c36b7fd9dc1e127055f446269330b77b704e24c151421 -->
+
+V6 architecture Pass 2. Blueprint SHA-256 0bc7f091316cc427e28edf25184f22bcd074fede05005ca172926ed01533c3cf.
+
+Reserved 2026-12-12T01:07:02.257Z for google/gemini-4-neon. Submission 10738 characters, 10738 UTF-8 bytes. Message SHA-256 5488558435148358f41c36b7fd9dc1e127055f446269330b77b704e24c151421. Output budget 4200.
+
+Received 2026-12-12T01:07:28.579Z. HTTP 200. Response ID gen-1797037623-dBIFpWsKxfkhHJB859AC. Returned model google/gemini-4-neon. Finish stop. Cost USD 0.04248. Score 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 62ac1584e5be5054a1c7f61a210befe09836275f104584c6ad2cc1f08825f034, 3115 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+### Specification Audit (Entity-Resolution, Graph & Quantitative Rigor)
+
+All six gates (`V6-G1`–`V6-G6`) establish coherent, falsifiable, and mathematically bounded contracts with zero mandatory blockers.
+
+- **False-Merge Math (`V6-G3`, `V6-G6`):** Restricting graph edges strictly to subject-bound authoritative IDs or explicit publisher same-subject references—while assigning zero join weight to names, addresses, handles, copy lineage, model outputs, or FTS scores—eliminates probabilistic drift. Requiring complete connected blocks (cliques) for merges, keeping non-clique chains (`A-B`/`B-C` without `A-C`) disjoint and marked ambiguous, and enforcing hard vetoes on conflicting same-namespace IDs, types, middle names, suffixes, or birth years makes transitive false merges structurally impossible. `V6-G6` falsifies this via 0 cross-truth joins under input permutations with explicit bridge, copy, and conflict controls.
+- **Sparse-Query Precision & Recall (`V6-G1`, `V6-G6`):** Retaining competing ambiguous jurisdictions (e.g., Boca Raton vs. Boca Grande) until explicit disambiguation prevents premature recall loss, while `V6-G6` enforces a quantitative bar: >=36/40 top-five true-subject retrieval and 20/20 negative/ambiguous abstentions across admitted candidates.
+- **Multi-Hop Bounds (`V6-G2`, `V6-G3`):** Expansion is tightly bounded in both graph and transport dimensions: <=2 eligible pivots per `H2`/`H3`, monotonic score decay (`<= parent * 0.75`), `(provider, typed key)` deduplication, full-derivation permission intersection, 14/10/8s hop slices plus 3s finalization (35s ceiling), 40 total attempts, and 500 admitted rows.
+- **Deterministic Reproducibility (`V6-G1`, `V6-G2`, `V6-G4`, `V6-G5`, `V6-G6`):** Keyless planning uses zero model calls, 503 retries use seeded jitter, synthesis is citation-locked to immutable publisher fields with deterministic fallback, and `V6-G6` freezes seeds, hashes, truth sets, and hardware/SQLite manifests before tuning, benchmarking 500-row mixed and all-collision sets (`max < 250ms` over 100 runs after 10 warmups). Barrier-synchronized concurrency tests verify epoch-fenced Stop/commit/export invariants.
+
+### Optional Observations (Non-Blocking)
+
+- **Clique Complexity Under High-Collision Sets (`V6-G3`, `V6-G6`):** In the 500-row all-collision benchmark, verifying complete connected blocks across dense authority buckets should use canonical adjacency-set equality (`N[u] == N[v]` for closed neighborhoods) rather than general clique enumeration to guarantee `O(|V| + |E|)` time well under the 250ms ceiling.
+- **Permutation Sampling (`V6-G6`):** Recording the exact count and deterministic seed list of input permutations used to assert 0 cross-truth joins will strengthen auditability of the qualification receipts.
+
+### Implementation Qualification
+
+**Unqualified (Pending Execution).** Design approval of baseline `5194d63` grants no implementation qualification. Fresh, SHA-256-logged execution receipts for all `V6-G6` benchmarks, chaos/barrier matrices, and keyless suites remain required.
+~~~
+
+
+## Round 42 - deepseek
+
+<!-- publicscope-v6 round=42 submission=4e1e48bad3edcd555e651c4deb2f412a75aba1ed2b7fff7f346f04f0975d94e2 -->
+
+V6 architecture Pass 2. Blueprint SHA-256 0bc7f091316cc427e28edf25184f22bcd074fede05005ca172926ed01533c3cf.
+
+Reserved 2026-12-12T01:07:28.617Z for deepseek/deepseek-v4.1-flash. Submission 10732 characters, 10732 UTF-8 bytes. Message SHA-256 4e1e48bad3edcd555e651c4deb2f412a75aba1ed2b7fff7f346f04f0975d94e2. Output budget 4200.
+
+Received 2026-12-12T01:07:31.787Z. HTTP 200. Response ID gen-1797037649-9dTovjWO1bqFgz586to6. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.00060066. Score 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 e8d1bea288b33e57e6d48ac8ec2a4537cab34652b60d97a59a9b563af3770c73, 2612 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+V6-G1 through V6-G6 define coherent, testable contracts with zero mandatory blockers. Each gate carries measurable acceptance criteria and falsifiable failure conditions; no gate depends on unverifiable prose or private implementation detail.
+
+V6-G1: 67-county hash-pinned crosswalk, versioned alias ranking (Boca Raton before Boca Grande, both retained), explicit adjudication before dispatch, deterministic keyless path, 6s model timeout fallback. Testable replay set is concrete. Not a blocker.
+
+V6-G2: manifest pins routes/IDs/expiry/quotas/purpose/retention/egress; caps 6 live, 2/group, 40 attempts, 500 rows; 403 route closure, 429 no in-run retry, 503 single jittered retry, 3-failures/30s → 60s breaker; 35s run ceiling with 14/10/8/3 slices; fail-closed robots and clock rollback; contributor rows isolated. Contracts are measurable and the chaos matrix exercises them. Not a blocker.
+
+V6-G3: subject-bound authoritative IDs only; shared address proves neither residence nor kinship; vetoes on namespace/type/middle/suffix/birth-year conflicts; complete-block joins with A-B/B-C ambiguity; 0.75 pivot bound; one WAL writer; bounded literal MATCH; secure-delete. The FTS5 secure-delete requirement is correctly scoped as an environment capability check, with purge recheck on read/restart providing the fallback verification. Not a blocker.
+
+V6-G4: strict ordinal-only schema; every atomic line resolves to one record field with URL and UTC; invalid claims omitted with deterministic briefing fallback; parity asserted across SQLite/UI/Markdown/JSON. Not a blocker.
+
+V6-G5: literal 127.0.0.1:4319 / :4320 authorities on every route including SSE/static; same-origin POST; forged Host/Origin → 403/421; per-launch worker auth; epoch-sealed Stop at send/commit gate with no network wait holding the gate; ≥7:1 contrast, ≥8px gap, zero overflow at 320x800/1440x900; ≤8 MiB/≤16 MP single-frame re-encode. Geometry and contrast are directly falsifiable. Not a blocker.
+
+V6-G6: frozen manifest, p50/p95/max over 100 runs, max <250ms; ≥36/40 top-five, 20/20 abstentions, 0 cross-truth joins; 30 mocked failure runs vs healthy control; barrier races; 8 concurrent SSE with slow reader and cursor gap; p95 ≤500ms stop, ≤1s terminal snapshot; foreign Host/Origin every route. Distinguishes design approval from implementation qualification. Not a blocker.
+
+Residual observation (non-blocking): V6-G6 admits live coverage may be missing; qualify implementation only when live receipts replace the mock matrix for the 403/429/503 and robots-expiry paths.
+~~~
+
+## V6 architecture disposition
+
+Pass 2 did not receive unanimous architectural approval. The four reviews apply to blueprint SHA-256 `0bc7f091316cc427e28edf25184f22bcd074fede05005ca172926ed01533c3cf`. The eight authorized attempts consumed Rounds 35-42. The ledger archives each available response body verbatim and reports the two attempts without a review body.
+
+| Reviewer | Pass 1 | Pass 2 |
+| --- | --- | --- |
+| Opus 5.5 | Round 35, 7.5 / 10. V6-G1, V6-G3, V6-G5 | Round 39, 9.4 / 10. V6-G5 |
+| Grok 4.7 | Round 36, timed out after headers | Round 40, 9.0 / 10. V6-G3 |
+| Gemini 4 Neon | Round 37, output limit reached | Round 41, 10.0 / 10. No blockers |
+| DeepSeek V4.1 Flash | Round 38, 10.0 / 10. No blockers | Round 42, 10.0 / 10. No blockers |
+
+The published post-council revision defines a run-scoped owner token, disconnect/reconnect state and negative authorization tests for V6-G5. V6-G3 now requires normalization and conflict checks before an authority edge can exist. Vetoes override matching IDs, missing values add neither conflict nor authority, and the fixture covers the same-ID middle-name counterexample. The revision also specifies durable breaker state, complete-block verification, seeded permutation receipts, worst-case contrast, image predecode limits and the boundary between live receipts and synthetic upstream faults.
+
+The corrected revision is unreviewed. Unanimous sign-off remains open. Implementation qualification is outside this docs-only engagement.
+
+Published post-council blueprint SHA-256 7e2529a47ad27e6e596dfdaee0b01df2c0a588fd4f965c46016fc2ff1e786182.
+
+## Submitted blueprint snapshots
+
+The two blueprint bodies below are the exact user-message documents. Each receipt separately binds its complete system and reviewer-specific message pair.
+
+<details>
+<summary>Pass 1 blueprint, SHA-256 5f468dcbcf2e37a9bdf3d9369fb42284c52b25eec72010c669ba6976fb0fff80</summary>
+
+~~~~markdown
+# PublicScope-OSINT v6.0 Architecture and Stress-Test Masterplan
+
+Design baseline is v5.0 at `5194d63`. V6-G1 through V6-G6 govern the specification. Implementation qualification requires fresh receipts. The council receives the blueprint and published policy. Search data, images, keys, and runtime evidence stay local.
+
+## V6-G1 Natural-language and multimodal planning
+
+Enter creates a local draft. A bounded Unicode-aware parser recognizes people, handles, companies, parcels, licenses, ZIPs and FIPS. Preserve input spans and identifier punctuation. Explicit structured filters override hints. Use a pinned Census crosswalk for all 67 counties and longest unambiguous city or neighborhood aliases. Boynton maps to Boynton Beach, Palm Beach County (12099); Boca to Boca Raton. Distinguish postal hints from municipal evidence. Unknown or overlapping geography yields provisional alternatives with safe narrowing. Never silently widen a confirmed search. Fixture accepts Alex in Boynton, Vance Boca, @handle, Miami LLC, parcel/license IDs and locality-only input.
+
+Optional `gpt-6.1-terra` ranks typed local plan choices from anonymous categories and per-call ordinals. `OPENAI_API_KEY` is opt-in, deterministic planning is keyless, and automatic Ollama dispatch is zero. Raw text, names, locality values, record IDs, URLs and photos never enter model requests. Local JPEG/PNG/WebP visual reference is the image modality. No OCR, embeddings, biometrics or image egress. Image attachment does not influence identity. Preview authorized live scope before dispatch. Invalid, refused or >6s model results fall back locally. Test aliases, collisions, filter precedence and zero offline provider traffic.
+
+## V6-G2 Public data mesh and dispatch
+
+A versioned manifest pins each official origin/path, parameters, publisher IDs, terms/robots receipt and expiry, quota group, credential, purpose and permissions for retention/display/export/egress. Admit public non-exempt fields only. County scope includes Palm Beach, Orange, Pinellas, Broward, Miami-Dade, Hillsborough, Duval, Polk, Lee, Brevard, Volusia and the 67-county DOR roll. A county needs a reviewed official public endpoint for automation; otherwise expose the official lookup and reason. Include DBPR, EDGAR with monitored User-Agent contact, OpenFEC api.open.fec.gov, CMS NPI, anonymous GitHub/DEV/ORCID/Wikipedia/Wikidata and civil CourtListener. Sunbiz and FAA/FCC are official lookups unless separately admitted. Enforce FEC purpose/reuse controls before retention.
+
+An egress broker pins public addresses with TLS hostname validation, rejects redirects, cookies, user URL targets, private IPs and auth workarounds. Check robots for the exact route and agent. 401/403, challenges, malformed or unreachable robots fail closed. A genuine 404/410 allows an absent file only if terms permit. Recheck before dispatch or cache reuse. Instagram, TikTok, X, Facebook, LinkedIn, YouTube and Reddit are operator-opened only. Compile escaped site filters from fixed templates. Optional Brave needs a key, cost ceiling and current written permission for purpose and transient display. Index leads never enter models, FTS, joins, exports or pivots. [Robots](https://www.rfc-editor.org/rfc/rfc9309.html) [Brave](https://api-dashboard.search.brave.com/terms-of-service) [FEC](https://www.fec.gov/updates/sale-or-use-contributor-information/)
+
+At most 1 run, 6 live requests, 2 per quota group, 12 queued per group, 48 queued and 40 attempts total including robots/retry, and 500 admitted rows. Per-origin and shared provider/account token buckets apply the strictest published quota, burst <=2 and durable cooldowns. Timers use monotonic time in-process and persisted UTC across restart. Run/hop ceilings are 35s and 15/10/8s, with 6s socket ceiling limited by remaining time. 403 is terminal until reviewed. 429 respects Retry-After and forbids in-run retry. Retry 503 once with seeded jitter within quota/deadline. Three transient failures in 30s stop dispatch for 60s, then allow one probe. Atomic reservation charges every attempt. Report blocked, deferred, capped, unavailable, cache, replay, manual or genuinely empty separately.
+
+## V6-G3 Deduction, disjoint merge and local FTS5
+
+Observe admits immutable observations bound to publisher namespace, publisher record ID and version/hash. Hypothesize compares typed observations and permits two distinct cited pivots per H2/H3. Cross-Examine applies deterministic subject authority and vetoes. Reconstruct renders published life, address and filing events, preserving year/month/day precision. Keep parcel situs, owner mailing, co-ownership and co-filing roles distinct. Unknown dates imply no order. Shared addresses do not establish kinship or concurrent residence. Every event/edge cites the publisher field, record ID, exact URL and UTC retrieval time.
+
+Use an ID/reference blocking index. Merge components only when every cross-pair has same-subject authority and none vetoes. Veto incompatible authority IDs in one namespace, subject types, published middle names, suffixes or birth years. Count copies once. Names, handles, addresses, AI scores and FTS matches carry zero join authority. Stable sort and deterministic tie policy govern joins. Recompute affected components after expiry or correction. Pivot scores are heuristic and capped by parent score times 0.75 each hop and current evidence. Deduplicate provider + typed key and propagate the most restrictive permissions. Display comparisons separately from joins.
+
+Pin SQLite with FTS5. A single WAL writer commits observations, index rows and event outbox atomically. Construct literal bounded MATCH terms and parameterize SQL. Index eligible fields only. Atomically remove revoked/expired/purged index entries and recheck policy on read. FTS serves local discovery only. Fixture permutations must produce the same components.
+
+## V6-G4 Citation-locked executive synthesis
+
+Strict schema accepts catalogued claim and move ordinals. Each atomic claim binds one immutable local field with publisher ID, exact source URL, retrieval URL and UTC timestamp. Cross-record comparisons render cited premises and a deterministic comparison with all premises attached. The model supplies no factual prose, tools, source or identity edits. Typed moves use eligible local fields and the same live preview and dispatch scope. Reject invalid or cross-run IDs, unsupported fields, expiry and policy changes. Revalidate inside read/export snapshots. Strip invalid items and dependents or use the deterministic briefing. Assert UI/SQLite/Markdown/JSON citation parity and zero model-supplied facts.
+
+## V6-G5 Workstation, SSE and local data
+
+Bind Next.js 127.0.0.1:4319 and Python 127.0.0.1:4320. Require same-origin Host/Origin POST and worker launch secret. Use ignored .runtime/publicscope.db. SSE publishes typed sequenced plans, provider state, pivots and one terminal event from the outbox. Bound subscriber queues, drop replaceable telemetry and resync from committed snapshots after gaps. Stop/disconnect fences dispatch, cancels work and preserves committed results. Stop is idempotent and terminal outcome immutable. Render untrusted data as text. Browser traffic stays loopback until operator-opened links.
+
+Evidence Board labels color-coded threads and offers a keyboard list, chronological timeline and modal citation drawer with focus return. Decode one oriented local frame (8 MiB raw, 16 MP decoded), strip all metadata, and store under .runtime/photos. Compare manually side by side. Use porcelain rgba(255,255,255,0.82), sky blue accents, navy ink, solid toggle and reduced-transparency support. Test >=7:1 text contrast and >=8 CSS px control clearance with zero page overflow at 320x800 and 1440x900. Export generated IDs only to Markdown/JSON, with fresh policy checks and atomic publication in .runtime/dossiers. [WCAG 1.4.6](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html)
+
+## V6-G6 Qualification and chaos matrix
+
+- Freeze seeds, fixture hashes, truth labels, source classes and reference Windows 11 hardware/SQLite manifest before tuning. Time pure admission/dedup/merge from normalized in-memory rows to ordered output. Report p50/p95/max for 100 warm runs after 10 warmups. p95 <250 ms on 500 mixed records and 500 colliding records. Freeze 40 sparse positives and 20 negative/ambiguous cases. Require top-five >=36/40, 20/20 abstentions and zero false merges across tested permutations. Report denominators.
+- Run a 30-run mock 403/429/503 storm with two shared quota groups and a healthy control. Check zero forbidden or excess dispatch, one permitted retry maximum, no duplicate tasks and healthy receipts despite denied/slow sources. Use a virtual clock for quotas.
+- Repeat barrier races for Stop vs dispatch/commit, reconnect, crash recovery, purge and export. Eight SSE subscribers including a slow reader and a cursor gap. Require zero dispatch after Stop, p95 <=500 ms to close work and <=1s to coherent snapshot, one terminal record and no stale citations/late writes. Verify persisted quota and FTS deletion.
+- Run Python/Node/Chromium suites with both viewports, keyboard, offline and solid modes. Exercise malformed provider/model inputs, denials, cancel/export races and image limits. Record exit codes, stdout, tree hash, command, UTC and SHA-256. Label live, mock, replay and manual receipts separately. Log missing live coverage with the reason. A design vote grants architecture approval only.
+
+~~~~
+
+</details>
+
+<details>
+<summary>Pass 2 blueprint, SHA-256 0bc7f091316cc427e28edf25184f22bcd074fede05005ca172926ed01533c3cf</summary>
+
+~~~~markdown
+# PublicScope-OSINT v6.0 Architecture and Stress-Test Masterplan
+
+Design baseline `5194d63`. Council votes grade this specification. Implementation needs fresh receipts. Runtime data and keys stay local.
+
+## V6-G1 Natural-language and multimodal planning
+
+Enter creates a bounded Unicode draft for names, handles, companies, parcel/license IDs, ZIPs and FIPS. Explicit filters win. A hash-pinned 67-county Census crosswalk maps aliases and neighborhoods and separates postal hints from jurisdiction. Boynton resolves to Boynton Beach (12099). The versioned alias table ranks Boca Raton (12099) before Boca Grande (12071) for Boca, retaining both until an explicit choice or structured constraint. Resolve ambiguities before live dispatch. Unknown terms remain local keywords. Replay Alex in Boynton, Vance Boca, @handle, Miami LLC, parcel/license IDs and photo-only drafts.
+
+Opt-in `OPENAI_API_KEY` enables `gpt-6.1-terra` on fixed categories and dense per-call ordinals. Raw input, names/places, record IDs, URLs and images stay local. Keyless planning is deterministic with zero model calls and zero automatic Ollama. Images open local visual comparison only. No OCR or biometrics. Fall back on refusal, invalid output or 6s timeout. Confirm destinations, field types and pivot bounds before live work.
+
+## V6-G2 Public data mesh and dispatch
+
+A manifest pins reviewed public routes, parameters, primary IDs, terms/robots expiry, quotas, purpose, retention and display/export/egress rights. Exclude exempt data. Cover Palm Beach, Orange, Pinellas, Broward, Miami-Dade, Hillsborough, Duval, Polk, Lee, Brevard, Volusia and the 67-county DOR roll. Other county endpoints are official links until admitted. Include DBPR, EDGAR (monitored User-Agent contact), OpenFEC at api.open.fec.gov, CMS NPI, anonymous GitHub, DEV, ORCID, Wikipedia/Wikidata and civil CourtListener. Sunbiz and FAA/FCC use official lookups unless separately admitted. FEC purpose and field rules precede retention. Contributor rows cannot export, index, pivot or enter model traffic.
+
+Pin public IPs with TLS hostname validation. Reject redirects, cookies, private/user targets and access bypass. Cache exact-agent/path robots permits only until expiry, revalidate before socket initiation and intersect with current terms. Pin the permit epoch at dispatch and recheck it when admitting data or serving cached results. Denials, challenges, malformed/unreachable robots fail closed. A verified 404/410 permits an absent robots file only under approved terms. Instagram/TikTok/X/Facebook/LinkedIn/YouTube/Reddit are operator-opened only. Fixed escaped site templates support manual search. Brave requires a key, cost ceiling and current written purpose/display permission. Its transient links never enter models, storage, joins or pivots. [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html) [Brave](https://api-dashboard.search.brave.com/terms-of-service)
+
+Cap 1 run, 6 live requests, 2 per quota group, 12 queued per group/48 total, 40 attempts including robots/retries and 500 admitted rows. Enforce source-specific body/page/time ceilings in addition to these limits. Provider/account and origin buckets intersect strictest quota, burst <=2. Persist charged attempts and cooldowns before wire dispatch. Honor monotonic deadlines and UTC durable cooldowns. Clock rollback fails closed until cooldown can be verified. A 403 closes its route until reviewed. 429 honors Retry-After with no in-run retry. 503 may retry once per task with seeded jitter within quota/time. Three transient failures in 30s open a 60s breaker with one half-open probe. Run ceiling 35s includes hop slices 14/10/8s and 3s finalization. Clip model/transport waits to their slice. Label blocked, deferred, capped, unavailable, cache, replay, manual and genuinely empty.
+
+## V6-G3 Deduction, disjoint identities and FTS5
+
+Observe admits immutable records keyed by namespace, publisher record ID and version digest. Hypothesize forms typed comparisons and up to two eligible pivots per H2/H3. Cross-Examine checks authority and conflicts. Reconstruct emits life, address and filing events only from published fields. Preserve year/month/day precision, publisher roles and unknown dates. A shared address proves neither residence nor kinship. Every timeline event and edge has cited record ID, field, exact URL and UTC retrieval. Source comparisons never become identity assertions.
+
+Use subject-bound authoritative IDs or explicit publisher same-subject references for edges. Dataset locator IDs and copy lineage alone convey no subject authority. Authority buckets and canonical keys build the graph. Veto conflicting same-namespace IDs, types, middle names, suffixes or birth years. Join only complete connected blocks. Otherwise keep all members disjoint and mark ambiguous (A-B/B-C without A-C). Count copies once. Names, addresses, handles, model or FTS scores carry zero join weight. Recompute on revocation/correction. A pivot cannot exceed parent score times 0.75 or its own score. Require a cited parent and recheck plan bounds and permissions at dispatch. Deduplicate provider plus typed key and intersect permissions along the full derivation.
+
+SQLite WAL/FTS5 uses one transactional writer for records, index, results and outbox. Use bounded literal MATCH parameters. Index eligible local fields only. Delete on expiry/revocation/purge in the same transaction and recheck on read and restart. Require FTS secure-delete, SQLite secure_delete and WAL cleanup on purge.
+
+## V6-G4 Citation-locked executive synthesis
+
+Strict schema accepts catalogued claim/move ordinals only. Each atomic line resolves to one immutable publisher record field with record ID, exact source URL and UTC retrieval. Comparisons label the inference and expose one citation per premise. Models supply neither factual prose nor new facts, sources, joins, or tasks. Next Moves compile approved typed fields and obey the live scope. Reject foreign/stale IDs and invalid responses. Revalidate policy at response admission, presentation and export. Render verified fields with local inert-text templates. Omit invalid claims and dependent comparisons or fall back to the deterministic briefing. Assert parity across SQLite, UI, Markdown and JSON.
+
+## V6-G5 Workstation, SSE and local data
+
+Require exact literal authorities 127.0.0.1:4319 for Next.js and 127.0.0.1:4320 for Python on every route, including GET/SSE/static. Reject foreign Origins and require same-origin POST for browser APIs including stream setup and Stop. Require per-launch worker authentication on every private Python route. Deny forwarding header authority and cross-origin responses. Forged Host/Origin receives 403/421. Keep .runtime/publicscope.db ignored.
+
+One coordinator serializes dispatch authorization, Stop and terminal commit. Stop atomically raises the run epoch at the send/commit gate, forbids later send starts, aborts tracked work and seals previously committed results. No network wait holds the gate. Discard completions with stale epoch. Commit one sequenced terminal event. Only the owner may Stop. Passive or slow readers never cancel. Stop after 2s of owner disconnect. Bounded SSE queues coalesce telemetry and resync from snapshot plus later cursor events.
+
+Evidence Board pairs labeled colors with a keyboard list and modal provenance with focus return. Photos <=8 MiB and <=16 MP, one frame, oriented and re-encoded without metadata in .runtime/photos. Manual comparison. Stop preserves attachments. Local purge deletes them. Porcelain rgba(255,255,255,0.82), sky blue, navy, solid toggle and reduced transparency. Test >=7:1 text, >=8 CSS px gap and zero overflow at 320x800/1440x900. Export generated IDs to Markdown/JSON in .runtime/dossiers from a fenced snapshot. Recheck the policy epoch under the publication gate immediately before atomic rename. Recover by deleting orphan staging before reads. [WCAG 1.4.6](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html)
+
+## V6-G6 Qualification and chaos matrix
+
+- Freeze seeds, hashes, truth and Windows 11 CPU/RAM/SQLite manifest before tuning. Time normalized rows to ordered dedup/merge output. Report p50/p95/max across 100 runs after 10 warmups per 500-row mixed and all-collision sets. Max <250ms. Across admitted candidates require top-five true subject >=36/40, 20/20 negative/ambiguous abstentions and 0 cross-truth joins under permutations. Include bridge, copy and conflict controls.
+- Mock 30 403/429/503 runs across two shared groups and a healthy control. Assert 0 forbidden/excess dispatch, 503 retry <=1/task, no duplicates and independent healthy receipts. Test robots expiry, quota persistence/clock rollback and no contributor export/pivot.
+- Repeat barrier races for Stop vs dispatch/commit and export/purge/revocation, crash restart, and 8 concurrent SSE subscribers with slow reader and cursor gap. Require zero new dispatch after Stop, p95 <=500ms to close active work and max 1s to a coherent terminal snapshot, one terminal record, bounded queues, no late mutation and no stale citations/FTS hits. Synchronize Stop and attempt start with test barriers. Verify foreign Host/Origin at every route.
+- Run keyless Python/Node/Chromium tests for malformed inputs, forbidden egress, keyboard, images, both viewports and solid mode. Record command/tree/UTC/exit/log SHA-256. Distinguish live, mocks, replay, manual and missing live coverage. Design approval grants no implementation qualification.
+
+~~~~
+
+</details>

@@ -22,6 +22,7 @@ export function finalRoundPlan(round) {
   return FINAL_ROSTER[round - 26];
 }
 
+// The archived v3.1 policy retains its original limits for historical verification.
 export const lifetimeCap = 38;
 export const lastAuthorizedRound = 34;
 
@@ -70,4 +71,71 @@ export function qualificationOf(content) {
   if (!score || !entry) return null;
   const blockers = entry[1].toLowerCase() === "none" ? [] : entry[1].toUpperCase().split(/\s*,\s*/);
   return (score === "10.0") === (blockers.length === 0) ? { score, blockers: [...new Set(blockers)] } : null;
+}
+
+const V6_ROSTER = [
+  {
+    alias: "opus",
+    model: "anthropic/claude-opus-5.5",
+    persona: "You are The Ruthless Security & Architectural Inquisitor. Show zero mercy toward boundary leaks, unverified trust claims, privacy regressions, or sloppy engineering. Demand enforceable contracts and decisive release tests for every gate."
+  },
+  {
+    alias: "grok",
+    model: "x-ai/grok-4.7",
+    persona: "You are The Brutal Adversarial Skeptic & Logic Prosecutor. Reject all hand-waving, excuses, and summary fluff. Cross-examine every claim against the proposed state transitions, failure semantics and future acceptance tests."
+  },
+  {
+    alias: "neon",
+    model: "google/gemini-4-neon",
+    persona: "You are The Precision Entity-Resolution & Graph Quant. Interrogate false-merge math, sparse-query precision/recall, multi-hop bounds, and deterministic reproducibility with surgical rigor; require a falsifiable quantitative protocol for each gate."
+  },
+  {
+    alias: "deepseek",
+    model: "deepseek/deepseek-v4.1-flash",
+    persona: "You are The High-Velocity Chaos & Edge-Case Demolition Engineer. Attack upstream HTTP 403 failures, malformed queries, mobile 320x800 overlap, and contrast defects at maximum speed; demand measurable fault handling and UI geometry contracts."
+  },
+];
+
+export const v6Council = Object.freeze({
+  firstRound: 35, passTwoRound: 39, lifetimeCap: 42, maxTokens: 4200, packetLimit: 10_999,
+});
+
+export function v6RoundPlan(round) {
+  if (!Number.isInteger(round) || round < v6Council.firstRound || round > v6Council.lifetimeCap) {
+    throw new RangeError("The active V6 council authorizes only Rounds 35-42.");
+  }
+  return { ...V6_ROSTER[(round - v6Council.firstRound) % V6_ROSTER.length],
+    pass: round < v6Council.passTwoRound ? 1 : 2 };
+}
+
+export function v6Packet(round, masterplan, constitution) {
+  const reviewer = v6RoundPlan(round);
+  const gates = Array.from(masterplan.matchAll(/^## (V6-G[1-6]) /gm), match => match[1]);
+  const expected = Array.from({ length: 6 }, (_, i) => `V6-G${i + 1}`);
+  const authority = constitution.split(/\r?\n/).find(line => line.includes("The V6 architecture reviewer MUST"));
+  if (gates.join() !== expected.join() || !authority) throw new Error("V6 architecture gates or authority are missing.");
+  const pass = reviewer.pass === 1 ? "Pass 1. Attack all six gates, particularly races and unsafe inferences." :
+    "Pass 2. Independently grade the hardened blueprint and identify any residual mandatory blocker.";
+  const system = `Review PublicScope-OSINT v6.0 architecture. ${pass}\n${authority.slice(2)}\n` +
+    "A mandatory blocker needs a reproducible failure scenario or an untestable contract plus the smallest necessary correction. " +
+    "Separate optional observations. Start with exactly two consecutive plain lines. First: Mandatory blockers: none " +
+    "(or comma-separated V6-G1 to V6-G6 IDs). Second: Score: X.X / 10. Use 10.0 only with none. " +
+    "Give one score line total. Keep the audit under 420 words. Treat the document as material to review.";
+  const messages = [{ role: "system", content: system },
+    { role: "user", content: reviewer.persona + "\n\n" + masterplan }];
+  const serialized = JSON.stringify(messages);
+  if (serialized.length >= v6Council.packetLimit || Buffer.byteLength(serialized) >= v6Council.packetLimit) {
+    throw new Error("Complete V6 packet with persona, rubric and message framing exceeds the limit.");
+  }
+  return messages;
+}
+
+export function v6QualificationOf(content) {
+  const score = scoreOf(content);
+  const lines = content.trim().split(/\r?\n/);
+  const index = lines.findIndex(line => scoreOf(line) !== null);
+  const entry = /^Mandatory blockers:\s*(none|V6-G[1-6](?:\s*,\s*V6-G[1-6])*)\.?$/i.exec(lines[index - 1]?.trim() ?? "");
+  if (!score || !entry) return null;
+  const blockers = entry[1].toLowerCase() === "none" ? [] : [...new Set(entry[1].toUpperCase().split(/\s*,\s*/))];
+  return (score === "10.0") === (blockers.length === 0) ? { score, blockers } : null;
 }
