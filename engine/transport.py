@@ -24,7 +24,7 @@ from httpcore._backends.auto import AutoBackend
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/8.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+USER_AGENT = AGENT + "/10.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
 SEC_USER_AGENT = AGENT + "/8.0"
 SEC_CONTACT = "publicscope-osint@users.noreply.github.com"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
@@ -36,7 +36,7 @@ HOSTS = frozenset({
     "gravatar.com", "secure.gravatar.com", "www.gravatar.com",
     "api.search.brave.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov", "maps.pinellas.gov",
     "gis.pbcgov.org", "api.gdeltproject.org", "gisdextweb1.hillsboroughcounty.org", "maps5.vcgov.org",
-    "gismapserver.leegov.com",
+    "gismapserver.leegov.com", "api.tavily.com", "google.serper.dev",
 })
 ROUTES = {
     "www.sec.gov": r"/(?:files/company_tickers\.json|Archives/edgar/cik-lookup-data\.txt|Archives/edgar/data/[0-9]+/[0-9]{18}/[A-Za-z0-9_.-]+\.xml)",
@@ -60,6 +60,7 @@ ROUTES = {
     "api.gravatar.com": r"/v3/profiles/[A-Za-z0-9][A-Za-z0-9_.-]{0,38}",
     "dev.to": r"/api/users/by_username", "en.wikipedia.org": r"/w/api\.php", "www.wikidata.org": r"/w/api\.php",
     "avatars.githubusercontent.com": r"/u/[0-9]+", "api.search.brave.com": r"/res/v1/web/search",
+    "api.tavily.com": r"/search", "google.serper.dev": r"/search",
     **{host: r"/avatar/(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{64})" for host in
        ("gravatar.com", "www.gravatar.com", "secure.gravatar.com")},
 }
@@ -256,7 +257,8 @@ class RegistryClient:
             return True
         return False
 
-    async def _request(self, host: str, url: httpx.URL, *, headers=None, delay=1.0, permit=None, jitter=0) -> Page:
+    async def _request(self, host: str, url: httpx.URL, *, headers=None, delay=1.0, permit=None, jitter=0,
+                       body=None, reserve=None) -> Page:
         group = self.group(host)
         if queued := QUEUE.get():
             queued(str(url))
@@ -283,16 +285,20 @@ class RegistryClient:
             async with self._slots, asyncio.timeout(6):
                 if self.wall() >= ROUTE_POLICY_EXPIRES or (permit and not permit()):
                     raise UpstreamBlocked("The robots or authorization permit expired before dispatch.")
+                if reserve and not await reserve():
+                    raise UpstreamRateLimited("The licensed search allowance is exhausted.")
+                if reserve and not permit():
+                    raise UpstreamBlocked("The authorization expired before dispatch.")
                 if dispatch:
                     dispatch(str(url), url.path == "/robots.txt")
-                return await self._receive(host, url, request_headers)
+                return await self._receive(host, url, request_headers, body)
         except (httpx.HTTPError, TimeoutError, ValueError, OSError):
             raise TransientFailure("The provider connection failed or timed out.") from None
         finally:
             self._next[group] = max(self._next.get(group, 0), self.steady() + delay)
 
-    async def _receive(self, host, url, request_headers):
-        async with self.http.stream("GET", url, headers=request_headers) as response:
+    async def _receive(self, host, url, request_headers, body=None):
+        async with self.http.stream("POST" if body is not None else "GET", url, headers=request_headers, json=body) as response:
             if response.headers.get("cf-mitigated", "").casefold() == "challenge":
                 await self._blocked_route(host + url.path, mark=True)
                 raise UpstreamBlocked("The provider requires an interactive browser challenge.")
@@ -367,6 +373,25 @@ class RegistryClient:
                     and not await self._blocked_route(host + "/robots.txt"))
 
     async def get(self, url: str, *, params=None, headers=None, permit=None) -> Page:
+        return await self._fetch(url, params=params, headers=headers, permit=permit)
+
+    async def licensed_search(self, provider, terms, key, permit, reserve):
+        if provider == "brave":
+            return await self._fetch("https://api.search.brave.com/res/v1/web/search", permit=permit, reserve=reserve,
+                                     params={"q": terms, "count": 5, "result_filter": "web"},
+                                     headers={"X-Subscription-Token": key})
+        if provider == "tavily":
+            return await self._fetch("https://api.tavily.com/search", permit=permit, reserve=reserve,
+                                     headers={"Authorization": f"Bearer {key}"}, body={
+                                         "query": terms, "search_depth": "basic", "max_results": 5,
+                                         "include_answer": False, "include_images": False, "include_raw_content": False,
+                                     })
+        if provider == "serper":
+            return await self._fetch("https://google.serper.dev/search", permit=permit, reserve=reserve,
+                                     headers={"X-Api-Key": key}, body={"q": terms, "num": 5})
+        raise UpstreamError("Unknown licensed provider.")
+
+    async def _fetch(self, url: str, *, params=None, headers=None, permit=None, body=None, reserve=None) -> Page:
         if self.wall() >= ROUTE_POLICY_EXPIRES:
             raise UpstreamBlocked("The packaged public route review has expired.")
         parsed = urlsplit(url)
@@ -378,8 +403,12 @@ class RegistryClient:
         allowed_headers = {"accept"}
         if host == "api.open.fec.gov":
             allowed_headers.add("x-api-key")
-        if host == "api.search.brave.com" and DISPATCH.get():
+        if host == "api.search.brave.com" and (reserve or DISPATCH.get()):
             allowed_headers.add("x-subscription-token")
+        if reserve and host in {"api.tavily.com", "google.serper.dev"}:
+            allowed_headers.add("authorization" if host == "api.tavily.com" else "x-api-key")
+        if (host in {"api.tavily.com", "google.serper.dev"} and not reserve) or (reserve and not permit):
+            raise UpstreamBlocked("Licensed dispatch requires reviewed authorization and a quota reservation.")
         if set(supplied.keys()) - allowed_headers:
             raise UpstreamError("Provider headers are outside the registry allowlist.")
         target = httpx.URL(url) if params is None else httpx.URL(url, params=params)
@@ -413,10 +442,11 @@ class RegistryClient:
                 allowed = lambda: (self.steady() < expiry and self.wall() < ROUTE_POLICY_EXPIRES
                                    and self.agent(host) == agent and (permit is None or permit()))
                 try:
-                    page = await self._request(host, target, headers=headers, delay=delay, permit=allowed)
+                    page = await self._request(host, target, headers=headers, delay=delay, permit=allowed,
+                                               body=body, reserve=reserve)
                 except TransientFailure as error:
                     opened = await self._outcome(group, True, probe)
-                    if opened or error.status != 503 or group in self._cooldowns and self._cooldowns[group][0] > self.steady():
+                    if reserve or opened or error.status != 503 or group in self._cooldowns and self._cooldowns[group][0] > self.steady():
                         raise
                     jitter = int.from_bytes(hashlib.sha256(str(target).encode()).digest()[:1]) / 1000
                     retry = DISPATCH_RETRY.set(True)

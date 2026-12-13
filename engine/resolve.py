@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from itertools import combinations
 from hashlib import sha256
+import re
 import unicodedata
 from uuid import uuid4
 
@@ -318,6 +319,31 @@ def discovery_tokens(name: str) -> tuple[str, str, str, str]:
     if end:
         words.pop()
     return (words[0], " ".join(words[1:-1]), words[-1], end) if len(words) > 1 else ("", "", "", end)
+
+
+def property_owner_kind(value: str) -> str:
+    """A closed cue from the published roll label, never a person or occupancy classification."""
+    tokens = set(re.findall(r"[A-Z0-9]+", unicodedata.normalize("NFKC", value).upper()))
+    entity = corporate_key(value) is not None or bool(tokens & {"LLC", "INC", "CORP"})
+    trust = bool(tokens & {"TRUST", "REVOCABLE", "TRUSTEE"})
+    if trust and entity:
+        return "ambiguous"
+    if trust:
+        return "trust label"
+    if entity:
+        return "corporate label"
+    return "ambiguous" if "HOLDINGS" in tokens else "unclassified"
+
+
+def corporate_key(value: str) -> str | None:
+    name = " ".join(unicodedata.normalize("NFKC", value).upper().split())
+    if not name.isascii():
+        return None
+    suffix = re.fullmatch(r"([A-Z0-9][A-Z0-9 &.,'()/-]*?)[ ,]+(L\.L\.C\.?|LLC|I\.N\.C\.?|INC\.?|CORP\.?|CORPORATION)", name)
+    if not suffix or not suffix[1].rstrip(" ,"):
+        return None
+    form = suffix[2].replace(".", "")
+    return suffix[1].rstrip(" ,") + " " + ("CORP" if form == "CORPORATION" else form)
 
 
 def smart_criteria(query: SmartSearch, record: Record) -> bool:

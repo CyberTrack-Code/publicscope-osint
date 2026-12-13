@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
 from datetime import date, datetime
@@ -11,7 +12,7 @@ from .ai_ranker import permitted, pivots
 from .geography import CLERK_DIRECTORY, CLERK_PORTALS, DATA, county_matches
 from .models import (DeductiveCase, DeductiveStep, DeductiveThread, EvidencePin, InvestigativeMove,
                      SmartSearch, TimelineEvent, folded)
-from .resolve import discovery_tokens, identity_conflicts, identity_pair
+from .resolve import corporate_key, discovery_tokens, identity_conflicts, identity_pair, property_owner_kind
 
 MAX_RECORDS_PER_CARD = 12
 MAX_COMPARISONS = 48
@@ -174,6 +175,32 @@ def next_moves(query, place, facts, preferred=()):
     return list({move.label: move for move in reversed(ordered)}.values())[::-1][:3]
 
 
+def roll_entity_lookup(owners):
+    """Permit one corporate-name suggestion. Roll descriptions never become identity authority."""
+    if len(owners) != 1:
+        return None
+    name, context = owners[0]
+    if json.loads(context).get("owner_kind") != "corporate label" or property_owner_kind(name) != "corporate label":
+        return None
+    return corporate_key(name)
+
+
+def reported_locality_context(facts):
+    """Compare two already admitted publisher observations without creating a relationship."""
+    observed = {}
+    approved = {"Florida DBPR", "CMS NPI Registry", "Florida DOR", "Florida DOR · County parcel roll"}
+    for fact in facts:
+        if fact.label != "Reported city" or not fact.value or fact.source.provider not in approved:
+            continue
+        if not fact.provenance or not fact.provenance.export:
+            continue
+        city = folded(str(fact.value))
+        prior = observed.setdefault(city, fact)
+        if prior.source.provider != fact.source.provider and prior.record_key != fact.record_key:
+            return [prior, fact]
+    return []
+
+
 def reconstruct(query, place, cards, observations, status, stage=lambda name: None):
     by_key = {row.record.key: row for row in observations}
     groups = defaultdict(list)
@@ -232,12 +259,25 @@ def reconstruct(query, place, cards, observations, status, stage=lambda name: No
                        (selected.record_key, selected.label, selected.source)), pins[0].fact)
         strongest = next((thread for thread in threads if thread.kind != "conflict"), None)
         conflict = next((thread for thread in threads if thread.kind == "conflict"), None)
+        locality = reported_locality_context(card.facts)
+        roll_owner = find(card.facts, {"Owner on tax roll"})
+        label = property_owner_kind(str(roll_owner.value)) if roll_owner else "unclassified"
+        if strongest:
+            hypothesis, hypothesis_evidence = strongest.explanation, strongest.evidence
+        elif roll_owner and label != "unclassified":
+            hypothesis = f"The roll has a {label}. Review the publisher's deed or entity filing for explicit roles."
+            hypothesis_evidence = [roll_owner]
+        elif locality:
+            hypothesis = "Two publishers report the same city in different records. Occupancy and tenancy remain unknown."
+            hypothesis_evidence = locality
+        else:
+            hypothesis = "Treat the recorded field as a lead for comparison."
+            hypothesis_evidence = [anchor]
         confidence = "abstained ambiguous" if conflict or status == "abstained ambiguous" else card.status or "provisional"
         card.deduction = DeductiveCase(confidence=confidence, pins=pins, threads=threads, timeline=events,
             narrative=[
                 DeductiveStep(stage="Observe", explanation="Start with the publisher's recorded field.", evidence=[anchor]),
-                DeductiveStep(stage="Hypothesize", explanation=strongest.explanation if strongest else
-                              "Treat the recorded field as a lead for comparison.", evidence=strongest.evidence if strongest else [anchor]),
+                DeductiveStep(stage="Hypothesize", explanation=hypothesis, evidence=hypothesis_evidence),
                 DeductiveStep(stage="Cross-Examine", explanation=conflict.explanation if conflict else
                               "Apply the subject-identifier, source-independence and conflict checks to the admitted evidence.",
                               evidence=conflict.evidence if conflict else strongest.evidence if strongest else [anchor]),

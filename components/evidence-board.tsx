@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { WebIndexLeads } from "./web-index-leads";
+import { AssistedCapture } from "./access-tools";
 import type { Candidate, DeductiveCase, DeductiveThread, EvidencePin, ExecutiveBriefing, Fact,
   IndexLead, InvestigativeMove, ResearchPivot } from "./types";
 
@@ -116,7 +117,7 @@ function press(event: KeyboardEvent<SVGGElement>, activate: () => void) {
   }
 }
 
-export function EvidenceBoard({ candidate, inspect }: { candidate: Candidate; inspect: Inspect }) {
+export function EvidenceBoard({ candidate, inspect, captureOwner }: { candidate: Candidate; inspect: Inspect; captureOwner: string }) {
   const [photo, setPhoto] = useState<PhotoReceipt>();
   useEffect(() => {
     const controller = new AbortController();
@@ -174,5 +175,6 @@ export function EvidenceBoard({ candidate, inspect }: { candidate: Candidate; in
         onClick={event => inspect(thread.evidence[0], event.currentTarget, thread.evidence.slice(1))}>
         <strong>{threadLabels[thread.kind]}</strong><span>{thread.explanation}</span>
       </button></li>)}</ul>}
+    <AssistedCapture entityId={candidate.id} ownerToken={captureOwner} />
   </section>;
 }

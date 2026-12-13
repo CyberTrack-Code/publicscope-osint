@@ -284,3 +284,17 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
   .coverage li { grid-template-columns: 1fr; gap: 4px; }
   .drawer { padding: 16px; }
 }
+.access-tools { margin-block: 8px; overflow-wrap: anywhere; }
+.access-tools > summary { cursor: pointer; font-weight: 700; padding-block: 10px; min-height: 44px; }
+.access-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.access-form { display: grid; gap: 8px; margin-block: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.access-form label, .access-preview { display: grid; gap: 8px; }
+.access-form label.live-note { display: flex; align-items: center; }
+.access-form :is(input, select) { min-width: 0; width: 100%; }
+.access-form label.live-note input { width: auto; }
+.access-preview { padding: 8px; }
+.access-results { display: grid; gap: 8px; }
+.access-results code { display: block; }
+.access-dialog { color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 16px;
+  width: min(48rem, calc(100% - 24px)); max-height: 90vh; padding: 16px; }
+.access-dialog::backdrop { background: rgba(9, 40, 68, .45); }

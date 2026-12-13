@@ -236,8 +236,8 @@ function ReferencePhoto({ candidate, inspect }: { candidate: Candidate; inspect:
   </div>;
 }
 
-export function DossierTools({ candidate, context, inspect, leads }: {
-  candidate: Candidate; context: SearchContext; inspect: Inspector; leads: IndexLead[];
+export function DossierTools({ candidate, context, inspect, leads, captureOwner }: {
+  candidate: Candidate; context: SearchContext; inspect: Inspector; leads: IndexLead[]; captureOwner: string;
 }) {
   const [tab, setTab] = useState<Tab>();
   const base = `dossier-${candidate.id}`;
@@ -261,7 +261,7 @@ export function DossierTools({ candidate, context, inspect, leads }: {
       id={`${base}-panel-${index}`} aria-labelledby={`${base}-tab-${index}`}>
       {tab === label && (index === 0 ? <SocialPresence candidate={candidate} context={context} inspect={inspect} /> :
         index === 1 ? <RelationshipGraph candidate={candidate} inspect={inspect} leads={leads} /> :
-        index === 2 ? <EvidenceBoard candidate={candidate} inspect={inspect} /> : <ReferencePhoto candidate={candidate} inspect={inspect} />)}
+        index === 2 ? <EvidenceBoard candidate={candidate} inspect={inspect} captureOwner={captureOwner} /> : <ReferencePhoto candidate={candidate} inspect={inspect} />)}
       {tab === label && (index === 1 || index === 2) &&
         <SocialInvestigation candidate={candidate} handle={context.handle} city={context.city ||
           String(candidate.facts.find(fact => fact.label === "Reported city")?.value || "")} />}

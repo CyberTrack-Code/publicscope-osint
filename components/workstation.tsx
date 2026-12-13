@@ -8,6 +8,7 @@ import { indexShortcuts } from "./social-links.mjs";
 import { readSearchStream } from "./search-stream.mjs";
 import { LocalEvidence } from "./local-evidence";
 import { WebIndexLeads } from "./web-index-leads";
+import { LicensedSearchSetup, SnapshotWorkspace } from "./access-tools";
 import type { AnalystMode, AnalystPivot, Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
   Fact, IndexLead, Mode, SearchResult, Section } from "./types";
 
@@ -145,10 +146,11 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
 
 type QueryContext = { full_name: string; handle: string; city: string; state: string; county?: string; keyword?: string };
 
-function CandidateCard({ candidate, context, inspect, follow, leads }: {
+function CandidateCard({ candidate, context, inspect, follow, leads, captureOwner }: {
   candidate: Candidate;
   context: QueryContext;
   leads: IndexLead[];
+  captureOwner: string;
   inspect: (fact: Fact, button: HTMLElement | SVGElement, related?: Fact[]) => void;
   follow: (pivot: Pick<AnalystPivot, "query">) => void;
 }) {
@@ -241,7 +243,7 @@ function CandidateCard({ candidate, context, inspect, follow, leads }: {
       </details>
     </div>
     {candidate.deduction && <CasePanels deduction={candidate.deduction} identityStatus={candidate.status} inspect={inspect} follow={follow} />}
-    <DossierTools candidate={candidate} context={context} inspect={inspect} leads={leads} />
+    <DossierTools candidate={candidate} context={context} inspect={inspect} leads={leads} captureOwner={captureOwner} />
     {canExport && <div className="export-controls">
       <label className="sr-only" htmlFor={`format-${candidate.id}`}>Dossier format for {candidate.name}</label>
       <select id={`format-${candidate.id}`} value={format} onChange={event => setFormat(event.target.value as "md" | "json")}>
@@ -293,6 +295,8 @@ export default function Workstation() {
   const [scopeNote, setScopeNote] = useState("");
   const [streamCoverage, setStreamCoverage] = useState<Coverage[]>([]);
   const [leads, setLeads] = useState<IndexLead[]>([]);
+  const [captureOwner, setCaptureOwner] = useState("");
+  const [accessEpoch, setAccessEpoch] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [purgePending, setPurgePending] = useState(false);
   const [purgeMessage, setPurgeMessage] = useState("");
@@ -381,6 +385,8 @@ export default function Workstation() {
   async function runDiscovery(prepared: Pick<DiscoveryPlan, "id"> & Partial<Pick<DiscoveryPlan, "owner_token">>) {
     setActive(prepared.id);
     runOwner.current = prepared.owner_token;
+    setCaptureOwner(prepared.owner_token || "");
+    setAccessEpoch(epoch => epoch + 1);
     setWatching(!prepared.owner_token);
     setPlan(undefined);
     setProgress(undefined);
@@ -444,6 +450,7 @@ export default function Workstation() {
   }
 
   async function stopDiscovery() {
+    setAccessEpoch(epoch => epoch + 1);
     if (!active || !runOwner.current) return;
     setStopping(true);
     try {
@@ -492,6 +499,8 @@ export default function Workstation() {
   }
 
   async function submit(criteria: Record<string, string>, deselected: string[] = [], forceResearch = false) {
+    setCaptureOwner("");
+    setAccessEpoch(epoch => epoch + 1);
     if (running.current || purgePending) return;
     running.current = true;
     submitted.current = criteria;
@@ -752,6 +761,8 @@ export default function Workstation() {
       </section>}
 
       <section className="results" aria-labelledby="results-title">
+        <SnapshotWorkspace />
+        <LicensedSearchSetup key={accessEpoch} />
         <div className="section-header">
           <h2 id="results-title">Candidates {result && <span>{result.candidates.length}</span>}</h2>
           {result && <span className="mode-label">{result.mode === "offline" ? "Synthetic fixtures" : "Live public records"}</span>}
@@ -806,7 +817,8 @@ export default function Workstation() {
           </section>}
           <div className="candidate-grid">{[...result.candidates].sort((a, b) =>
             (a.ai_rank ?? Infinity) - (b.ai_rank ?? Infinity) || b.confidence - a.confidence).map(candidate =>
-            <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} follow={follow} leads={leads} />)}</div>
+            <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} follow={follow} leads={leads}
+              captureOwner={captureOwner} />)}</div>
         </>}
       </section>
       <details className="surface discovery-panel purge-panel">

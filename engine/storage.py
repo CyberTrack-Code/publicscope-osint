@@ -18,6 +18,9 @@ from .models import (DISCOVERY_POLICY, BriefingLine, Candidate, Coverage, Execut
                      SearchResult, SparseSearch)
 from .social import POLICY as SOCIAL_POLICY
 from .record_policy import public_record
+from .geography import county_key, place_key
+from .resolve import corporate_key
+from .snapshots import DBPR_FILES, ID
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = f"""
@@ -108,6 +111,37 @@ CREATE VIRTUAL TABLE IF NOT EXISTS evidence_fts USING fts5(
   value, entity_id UNINDEXED, tokenize='unicode61'
 );
 CREATE TABLE IF NOT EXISTS index_migrations(name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS snapshot_watermark(unit TEXT PRIMARY KEY, publication TEXT NOT NULL, sha256 TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS official_snapshot(unit TEXT PRIMARY KEY, family TEXT NOT NULL, publication TEXT NOT NULL,
+  expires REAL NOT NULL, receipt TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS official_record(
+  rowid INTEGER PRIMARY KEY, unit TEXT NOT NULL REFERENCES official_snapshot ON DELETE CASCADE,
+  family TEXT NOT NULL, publisher_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL,
+  city TEXT NOT NULL, city_key TEXT NOT NULL, county TEXT NOT NULL, county_key TEXT NOT NULL,
+  status TEXT NOT NULL, locator TEXT NOT NULL, organization TEXT NOT NULL, entity_key TEXT,
+  context TEXT NOT NULL, UNIQUE(unit,publisher_id,role,locator));
+CREATE INDEX IF NOT EXISTS official_exact ON official_record(publisher_id,unit,role,name);
+CREATE INDEX IF NOT EXISTS official_latest_entity ON official_record(family,publisher_id);
+CREATE INDEX IF NOT EXISTS official_legal_name ON official_record(family,entity_key);
+CREATE TABLE IF NOT EXISTS sunbiz_versions(publisher_id TEXT PRIMARY KEY, unit TEXT NOT NULL, publication TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS official_revocation(scope TEXT NOT NULL, publisher_id TEXT NOT NULL, PRIMARY KEY(scope,publisher_id));
+CREATE VIRTUAL TABLE IF NOT EXISTS official_fts USING fts5(name,organization,content='official_record',content_rowid='rowid',
+  tokenize='unicode61 remove_diacritics 2',prefix='2 3 4');
+CREATE TRIGGER IF NOT EXISTS official_insert AFTER INSERT ON official_record BEGIN
+  INSERT INTO official_fts(rowid,name,organization) VALUES(new.rowid,new.name,new.organization);
+END;
+CREATE TRIGGER IF NOT EXISTS official_delete AFTER DELETE ON official_record BEGIN
+  INSERT INTO official_fts(official_fts,rowid,name,organization) VALUES('delete',old.rowid,old.name,old.organization);
+END;
+CREATE TABLE IF NOT EXISTS capture_owner(entity_id TEXT PRIMARY KEY REFERENCES resolved_entities ON DELETE CASCADE,digest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS capture_pin(id TEXT PRIMARY KEY,entity_id TEXT NOT NULL REFERENCES capture_owner ON DELETE CASCADE,
+  payload TEXT NOT NULL,expires REAL NOT NULL,revoked INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS capture_entity ON capture_pin(entity_id);
+CREATE TABLE IF NOT EXISTS dossier_capture(dossier_id TEXT NOT NULL REFERENCES dossiers ON DELETE CASCADE,
+  capture_id TEXT NOT NULL REFERENCES capture_pin ON DELETE CASCADE,PRIMARY KEY(dossier_id,capture_id));
+CREATE TABLE IF NOT EXISTS artifact_retire(id TEXT PRIMARY KEY,format TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS licensed_dispatch(provider TEXT NOT NULL,trial INTEGER NOT NULL,at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS licensed_provider_at ON licensed_dispatch(provider,at);
 CREATE VIEW IF NOT EXISTS indexable_evidence AS
 SELECT a.rowid AS attribute_id, a.entity_id, a.payload FROM entity_attributes a
 LEFT JOIN discovery_snapshots s ON s.query_id=a.query_id
@@ -184,6 +218,7 @@ class Storage:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA)
             db.execute("INSERT INTO evidence_fts(evidence_fts,rank) VALUES ('secure-delete',1)")
+            db.execute("INSERT INTO official_fts(official_fts,rank) VALUES ('secure-delete',1)")
             if not db.execute("SELECT 1 FROM index_migrations WHERE name='v6-evidence'").fetchone():
                 db.execute("""INSERT INTO evidence_fts(rowid,value,entity_id)
                     SELECT attribute_id,json_extract(payload,'$.value'),entity_id FROM indexable_evidence
@@ -204,6 +239,7 @@ class Storage:
                 db.execute("DELETE FROM registry_cache")
                 db.execute("DELETE FROM parcel_slices")
                 db.execute("INSERT INTO index_migrations VALUES ('v7-public-cache')")
+        self._drain_retired()
 
     @staticmethod
     def _expire_index(db, now):
@@ -225,6 +261,227 @@ class Storage:
                 ORDER BY bm25(evidence_fts), a.entity_id, a.attribute_id LIMIT 50""",
                 (expression,)).fetchall()
         return [{"entity_id": entity, "fact": Fact.model_validate_json(payload)} for entity, payload in rows]
+
+    def import_snapshot(self, manifest, values):
+        receipt = manifest.model_dump(mode="json", exclude={"public_distribution_confirmed"})
+        receipt.update(provenance="operator_attested_artifact", imported_at=timestamp(), publisher=manifest.publisher,
+                       retrieved_at=manifest.retrieved_at.astimezone(timezone.utc).isoformat(),
+                       expires_at=manifest.expires_at.astimezone(timezone.utc).isoformat())
+        publication = manifest.publication.isoformat()
+        family = manifest.family
+        scope = manifest.unit
+        unit = f"{scope}-{publication}" if scope == "sunbiz:daily" else scope
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            previous = db.execute("SELECT publication,sha256 FROM snapshot_watermark WHERE unit=?", (scope,)).fetchone()
+            if previous and previous[0] >= publication:
+                if previous == (publication, manifest.sha256) and db.execute(
+                    "SELECT 1 FROM official_snapshot WHERE unit=? AND expires>?", (unit, datetime.now(timezone.utc).timestamp()),
+                ).fetchone():
+                    return {"unit": unit, "status": "already active"}
+                raise ValueError("Publication is not newer than the watermark.")
+            denied = {row[0] for row in db.execute("SELECT publisher_id FROM official_revocation WHERE scope IN (?,?)", (scope, family))}
+            if "" in denied:
+                raise ValueError("This source is revoked.")
+            db.execute("DELETE FROM official_snapshot WHERE unit=?", (unit,))
+            db.execute("INSERT INTO official_snapshot VALUES(?,?,?,?,?)",
+                       (unit, family, publication, manifest.expires_at.timestamp(), json.dumps(receipt)))
+
+            def admitted():
+                eligible = False
+                for row in values:
+                    if family == "sunbiz" and row.role == "Sunbiz entity":
+                        eligible = row.identifier not in denied and db.execute("""INSERT INTO sunbiz_versions VALUES(?,?,?)
+                            ON CONFLICT(publisher_id) DO UPDATE SET unit=excluded.unit,publication=excluded.publication
+                            WHERE excluded.publication>sunbiz_versions.publication RETURNING publisher_id""",
+                            (row.identifier, unit, publication)).fetchone() is not None
+                        if eligible:
+                            db.execute("DELETE FROM official_record WHERE family='sunbiz' AND publisher_id=? AND unit!=?",
+                                       (row.identifier, unit))
+                    if row.identifier in denied or family == "sunbiz" and not eligible:
+                        continue
+                    yield (unit, family, row.identifier, row.role, row.name, row.city, place_key(row.city), row.county,
+                           county_key(row.county), row.status, row.locator, row.organization,
+                           corporate_key(row.name) if row.role == "Sunbiz entity" else None, json.dumps(row.context or {}))
+
+            db.executemany("""INSERT INTO official_record
+                (unit,family,publisher_id,role,name,city,city_key,county,county_key,status,locator,organization,entity_key,context)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", admitted())
+            count = db.execute("SELECT count(*) FROM official_record WHERE unit=?", (unit,)).fetchone()[0]
+            if not count:
+                raise ValueError("Snapshot contained no admissible records.")
+            if family == "dbpr" and hasattr(values, "statistics"):
+                receipt.update(values.statistics)
+                db.execute("UPDATE official_snapshot SET receipt=? WHERE unit=?", (json.dumps(receipt), unit))
+            db.execute("INSERT OR REPLACE INTO snapshot_watermark VALUES(?,?,?)", (scope, publication, manifest.sha256))
+        return {"unit": unit, "status": "active", "records": count, "source": receipt}
+
+    def snapshot_inventory(self):
+        with self.connect() as db:
+            rows = db.execute("""SELECT s.unit,s.expires,s.receipt,(SELECT count(*) FROM official_record r WHERE r.unit=s.unit)
+                FROM official_snapshot s ORDER BY s.unit""").fetchall()
+        now = datetime.now(timezone.utc).timestamp()
+        loaded = {unit: {"unit": unit, "status": "active" if expires > now else "expired", "records": count,
+                         "source": json.loads(receipt)} for unit, expires, receipt, count in rows}
+        return [loaded.get(f"dbpr:{name}", {"unit": f"dbpr:{name}", "status": "listed, no local snapshot"})
+                for name in DBPR_FILES] + [row for unit, row in loaded.items() if not unit.startswith("dbpr:")]
+
+    def search_snapshots(self, query, *, connection=None):
+        if connection is None:
+            with self.connect() as db:
+                return self.search_snapshots(query, connection=db)
+        terms = re.findall(r"[^\W_]+", query.text, re.UNICODE)
+        if not terms or len(terms) > 12 or (query.prefix and (query.exact_id or len(terms[-1]) < 3)):
+            return []
+        clauses = ["s.expires>?"]
+        args = [datetime.now(timezone.utc).timestamp()]
+        for field, value in (("city_key", place_key(query.city)), ("county_key", county_key(query.county))):
+            if value:
+                clauses.append(f"r.{field}=?")
+                args.append(value)
+        if query.exact_id:
+            join = "official_record r"
+            clauses.append("r.publisher_id=?")
+            args.append(query.text.upper())
+            order = "s.unit,r.publisher_id,r.role,r.locator"
+        else:
+            join = "official_fts JOIN official_record r ON r.rowid=official_fts.rowid"
+            clauses.append("official_fts MATCH ?")
+            args.append(" AND ".join(f'"{term}"' for term in terms) + ("*" if query.prefix else ""))
+            order = "bm25(official_fts),s.unit,r.publisher_id,r.role,r.locator"
+        rows = connection.execute(f"""SELECT r.publisher_id,r.role,r.name,r.city,r.county,r.status,r.locator,r.organization,
+            r.context,s.receipt FROM {join} JOIN official_snapshot s ON s.unit=r.unit
+            WHERE {' AND '.join(clauses)} ORDER BY {order} LIMIT 50""", args)
+        return [self._snapshot_row(row) for row in rows]
+
+    @staticmethod
+    def _snapshot_row(row):
+        pid, role, name, city, county, status, locator, org, context, receipt = row
+        return {"publisher_id": pid, "role": role, "name": name, "city": city, "county": county, "status": status,
+                "locator": locator, "organization": org, "context": json.loads(context), "source": json.loads(receipt)}
+
+    def snapshot_roles(self, parcel_id, county, roll_unit):
+        from .deduction import roll_entity_lookup
+
+        with self.connect() as db:
+            db.execute("BEGIN")
+            now = datetime.now(timezone.utc).timestamp()
+            owner = db.execute("""SELECT r.name,r.context FROM official_record r JOIN official_snapshot s USING(unit)
+                WHERE r.unit=? AND r.publisher_id=? AND r.county_key=? AND r.family='dor'
+                AND r.role='Owner as listed on assessment roll' AND s.expires>? LIMIT 2""",
+                (roll_unit, parcel_id.upper(), county_key(county), now)).fetchall()
+            key = roll_entity_lookup(owner)
+            if not key:
+                return {"status": "abstained", "roles": []}
+            entities = db.execute("""SELECT DISTINCT r.publisher_id FROM official_record r JOIN official_snapshot s USING(unit)
+                WHERE r.family='sunbiz' AND r.entity_key=? AND s.expires>? LIMIT 2""", (key, now)).fetchall()
+            if len(entities) != 1:
+                return {"status": "ambiguous" if entities else "no exact entity", "roles": []}
+            rows = db.execute("""SELECT r.publisher_id,r.role,r.name,r.city,r.county,r.status,r.locator,r.organization,
+                r.context,s.receipt FROM official_record r JOIN official_snapshot s USING(unit)
+                WHERE r.family='sunbiz' AND r.publisher_id=? AND s.expires>?
+                ORDER BY (r.role='Sunbiz entity') DESC,r.locator LIMIT 8""", (entities[0][0], now)).fetchall()
+            return {"status": "exact name suggestion", "truncated": len(rows) > 7, "roles": [self._snapshot_row(row) for row in rows[:7]]}
+
+    def revoke_snapshot(self, unit, identifier=None):
+        if not re.fullmatch(r"(?:dbpr|sunbiz|dor)(?::[A-Za-z0-9_:.-]{1,60})?", unit) or identifier and not ID.fullmatch(identifier.upper()):
+            raise ValueError("Invalid snapshot scope or publisher ID.")
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            pid = identifier.upper() if identifier else ""
+            db.execute("INSERT OR IGNORE INTO official_revocation VALUES(?,?)", (unit, pid))
+            query = "(unit=? OR family=? OR ( ?='sunbiz:daily' AND unit GLOB 'sunbiz:daily-*'))"
+            args = (unit, unit, unit)
+            if pid:
+                return db.execute(f"DELETE FROM official_record WHERE {query} AND publisher_id=?", (*args, pid)).rowcount
+            removed = db.execute(f"DELETE FROM official_record WHERE {query}", args).rowcount
+            db.execute(f"DELETE FROM official_snapshot WHERE {query}", args)
+            return removed
+
+    def reserve_licensed(self, provider, trial, now, verified, balance, trial_ceiling):
+        day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            future, daily, monthly, since, lifetime = db.execute("""SELECT max(at),count(CASE WHEN at>=? THEN 1 END),
+                count(CASE WHEN at>=? THEN 1 END),count(CASE WHEN at>=? THEN 1 END),count(CASE WHEN trial=1 THEN 1 END)
+                FROM licensed_dispatch WHERE provider=?""", (day.timestamp(), day.replace(day=1).timestamp(), verified.timestamp(), provider)).fetchone()
+            if ((future is not None and future > now.timestamp()) or daily >= 10 or monthly >= 250 or since >= balance
+                    or trial and lifetime >= trial_ceiling):
+                return False
+            db.execute("INSERT INTO licensed_dispatch VALUES(?,?,?)", (provider, int(trial), now.timestamp()))
+            return True
+
+    @staticmethod
+    def _capture_current(db, entity, now):
+        return [json.loads(row[0]) for row in db.execute("""SELECT payload FROM capture_pin
+            WHERE entity_id=? AND revoked=0 AND expires>? ORDER BY rowid DESC""", (entity, now))]
+
+    @staticmethod
+    def _invalidate_capture_exports(db):
+        db.execute("""INSERT OR IGNORE INTO artifact_retire SELECT d.id,d.format FROM dossiers d
+            JOIN dossier_capture dc ON dc.dossier_id=d.id JOIN capture_pin p ON p.id=dc.capture_id WHERE p.revoked=1""")
+        db.execute("DELETE FROM dossiers WHERE id IN (SELECT id FROM artifact_retire)")
+
+    def _drain_retired(self):
+        directory = self.directory / "dossiers"
+        if directory.resolve().parent != self.directory.resolve():
+            raise ValueError("The dossier directory resolves outside the workspace runtime.")
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for identifier, extension in db.execute("SELECT id,format FROM artifact_retire").fetchall():
+                if not re.fullmatch(r"[a-f0-9]{32}", identifier) or extension not in {"md", "json"}:
+                    continue
+                try:
+                    (directory / f"publicscope-{identifier}.{extension}").unlink(missing_ok=True)
+                except OSError:
+                    continue
+                db.execute("DELETE FROM artifact_retire WHERE id=?", (identifier,))
+
+    def capture_records(self, spec, approved=None):
+        from .capture import POLICY
+        from .run_stream import owns_run
+
+        entity = spec.entity_id
+        digest = hashlib.sha256(f"capture:{entity}:{spec.owner_token}".encode()).hexdigest()
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            candidate = self._candidate(db, entity, exporting=True)
+            if not candidate or any(fact.provenance and not fact.provenance.export for fact in candidate.facts):
+                return None
+            run = db.execute("""SELECT r.query_id,r.owner_digest FROM resolved_entities e
+                JOIN run_terminal r ON r.query_id=e.query_id WHERE e.id=?""", (entity,)).fetchone()
+            if run and run[1] and not owns_run(*run, spec.owner_token):
+                raise PermissionError("The active search owner is required for capture.")
+            if approved and approved.get("deed_parcel") and not any(
+                fact.label == "Parcel ID" and str(fact.value).upper() == approved["deed_parcel"].upper()
+                for fact in candidate.facts
+            ):
+                raise ValueError("The deed parcel is outside the cited Evidence Board parcel scope.")
+            owner = db.execute("SELECT digest FROM capture_owner WHERE entity_id=?", (entity,)).fetchone()
+            if owner and not hmac.compare_digest(owner[0], digest):
+                raise PermissionError("This Evidence Board belongs to another capture session.")
+            if spec.operation == "preview":
+                return []
+            now = datetime.now(timezone.utc)
+            if spec.operation == "pin":
+                identifier = hashlib.sha256(f"{entity}:{spec.preview_token}".encode()).hexdigest()[:32]
+                if not db.execute("SELECT 1 FROM capture_pin WHERE id=? AND entity_id=?", (identifier, entity)).fetchone():
+                    if len(self._capture_current(db, entity, now.timestamp())) >= 32:
+                        raise ValueError("Revoke a capture before adding another record.")
+                    if not owner:
+                        db.execute("INSERT INTO capture_owner VALUES(?,?)", (entity, digest))
+                    payload = {**approved, "id": identifier, "observed_at": now.isoformat(), "policy": POLICY,
+                               "provenance": "operator_attested", "identity_weight": 0, "hops": 0}
+                    payload["revision_sha256"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+                    db.execute("INSERT INTO capture_pin(id,entity_id,payload,expires) VALUES (?,?,?,?)",
+                               (identifier, entity, json.dumps(payload), (now + timedelta(days=7)).timestamp()))
+            elif spec.operation == "revoke" and owner:
+                db.execute("UPDATE capture_pin SET revoked=1,payload='{}' WHERE id=? AND entity_id=?", (spec.observation_id, entity))
+                self._invalidate_capture_exports(db)
+            pins = self._capture_current(db, entity, now.timestamp())
+        if spec.operation == "revoke":
+            self._drain_retired()
+        return pins
 
     def terminal(self, run_id):
         with self.connect() as db:
@@ -491,6 +748,8 @@ class Storage:
         cutoff = (now - timedelta(days=30)).isoformat()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE capture_pin SET revoked=1,payload='{}' WHERE revoked=0 AND expires<=?", (now.timestamp(),))
+            self._invalidate_capture_exports(db)
             criterion, args = ("WHERE created_at<=?", (cutoff,)) if expired_only else ("", ())
             query_ids = f"SELECT id FROM queries {criterion}"
             entities = f"SELECT id FROM resolved_entities WHERE query_id IN ({query_ids})"
@@ -511,9 +770,12 @@ class Storage:
             if expired_only:
                 db.execute("DELETE FROM registry_cache WHERE stored_at<=?", (int(now.timestamp()) - 900,))
                 db.execute("DELETE FROM parcel_slices WHERE expires<=?", (now.timestamp(),))
+                db.execute("DELETE FROM official_snapshot WHERE expires<=?", (now.timestamp(),))
             else:
                 db.execute("DELETE FROM registry_cache")
                 db.execute("DELETE FROM parcel_slices")
+                db.execute("DELETE FROM official_snapshot")
+        self._drain_retired()
         if not expired_only:
             with self.connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -590,6 +852,7 @@ class Storage:
             candidate = self._candidate(db, entity_id, exporting=True)
             photo = db.execute("SELECT metadata FROM reference_photos WHERE entity_id=?", (entity_id,)).fetchone()
             social = self._current_social(db, entity_id, datetime.now(timezone.utc).timestamp())
+            captures = self._capture_current(db, entity_id, datetime.now(timezone.utc).timestamp())
         if candidate is None:
             return None
         metadata = json.loads(photo[0]) if photo else None
@@ -604,6 +867,7 @@ class Storage:
                 **({"briefing": briefing.model_dump(mode="json")} if briefing else {}),
                 "reference_photo": metadata,
                 "social_observations": social,
+                "operator_attested_records": captures,
                 "score_interpretation": "Heuristic match estimate. Source evidence and identity linkage are distinct.",
             }, ensure_ascii=False, indent=2) + "\n"
         else:
@@ -691,6 +955,13 @@ class Storage:
                     f"{pin['observation_id']} · {pin['observed_at']} UTC · Policy {pin['policy']}"
                     for pin in social
                 )
+            if captures:
+                lines.extend(["", "## Operator-attested public records", ""])
+                for item in captures:
+                    details = " · ".join(markdown_escape(item[key]) for key in
+                                         ("publisher", "record_id", "field", "value", "publisher_date", "deed_parcel", "signed_date")
+                                         if item.get(key))
+                    lines.append(f"- {details} · <{item['url']}> · {item['observed_at']} · Operator attestation {item['revision_sha256']}")
             lines.extend(["", "## Reference photo metadata", ""])
             if metadata:
                 lines.extend(f"- {markdown_escape(key.replace('_', ' ').title())} — {markdown_escape(value)}"
@@ -722,6 +993,8 @@ class Storage:
                 current_snapshot = db.execute("""SELECT s.summary,s.policy FROM resolved_entities e
                     LEFT JOIN discovery_snapshots s ON s.query_id=e.query_id WHERE e.id=?""", (entity_id,)).fetchone()
                 if (current != candidate or current_snapshot != row[3:]
+                        or db.execute("SELECT 1 FROM artifact_retire LIMIT 1").fetchone()
+                        or self._capture_current(db, entity_id, datetime.now(timezone.utc).timestamp()) != captures
                         or self._current_social(db, entity_id, datetime.now(timezone.utc).timestamp()) != social):
                     staging.unlink(missing_ok=True)
                     return None
@@ -729,6 +1002,7 @@ class Storage:
                            (dossier_id, entity_id, format, created_at, content))
                 db.executemany("INSERT INTO dossier_social VALUES (?,?)",
                                ((dossier_id, pin["observation_id"]) for pin in social))
+                db.executemany("INSERT INTO dossier_capture VALUES (?,?)", ((dossier_id, item["id"]) for item in captures))
                 staging.replace(destination)
         except BaseException:
             staging.unlink(missing_ok=True)

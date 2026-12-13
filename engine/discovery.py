@@ -23,10 +23,10 @@ from .geography import VERSION as GEOGRAPHY_VERSION, Place, locality
 from .models import (DEVELOPER_PROVIDERS, DISCOVERY_POLICY, NICKNAME_VERSION, Coverage, EvidenceField, IndexLead, Observation, Record,
                      ResearchPivot, ResearchPlan, Search, SearchResult, SmartSearch, Source, SparseSearch, folded)
 from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, DiscoveryBatch, batch,
-                         brave_policy, county_parcels, courtlistener, devto, github, live_news, smart_npi,
+                         county_parcels, courtlistener, devto, github, live_news, smart_npi,
                          edgar, gravatar, npi, orange_parcels, orcid, palm_beach_situs,
                          smart_dbpr, smart_dbpr_extracts, smart_fec, smart_parcels,
-                         sparse_brave, sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
+                         sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
 from .resolve import discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
 from .record_policy import public_record
 from .storage import Storage
@@ -247,8 +247,6 @@ class Discovery:
         selected = getattr(query, "handle_provider", "")
         if isinstance(query, SmartSearch) and not selected and place.name and self._index_subject(query):
             permissions["gdelt"] = "Entered subject and city for published news coverage"
-            if brave_policy(now) == "ok":
-                permissions["brave"] = "Entered subject and city for authorized transient index display"
         permissions = {key: value for key, value in permissions.items()
                        if (key not in DEVELOPER_PROVIDERS or key == selected)
                        and (place.fips or key != "parcel")}
@@ -431,11 +429,6 @@ class Discovery:
         if subject := self._index_subject(query):
             if place.name:
                 jobs.insert(0, Job("gdelt", lambda: live_news(self.client, subject, place.name)))
-                status = brave_policy(run.as_of)
-                if status == "ok":
-                    jobs.insert(1, Job("brave", lambda: sparse_brave(self.client, subject, place.name, run.as_of, hop=1)))
-                else:
-                    self._coverage_event(run, "brave", status, "Requires a free plan, operator key and provider authorization.")
         if query.keyword:
             jobs.append(self._direct_job(query, "sec"))
         elif run.research and query.person:

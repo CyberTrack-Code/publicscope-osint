@@ -4,11 +4,11 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { v9Council, v9Packet, v9RoundPlan } from "./council-policy.mjs";
+import { v10Council, v10Packet, v10RoundPlan } from "./council-policy.mjs";
 
 const root = fs.realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const history = path.join(root, "DEBATE_LOG.md");
-const plan = path.join(root, "PUBLICSCOPE_V9_ACCESS_PLAN.md");
+const plan = path.join(root, "PUBLICSCOPE_V10_ENTITY_DISCOVERY_PLAN.md");
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 
 function appendLog(value) {
@@ -22,21 +22,21 @@ function appendLog(value) {
 }
 
 function marker(kind, data) {
-  return `<!-- publicscope-v9 ${kind} ${JSON.stringify(data)} -->`;
+  return `<!-- publicscope-v10 ${kind} ${JSON.stringify(data)} -->`;
 }
 
 function ledger(log, kind) {
-  const entries = [...log.matchAll(new RegExp(`^<!-- publicscope-v9 ${kind} (.+) -->\\r?$`, "gm"))]
+  const entries = [...log.matchAll(new RegExp(`^<!-- publicscope-v10 ${kind} (.+) -->\\r?$`, "gm"))]
     .map(match => JSON.parse(match[1]));
-  for (const entry of entries) v9RoundPlan(entry.round);
+  for (const entry of entries) v10RoundPlan(entry.round);
   const byRound = new Map(entries.map(entry => [entry.round, entry]));
-  if (byRound.size !== entries.length) throw new Error(`Duplicate V9 ${kind} in the ledger.`);
+  if (byRound.size !== entries.length) throw new Error(`Duplicate V10 ${kind} in the ledger.`);
   return byRound;
 }
 
 function fenced(content) {
   // JSON encoding preserves exact bytes when literal text would break Markdown or diff checks.
-  if (/\r|[ \t]+(?:\n|$)|<!-- publicscope-v9/i.test(content)) {
+  if (/\r|[ \t]+(?:\n|$)|<!-- publicscope-v10/i.test(content)) {
     return `~~~json\n${JSON.stringify(content)}\n~~~\n`;
   }
   const length = Math.max(3, ...[...content.matchAll(/~{3,}/g)].map(match => match[0].length + 1));
@@ -47,7 +47,7 @@ function fenced(content) {
 async function acquireLock() {
   // The Windows named pipe serializes reads, durable reservations and outcomes without a sidecar file.
   const server = createServer(socket => socket.destroy());
-  const name = `\\\\.\\pipe\\publicscope-v9-council-${sha256(root.toLowerCase()).slice(0, 16)}`;
+  const name = `\\\\.\\pipe\\publicscope-v10-council-${sha256(root.toLowerCase()).slice(0, 16)}`;
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(name, resolve);
@@ -58,10 +58,10 @@ async function acquireLock() {
 async function run() {
   const [roundArg, alias, check, ...extra] = process.argv.slice(2);
   if (!/^\d{2}$/.test(roundArg || "") || (check && check !== "--check") || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <55-58> <opus|grok|neon|deepseek> [--check]");
+    throw new Error("Usage: node scripts/council.mjs <59-62> <opus|grok|neon|deepseek> [--check]");
   }
   const round = Number(roundArg);
-  const reviewer = v9RoundPlan(round);
+  const reviewer = v10RoundPlan(round);
   if (alias !== reviewer.alias) throw new Error(`Round ${round} requires ${reviewer.alias}.`);
   const dryRun = check === "--check";
   const lock = dryRun ? null : await acquireLock();
@@ -69,10 +69,10 @@ async function run() {
     const log = fs.readFileSync(history, "utf8");
     const reservations = ledger(log, "reservation");
     const outcomes = ledger(log, "outcome");
-    if (!/^## Round 54 - deepseek\r?$/m.test(log)) throw new Error("Historical Round 54 is missing.");
+    if (!/^## Round 58 - deepseek\r?$/m.test(log)) throw new Error("Historical Round 58 is missing.");
     if (!dryRun && reservations.has(round)) throw new Error(`Round ${round} already has a durable reservation.`);
     const prior = [];
-    for (let previous = v9Council.firstRound; previous < round; previous++) {
+    for (let previous = v10Council.firstRound; previous < round; previous++) {
       const reserved = reservations.get(previous);
       const outcome = outcomes.get(previous);
       if (!reserved || !outcome || reserved.submission !== outcome.submission) {
@@ -82,25 +82,25 @@ async function run() {
       prior.push(`${reserved.alias}: ${outcome.handoff || "No completed handoff was recorded."}`);
     }
     const body = fs.readFileSync(plan, "utf8");
-    const messages = v9Packet(round, body, fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"), prior);
+    const messages = v10Packet(round, body, fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"), prior);
     const request = JSON.stringify({
-      model: reviewer.model, max_tokens: v9Council.maxTokens,
+      model: reviewer.model, max_tokens: v10Council.maxTokens,
       reasoning: alias === "deepseek" ? { enabled: false } : { effort: "low" },
       provider: { allow_fallbacks: false, max_price: { prompt: 10, completion: 30 } }, messages,
     });
     const characters = request.length;
     const bytes = Buffer.byteLength(request);
-    if (characters >= v9Council.packetLimit || bytes >= v9Council.packetLimit) {
+    if (characters >= v10Council.packetLimit || bytes >= v10Council.packetLimit) {
       throw new Error("The complete serialized council request exceeds the packet limit.");
     }
     const submission = sha256(request);
-    console.log(`Round ${round} ${reviewer.model}, ${characters} characters, ${bytes} UTF-8 bytes, ${v9Council.maxTokens} output tokens.`);
+    console.log(`Round ${round} ${reviewer.model}, ${characters} characters, ${bytes} UTF-8 bytes, ${v10Council.maxTokens} output tokens.`);
     if (dryRun) return;
 
     const key = process.env.OPENROUTER_API_KEY?.trim();
     if (!key) throw new Error("Missing OPENROUTER_API_KEY.");
     const reservation = { round, alias, submission, started: new Date().toISOString(), requestedModel: reviewer.model,
-      characters, bytes, maxTokens: v9Council.maxTokens };
+      characters, bytes, maxTokens: v10Council.maxTokens };
     // A crash or failed outbound attempt cannot reuse this round.
     appendLog(`\n\n${marker("reservation", reservation)}\n`);
     let status, model, id, finish, cost, error, content;

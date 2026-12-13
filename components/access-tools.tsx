@@ -1,0 +1,345 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { IndexLead } from "./types";
+import { WebIndexLeads } from "./web-index-leads";
+
+async function read<T>(response: Response): Promise<T> {
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The local operation was refused.");
+  return data as T;
+}
+
+async function post<T>(route: string, body: object, signal?: AbortSignal): Promise<T> {
+  return read(await fetch(`/api/${route}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store", signal,
+  }));
+}
+
+function token() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+type Receipt = { unit: string; artifact_url: string; retrieved_at: string; publication: string; publisher: string };
+type SnapshotRecord = {
+  publisher_id: string; role: string; name: string; city: string; county: string; status: string; locator: string;
+  organization: string; source: Receipt; context: Record<string, string>;
+};
+type Inventory = { unit: string; status: string; records?: number; source?: Receipt }[];
+
+function ReceiptLine({ record }: { record: SnapshotRecord }) {
+  return <div><a href={record.source.artifact_url} target="_blank" rel="noopener noreferrer">{record.source.publisher} artifact</a>
+    {` · ${record.publisher_id} · ${record.locator} · ${record.source.publication} · Pickup `}
+    <time dateTime={record.source.retrieved_at}>{record.source.retrieved_at}</time></div>;
+}
+
+function SnapshotResult({ record }: { record: SnapshotRecord }) {
+  const [related, setRelated] = useState<{ status: string; roles: SnapshotRecord[] }>();
+  const [busy, setBusy] = useState(false);
+  const context = record.context;
+  return <li><strong>{record.name || record.publisher_id}</strong>
+    <div>{[record.role, record.organization, record.city, record.county, record.status].filter(Boolean).join(" · ")}</div>
+    <ReceiptLine record={record} />
+    {context.owner_kind && <div>Roll cue {context.owner_kind} · Situs/mailing {context.situs_mailing} · Occupancy unknown</div>}
+    {context.homestead_code && <div>Published homestead value {context.homestead_code}</div>}
+    {(context.instrument || context.book || context.sale_month) && <div>Reported sale or instrument
+      {` ${[context.sale_month, context.instrument, context.book && `Book ${context.book}`, context.page && `Page ${context.page}`].filter(Boolean).join(" · ")}`}
+    </div>}
+    {context.owner_kind === "corporate label" && <button type="button" className="button secondary" disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void post<{ status: string; roles: SnapshotRecord[] }>("snapshot-roles", {
+          parcel_id: record.publisher_id, county: record.county, unit: record.source.unit,
+        }).then(setRelated).catch((error: Error) => setRelated({ status: error.message, roles: [] })).finally(() => setBusy(false));
+      }}>Check exact Sunbiz roles</button>}
+    {related && <div><p role="status">{related.status}</p><ul>{related.roles.map(role => <li key={role.locator}>
+      <strong>{role.name}</strong> · {role.role}<ReceiptLine record={role} /></li>)}</ul></div>}
+  </li>;
+}
+
+export function SnapshotWorkspace() {
+  const [tab, setTab] = useState<"search" | "manage">("search");
+  const [rows, setRows] = useState<SnapshotRecord[]>();
+  const [inventory, setInventory] = useState<Inventory>();
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function query(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const kind = fields.get("kind");
+    setBusy(true);
+    setStatus("");
+    setRows(undefined);
+    try {
+      setRows(await post<SnapshotRecord[]>("snapshot-search", { text: fields.get("text"), city: fields.get("city"),
+        county: fields.get("county"), exact_id: kind === "id", prefix: kind === "prefix" }));
+    } catch (error) { setStatus((error as Error).message); } finally { setBusy(false); }
+  }
+
+  async function refresh() {
+    try { setInventory(await post<Inventory>("snapshot-inventory", {})); }
+    catch (error) { setStatus((error as Error).message); }
+  }
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const file = fields.get("artifact");
+    const manifest = fields.get("manifest");
+    if (!(file instanceof File) || !(manifest instanceof File) || !file.size || !manifest.size || manifest.size > 3072) {
+      setStatus("Choose a local artifact and a reviewed JSON manifest under 3 KB.");
+      return;
+    }
+    setStatus("");
+    setBusy(true);
+    try {
+      const header = btoa(String.fromCharCode(...new Uint8Array(await manifest.arrayBuffer())));
+      const result = await read<{ unit: string; status: string; records?: number }>(await fetch("/api/snapshot-import", {
+        method: "POST", body: file, cache: "no-store",
+        headers: { "Content-Type": "application/octet-stream", "X-PublicScope-Manifest": header },
+      }));
+      setStatus(`${result.unit} · ${result.status}${result.records === undefined ? "" : ` · ${result.records} observations`}`);
+      await refresh();
+    } catch (error) { setStatus((error as Error).message); } finally { setBusy(false); }
+  }
+
+  return <details className="surface discovery-panel access-tools">
+    <summary>Local official snapshots</summary>
+    <div className="access-actions" role="tablist" aria-label="Local snapshot workspace" onKeyDown={event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === "Home" ? "search" : event.key === "End" ? "manage" : tab === "search" ? "manage" : "search";
+      setTab(next);
+      if (next === "manage") void refresh();
+      document.getElementById(`snapshot-tab-${next}`)?.focus();
+    }}>
+      <button type="button" className="button secondary" role="tab" id="snapshot-tab-search" aria-controls="snapshot-search-panel"
+        tabIndex={tab === "search" ? 0 : -1} aria-selected={tab === "search"} onClick={() => setTab("search")}>Snapshot search</button>
+      <button type="button" className="button secondary" role="tab" id="snapshot-tab-manage" aria-controls="snapshot-manager-panel"
+        tabIndex={tab === "manage" ? 0 : -1} aria-selected={tab === "manage"} onClick={() => { setTab("manage"); void refresh(); }}>Data Manager</button>
+    </div>
+    <section role="tabpanel" id="snapshot-search-panel" aria-labelledby="snapshot-tab-search" hidden={tab !== "search"}>
+      <form className="access-form" onSubmit={query}>
+        <label>Name, organization or public ID<input name="text" required maxLength={150} /></label>
+        <label>Match<select name="kind"><option value="name">Name or organization</option>
+          <option value="prefix">Final word prefix</option><option value="id">Exact publisher ID</option></select></label>
+        <label>Snapshot city<input name="city" maxLength={60} /></label>
+        <label>Snapshot county<input name="county" maxLength={40} /></label>
+        <button className="button primary" disabled={busy}>Search local snapshots</button>
+      </form>
+      {rows && <p role="status">{rows.length} local {rows.length === 1 ? "observation" : "observations"}</p>}
+      {rows && rows.length > 0 && <ul className="access-results">{rows.map(row =>
+        <SnapshotResult key={`${row.source.unit}:${row.locator}:${row.publisher_id}`} record={row} />)}</ul>}
+    </section>
+    <section role="tabpanel" id="snapshot-manager-panel" aria-labelledby="snapshot-tab-manage" hidden={tab !== "manage"}>
+      <form className="access-form" onSubmit={upload}>
+        <label>Official local CSV, fixed-width text or ZIP<input type="file" name="artifact" required accept=".csv,.txt,.zip" /></label>
+        <label>Reviewed snapshot manifest<input type="file" name="manifest" required accept=".json" /></label>
+        <button className="button primary" disabled={busy}>Import or refresh snapshot</button>
+      </form>
+      {inventory && <ul className="access-results">{inventory.map(item => <li key={item.unit}>
+        {item.unit} · {item.status}{item.records === undefined ? "" : ` · ${item.records} observations`}
+        {item.source && <div>{item.source.publication} · {item.source.retrieved_at}</div>}</li>)}</ul>}
+    </section>
+    {status && <p role="status">{status}</p>}
+  </details>;
+}
+
+const CAPTURE_FIELDS = ["Civil docket caption", "Case status", "Court division", "Entity name", "Filing status",
+  "Registered agent", "Officer as listed", "Parcel classification", "Municipality", "Assessment year",
+  "Grantor as listed", "Grantee as listed", "Trustee as listed"];
+type Draft = { url: string; record_id: string; field: string; value: string; publisher_date: string;
+  observed_public: boolean; deed_parcel: string; signed_date: string };
+type Pin = Omit<Draft, "observed_public"> & { id: string; publisher: string; observed_at: string };
+type CapturePreview = { preview_token: string; capture: Pin; draft: Draft };
+
+export function AssistedCapture({ entityId, ownerToken }: { entityId: string; ownerToken: string }) {
+  const owner = useRef("");
+  const [preview, setPreview] = useState<CapturePreview>();
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [state, setState] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [profile, setProfile] = useState(false);
+  const [deed, setDeed] = useState(false);
+
+  async function capture<T>(operation: string, data: object = {}) {
+    if (!owner.current) {
+      const key = "publicscope.capture." + entityId;
+      owner.current = ownerToken || sessionStorage.getItem(key) || token();
+      sessionStorage.setItem(key, owner.current);
+    }
+    return post<T>("capture-record", { operation, entity_id: entityId, owner_token: owner.current, ...data });
+  }
+
+  async function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const draft = {
+      url: String(fields.get("url")), record_id: String(fields.get("record_id") || ""), field: String(fields.get("field") || ""),
+      value: String(fields.get("value") || ""), publisher_date: String(fields.get("publisher_date") || ""),
+      deed_parcel: String(fields.get("deed_parcel") || ""), signed_date: String(fields.get("signed_date") || ""),
+      observed_public: fields.get("observed_public") === "on",
+    };
+    setBusy(true);
+    setState("");
+    setPreview(undefined);
+    try { setPreview({ ...await capture<Omit<CapturePreview, "draft">>("preview", { draft }), draft }); }
+    catch (error) { setState((error as Error).message); } finally { setBusy(false); }
+  }
+
+  async function change(operation: "pin" | "revoke", payload: object) {
+    setBusy(true);
+    try {
+      setPins(await capture<Pin[]>(operation, payload));
+      setPreview(undefined);
+      setState(operation === "pin" ? "Operator attestation pinned." : "Capture revoked.");
+    } catch (error) { setState((error as Error).message); } finally { setBusy(false); }
+  }
+
+  return <details className="access-tools" onToggle={event => {
+    if (event.currentTarget.open) void capture<Pin[]>("list").then(setPins).catch((error: Error) => setState(error.message));
+  }}>
+    <summary>Assisted Browser Capture</summary>
+    <p>Open the publisher in a visible, signed-out browser and enter only the approved public fields.</p>
+    <form className="access-form" onSubmit={review} onChange={() => setPreview(undefined)}>
+      <label className="live-note"><input type="checkbox" checked={profile} onChange={event => setProfile(event.target.checked)} /> Public profile URL only</label>
+      <label>Exact public record URL<input name="url" type="url" required maxLength={500} /></label>
+      {!profile && <>
+        <label>Publisher record ID<input name="record_id" required maxLength={80} /></label>
+        <label>Reported field<select name="field" required defaultValue="" onChange={event => setDeed(event.target.value.endsWith(" as listed") &&
+          ["Grantor as listed", "Grantee as listed", "Trustee as listed"].includes(event.target.value))}>
+          <option value="" disabled>Select a public field</option>{CAPTURE_FIELDS.map(field => <option key={field}>{field}</option>)}</select></label>
+        <label>Reported value<input name="value" required maxLength={400} /></label>
+        <label>{deed ? "Recorded date" : "Publication date (optional)"}<input name="publisher_date" placeholder="YYYY-MM-DD" maxLength={10} required={deed} /></label>
+        {deed && <><label>Cited parcel ID<input name="deed_parcel" required maxLength={65} /></label>
+          <label>Signed date<input type="date" name="signed_date" required /></label></>}
+      </>}
+      <label className="live-note"><input name="observed_public" type="checkbox" required /> I saw this unrestricted public record while signed out.</label>
+      <button className="button secondary" disabled={busy}>Review capture</button>
+    </form>
+    {preview && <div className="access-preview">
+      <strong>{preview.capture.publisher} · {preview.capture.field}</strong><code>{preview.capture.url}</code>
+      <span>{[preview.capture.record_id, preview.capture.value, preview.capture.deed_parcel, preview.capture.signed_date,
+        preview.capture.publisher_date].filter(Boolean).join(" · ")}</span>
+      <button type="button" className="button primary" disabled={busy} onClick={() => void change("pin", {
+        draft: preview.draft, preview_token: preview.preview_token,
+      })}>Confirm and pin</button>
+    </div>}
+    {state && <p role="status">{state}</p>}
+    {pins.length > 0 && <ul className="access-results" aria-label="Operator-attested pins">{pins.map(pin => <li key={pin.id}>
+      <strong>{pin.publisher} · {pin.field}</strong><code>{pin.url}</code><div>{pin.record_id} {pin.value}</div>
+      <div>Operator attested · <time dateTime={pin.observed_at}>{pin.observed_at}</time></div>
+      <button type="button" className="button subtle" disabled={busy}
+        onClick={() => void change("revoke", { observation_id: pin.id })}>Revoke capture</button>
+    </li>)}</ul>}
+  </details>;
+}
+
+const DASHBOARDS = {
+  brave: ["Brave Search", "https://api-dashboard.search.brave.com/"],
+  tavily: ["Tavily", "https://app.tavily.com/"],
+  serper: ["Serper", "https://serper.dev/"]
+} as const;
+type Provider = keyof typeof DASHBOARDS;
+type SearchReceipt = { status: string; detail?: string; query?: string; preview_token?: string; expires_at?: string; leads?: IndexLead[] };
+
+export function LicensedSearchSetup() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const owner = useRef("");
+  const request = useRef<AbortController>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [provider, setProvider] = useState<Provider>("brave");
+  const [receipt, setReceipt] = useState<SearchReceipt>();
+  const [pending, setPending] = useState(false);
+  const [terms, setTerms] = useState("");
+  useEffect(() => () => { request.current?.abort(); clearTimeout(timer.current); }, []);
+
+  function clear() {
+    request.current?.abort();
+    clearTimeout(timer.current);
+    setReceipt(undefined);
+    setPending(false);
+  }
+
+  async function send(operation: string, data: object = {}) {
+    clear();
+    const running = new AbortController();
+    request.current = running;
+    setPending(true);
+    try {
+      const result = await post<SearchReceipt>("licensed-provider", { provider, operation, ...data }, running.signal);
+      if (running.signal.aborted) return;
+      setReceipt(result);
+      if (result.expires_at) timer.current = setTimeout(() => setReceipt(undefined), Math.max(0, Date.parse(result.expires_at) - Date.now()));
+    } catch (error) { if (!running.signal.aborted) setReceipt({ status: "refused", detail: (error as Error).message }); }
+    finally { if (!running.signal.aborted) setPending(false); }
+  }
+
+  function connect(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const key = fields.get("key");
+    (event.currentTarget.elements.namedItem("key") as HTMLInputElement).value = "";
+    const approved = fields.get("reviewed") === "on";
+    void send("connect", { key, approval: {
+      account: fields.get("account"), plan: fields.get("plan"), agreement: fields.get("agreement"),
+      terms_version: fields.get("terms_version"), approval_url: fields.get("approval_url"),
+      jurisdiction: fields.get("jurisdiction"), fields: fields.get("fields"),
+      expires_at: new Date(String(fields.get("expires_at"))).toISOString(),
+      balance_verified_at: new Date(String(fields.get("balance_verified_at"))).toISOString(),
+      free_remaining: Number(fields.get("free_remaining")), trial_ceiling: Number(fields.get("trial_ceiling")),
+      written_organization_scope: approved, downstream_and_retention_reviewed: approved,
+      zero_charge_no_topup: approved, upstream_rights: approved,
+    } });
+  }
+
+  function search(confirm: boolean) {
+    if (!owner.current) owner.current = token();
+    void send(confirm ? "search" : "preview", { query: terms, owner_token: owner.current,
+      ...(confirm ? { consent: true, preview_token: receipt?.preview_token } : {}) });
+  }
+
+  return <section className="surface discovery-panel access-tools">
+    <button type="button" className="button secondary" onClick={() => dialog.current?.showModal()}>Connect provider</button>
+    <dialog ref={dialog} className="access-dialog" aria-labelledby="licensed-title" onClose={clear}>
+      <header className="access-actions"><h2 id="licensed-title">Licensed public web search</h2>
+        <button className="button subtle" type="button" onClick={() => dialog.current?.close()}>Close provider setup</button></header>
+      <p>Optional provider access requires documented public-organization search rights and verified free credit.</p>
+      <label>Search provider<select value={provider} onChange={event => { clear(); setProvider(event.target.value as Provider); }}>
+        {Object.entries(DASHBOARDS).map(([id, [label]]) => <option key={id} value={id}>{label}</option>)}</select></label>
+      <a href={DASHBOARDS[provider][1]} target="_blank" rel="noopener noreferrer">Open {DASHBOARDS[provider][0]} dashboard</a>
+      <details className="access-tools">
+        <summary>Enter provider credentials and authorization</summary>
+        <form onSubmit={connect} className="access-form" key={provider}>
+          <label>API key<input type="password" name="key" required maxLength={240} autoComplete="off" /></label>
+          {[["account", "Provider account"], ["plan", "Free plan"], ["agreement", "Written permission reference"],
+            ["terms_version", "Reviewed terms version"], ["jurisdiction", "Approval jurisdiction"]].map(([name, label]) =>
+            <label key={name}>{label}<input name={name} required maxLength={name === "plan" ? 60 : 80} /></label>)}
+          <label>Authorization URL<input name="approval_url" type="url" maxLength={300} required /></label>
+          <label>Display rights<select name="fields"><option value="url">Link only</option>
+            <option value="title-url">Link and title</option><option value="title-url-snippet">Link, title and snippet</option></select></label>
+          <label>Approval expires (local time)<input name="expires_at" type="datetime-local" required /></label>
+          <label>Credit verified (local time)<input name="balance_verified_at" type="datetime-local" required /></label>
+          <label>Verified free credit remaining<input name="free_remaining" type="number" min={1} max={100000} required /></label>
+          <label>Lifetime limit for one-time trial<input name="trial_ceiling" type="number" min={provider === "serper" ? 1 : 0} max={100000}
+            required defaultValue={provider === "serper" ? undefined : "0"} /></label>
+          <label className="live-note"><input name="reviewed" type="checkbox" required /> I verified written scope, upstream rights,
+            retention, and a zero-charge account without prepaid balance or paid overage.</label>
+          <button className="button secondary" disabled={pending}>Store in Windows Credential Manager</button>
+        </form>
+      </details>
+      <div className="access-form">
+        <label>Public organization or topic<input value={terms} onChange={event => { clear(); setTerms(event.target.value); }} maxLength={150} /></label>
+        <button type="button" className="button secondary" disabled={pending} onClick={() => search(false)}>Preview provider request</button>
+        <button type="button" className="button subtle" disabled={pending} onClick={() => void send("disconnect")}>Disconnect provider</button>
+      </div>
+      {receipt?.preview_token && <div className="access-preview">
+        <strong>{DASHBOARDS[provider][0]} receives</strong><code>{receipt.query}</code>
+        <button type="button" className="button primary" onClick={() => search(true)}>Consent and send</button>
+      </div>}
+      {receipt && <p role="status">{receipt.detail || receipt.status}</p>}
+      <WebIndexLeads leads={receipt?.leads || []} expanded />
+    </dialog>
+  </section>;
+}

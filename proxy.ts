@@ -32,4 +32,5 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/:path*"] };
+// The upload handler enforces loopback separately so Proxy cannot buffer its body.
+export const config = { matcher: ["/((?!api/snapshot-import$).*)"] };

@@ -1,9 +1,14 @@
 import asyncio
+import base64
+import csv
 import hashlib
 import hmac
 import logging
 import os
 import sqlite3
+import tempfile
+import time
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -14,8 +19,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .ai_ranker import analyze
 from .ai_strategist import plan_research
+from .capture import CaptureRequest, approve, preview_token
 from .discovery import Discovery, PlanMissing, RunBusy
 from .geography import LocalityError
+from .licensed import LicensedRequest, LicensedSearch, WindowsCredentials
 from .model_provider import OPENAI_MODEL, openai_configured
 from .models import ALIASES, ResearchRequest, Search, SearchResult, SmartSearch, SparseSearch
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
@@ -24,6 +31,7 @@ from .resolve import resolve
 from .record_policy import allowed_value
 from .run_stream import RunStream, event_frame, owns_run
 from .social import SocialRequest, public_profile
+from .snapshots import Manifest, SnapshotQuery, read_artifact
 from .storage import ROOT, Storage
 from .transport import RegistryClient, UpstreamError
 
@@ -77,6 +85,13 @@ class LocalIndexRequest(BaseModel):
     text: str = Field(max_length=280)
 
 
+class SnapshotRolesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    parcel_id: str = Field(min_length=1, max_length=65, pattern=r"^[A-Za-z0-9][A-Za-z0-9 ./_-]*$")
+    county: str = Field(min_length=1, max_length=40)
+    unit: str = Field(pattern=r"^dor:12\d{3}:nal$")
+
+
 class PurgeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     confirm: Literal[True]
@@ -119,6 +134,9 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             app.state.token_digest = hashlib.sha256(key.encode("ascii")).digest()
             app.state.store = store
             app.state.client = client
+            app.state.licensed = LicensedSearch(store, client, app.state.token_digest,
+                                               WindowsCredentials(str(runtime.resolve())))
+            app.state.snapshot_import = asyncio.Lock()
             app.state.registries = Registries(client, app.state.store, FIXTURE)
             app.state.discovery = Discovery(client, store, DISCOVERY_FIXTURE,
                                             live=os.getenv("PUBLICSCOPE_SPARSE_LIVE") == "1",
@@ -157,12 +175,90 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "8.0.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "10.0.0", "ready": True}
 
     @app.post("/local-index")
     async def local_index(request: Request):
         spec = await parse_request(request, LocalIndexRequest)
         return await asyncio.to_thread(app.state.store.full_text, spec.text)
+
+    @app.post("/snapshot-search")
+    async def snapshot_search(request: Request):
+        spec = await parse_request(request, SnapshotQuery)
+        if not all(allowed_value(value) for value in (spec.text, spec.city, spec.county)):
+            raise HTTPException(422, "Use names, public identifiers or coarse locality.")
+        return await asyncio.to_thread(app.state.store.search_snapshots, spec)
+
+    @app.post("/snapshot-roles")
+    async def snapshot_roles(request: Request):
+        spec = await parse_request(request, SnapshotRolesRequest)
+        return await asyncio.to_thread(app.state.store.snapshot_roles, spec.parcel_id, spec.county, spec.unit)
+
+    @app.post("/snapshot-inventory")
+    async def snapshot_inventory(request: Request):
+        await parse_request(request, EmptyRequest)
+        return await asyncio.to_thread(app.state.store.snapshot_inventory)
+
+    @app.post("/snapshot-import")
+    async def snapshot_import(request: Request):
+        if request.headers.get("content-type") != "application/octet-stream":
+            raise HTTPException(415, "Upload an official local snapshot artifact.")
+        encoded = request.headers.get("x-publicscope-manifest", "")
+        if not encoded or len(encoded) > 4096:
+            raise HTTPException(422, "Provide a bounded public artifact manifest.")
+        lock = app.state.snapshot_import
+        if lock.locked():
+            raise HTTPException(409, "Another snapshot import is active.")
+        try:
+            manifest = Manifest.model_validate_json(base64.b64decode(encoded, validate=True))
+            async with lock:
+                with tempfile.TemporaryFile(dir=app.state.store.directory) as spool:
+                    size = 0
+                    async for chunk in request.stream():
+                        size += len(chunk)
+                        if size > manifest.bytes:
+                            raise HTTPException(413, "Artifact exceeds the manifest byte count.")
+                        await asyncio.to_thread(spool.write, chunk)
+                    spool.seek(0)
+                    work = asyncio.create_task(asyncio.to_thread(app.state.store.import_snapshot, manifest, read_artifact(spool, manifest)))
+                    try:
+                        return await asyncio.shield(work)
+                    except asyncio.CancelledError:
+                        await work
+                        raise
+        except (ValueError, OSError, csv.Error, zipfile.BadZipFile) as error:
+            raise HTTPException(422, f"Snapshot refused ({type(error).__name__}). Check the layout, rights and manifest.") from None
+
+    @app.post("/licensed-provider")
+    async def licensed_provider(request: Request):
+        spec = await parse_request(request, LicensedRequest)
+        try:
+            return await app.state.licensed.operate(spec)
+        except (ValueError, OSError, KeyError, TypeError):
+            raise HTTPException(422, "The provider action was refused. Verify the credential, authorization or preview.") from None
+
+    @app.post("/capture-record")
+    async def capture_record(request: Request):
+        spec = await parse_request(request, CaptureRequest)
+        try:
+            approved = approve(spec.draft) if spec.draft else None
+            secret = app.state.token_digest
+            if spec.operation == "pin":
+                expiry = int(spec.preview_token.split(".")[0])
+                if not time.time() < expiry <= time.time() + 120 or not hmac.compare_digest(
+                    spec.preview_token, preview_token(secret, spec, approved, expiry),
+                ):
+                    raise ValueError("Review this exact capture again before pinning.")
+            pins = await asyncio.to_thread(app.state.store.capture_records, spec, approved)
+            if pins is None:
+                raise HTTPException(404, "This Evidence Board is unavailable.")
+            if spec.operation == "preview":
+                return {"capture": approved, "preview_token": preview_token(secret, spec, approved, int(time.time()) + 120)}
+            return pins
+        except PermissionError as error:
+            raise HTTPException(403, str(error)) from None
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
 
     @app.post("/pin-social")
     async def pin_social(request: Request):

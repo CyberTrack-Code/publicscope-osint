@@ -2485,3 +2485,168 @@ All four requested models completed one review in order. The runner sent the fro
 | 58 | DeepSeek V4.1 Flash | A1, A2, A3, A4 |
 
 Sol resolved the objections in the [v9 access plan](PUBLICSCOPE_V9_ACCESS_PLAN.md). The revised plan requires pre-insert field filtering, per-region receipts including DBPR's supplemental Region 14, transactional revocation verified on restart, zero-cost budget guards, transient-result isolation, and explicit loopback and attestation controls. It separates local SQL timing, source coverage and live API availability. The revised draft did not receive another council vote. Implementation is unqualified and no v9 live hits are claimed.
+
+
+<!-- publicscope-v10 reservation {"round":59,"alias":"opus","submission":"fcfb8b07548c2c6650b7d47d20add84ed2c68a1ebb33b633e390e6b73fea6a2b","started":"2026-12-13T18:55:23.900Z","requestedModel":"anthropic/claude-opus-5.5","characters":6709,"bytes":6709,"maxTokens":4200} -->
+
+## Round 59 - opus
+
+<!-- publicscope-v10 outcome {"round":59,"submission":"fcfb8b07548c2c6650b7d47d20add84ed2c68a1ebb33b633e390e6b73fea6a2b","finished":"2026-12-13T18:55:47.204Z","status":200,"model":"anthropic/claude-opus-5.5","id":"gen-1797188129-KoGlaqXL4mby6GtypGbe","finish":"stop","cost":0.051196,"handoff":"Round 59 opus finds V10 architecture not qualified and implementation not qualified. Blockers: pinned name normalization; suppress natural-person addresses in role displays; closed-enum situs comparison; eviction captions barred from identity and scoring; quota and anti-sweep on licensed search; epoch revocation fence; netns-enforced, pinned performance receipt; counsel sign-off on statutes. Grok should attack B2, B4 and B5 bypass paths."} -->
+
+Reserved 2026-12-13T18:55:23.900Z. Received 2026-12-13T18:55:47.204Z. HTTP 200. Finish stop. Cost USD 0.051196.
+
+Verbatim model response (UTF-8 SHA-256 bdaa8db1bbd4e2fd47f451185558a9a9ccf4555cd12dd643ea2ca31105a2a27b, 4233 bytes).
+
+~~~text
+Design blockers: (1) undefined name normalization, (2) natural-person address leakage through Sunbiz and deed role displays, (3) derived roll comparisons that read as rental signals, (4) eviction captions that imply tenancy, (5) unbounded licensed name+ZIP search, (6) an unspecified revocation fence, (7) an unpinned performance and socket receipt, and (8) unreviewed statutory claims.
+
+**B1 – T1 normalization is unspecified.** "Unique exact normalized legal name" is meaningless without a pinned function. "L.L.C.", "LLC" and "Limited Liability Company" will collide or split silently.
+- Correction: publish a versioned normalization table keyed to a pinned Sunbiz snapshot vintage, and abstain when more than one document ID maps to the normalized name.
+- Check: a fixture of 20 suffix and punctuation collision pairs must yield 20 abstentions and 0 continuations.
+
+**B2 – T1 role display leaks natural-person addresses.** Sunbiz officer, registered-agent and deed party rows often carry home addresses.
+- Correction: render natural-person roles as name, capacity, date and locator only. Suppress the address component for natural persons and keep principal and registered-office addresses for entities only.
+- Check: an output scan across fixtures shows zero street-number, unit or PO-box tokens attached to a natural-person role.
+
+**B3 – T1 the situs/mailing comparison is a latent rental signal.** "Local" computation still risks emitting a derived field.
+- Correction: the output is a closed enum {same, differs, unknown} carrying its source vintage, with no free text and no inference fields.
+- Check: an output lexicon test finds 0 occurrences of tenant, rental, renter, occupant, lives or resides.
+
+**B4 – T2 eviction captions imply tenancy.** The caption type itself asserts a landlord-tenant relationship.
+- Correction: display eviction metadata only for an operator-supplied case ID. Never use it as a T3 identity block, score input or search pivot.
+- Check: an injected eviction record produces 0 merge edges and 0 score deltas.
+
+**B5 – T2 licensed name+ZIP search is unbounded.** "Mass targeting" has no defined threshold.
+- Correction: add a per-operator daily quota, a single-purpose attestation per query, no batch API, and no repeated ZIP with varied surnames.
+- Check: query 51 or a ZIP-sweep pattern is denied before any outbound request.
+
+**B6 – T3 revocation fence is undefined.**
+- Correction: revocation stamps a monotonic epoch. Exports and renders compare epochs at time of use and fail closed.
+- Check: revoking mid-export yields 0 revoked rows in the emitted artifact.
+
+**B7 – T4 receipt is not reproducible.** "p95 <10 ms" and "zero sockets" are unpinned.
+- Correction: pin the hardware, dataset hash and query file. Enforce zero sockets with a network namespace or seccomp deny, not just observation.
+- Check: rerunning the 120 queries in a netns without network shows identical results across 5 permutations and a p95 within 10% of the receipt.
+
+**B8 – Statute citations are unverified.** The readings of sections 28.222, 689.07, 689.071, 736.1017, 196.031 and 196.061 are counsel questions, not engineering gates.
+- Correction: mark them as an unreviewed legal assumption and keep each statement as a limit on disclosure, never as a grant.
+- Check: the release checklist requires a signed counsel note, and its absence blocks release.
+
+**Non-blockers affirmed:** namespaced IDs, cross-namespace inequality, deny-before-commit, and zero weight for manual captures.
+
+**Status:**
+- Architecture: not qualified pending B1–B8.
+- Implementation: not qualified, with no receipts. Schema fixtures are not live evidence.
+- Nothing in this response has been archived or published. Those actions remain outstanding for the war room.
+
+Council handoff: Round 59 opus finds V10 architecture not qualified and implementation not qualified. Blockers: pinned name normalization; suppress natural-person addresses in role displays; closed-enum situs comparison; eviction captions barred from identity and scoring; quota and anti-sweep on licensed search; epoch revocation fence; netns-enforced, pinned performance receipt; counsel sign-off on statutes. Grok should attack B2, B4 and B5 bypass paths.
+~~~
+
+
+<!-- publicscope-v10 reservation {"round":60,"alias":"grok","submission":"2ef3bdf0917b37870088f40e121db6d5c464ae364085409da69772d5f0bb6386","started":"2026-12-13T18:55:47.246Z","requestedModel":"x-ai/grok-4.7","characters":7161,"bytes":7161,"maxTokens":4200} -->
+
+## Round 60 - grok
+
+<!-- publicscope-v10 outcome {"round":60,"submission":"2ef3bdf0917b37870088f40e121db6d5c464ae364085409da69772d5f0bb6386","finished":"2026-12-13T18:55:59.395Z","status":200,"model":"x-ai/grok-4.7","id":"gen-1797188152-LNvCJaJ1fe4J2xB1YvW3","finish":"stop","cost":0.008932,"handoff":"Round 60 grok: V10 design and implementation not qualified. Blockers B-norm, B-locator, B-deed, B-caption, B-sweep, B-revoke, B-receipt. Neon must demand failing fixtures for each before any qualification; no statute citation substitutes for a gate."} -->
+
+Reserved 2026-12-13T18:55:47.246Z. Received 2026-12-13T18:55:59.395Z. HTTP 200. Finish stop. Cost USD 0.008932.
+
+Verbatim model response (UTF-8 SHA-256 9cddf446777020e5153af976789e888fe8001b1f7a0581341bc675285dd4e938, 2700 bytes).
+
+~~~text
+Design blockers: V10 is not design-qualified and not implementation-qualified. Prior rounds are evidence only.
+
+B-norm: “Exact normalized legal name” is undefined, so suffix folding or punctuation variants can silently continue a search. Correction: publish one pinned, total function over admitted Sunbiz strings; any non-identity output abstains. Check: fixture pairs that differ only by punctuation, case, or suffix must return abstain, never a second candidate.
+
+B-locator: “Locator” can still emit a natural-person street or unit from a role row. Correction: role display is a closed field set—capacity, filing/effective dates, entity document ID, coarse locality—and person street/unit is schema-denied. Check: a fixture with a published agent street yields zero street/unit tokens in output and logs.
+
+B-deed: Operator “stop on gap” is not a transition. Correction: deed evidence commits only after a typed checklist—county, instrument or book-page, document type, named party, stated capacity, signed and recorded dates—else terminal abstain. Check: omitting any field, or a cross-parcel conflict, yields no persisted party link.
+
+B-caption: Civil, eviction, and traffic captions remain joinable to identity or scores by name plus ZIP. Correction: those rows may display filing type and named caption only; they have zero edges into person ID, score, rental, or residence features. Check: injecting an eviction caption changes none of those outputs.
+
+B-sweep: Optional last-name plus neighborhood/ZIP search is an enumeration bypass of parcel-blind rules. Correction: no name+locality query in V10; licensed search starts only from an already admitted entity document ID, with quota deny-before-send. Check: 121st query and any name+ZIP request are denied with zero results stored.
+
+B-revoke: Revocation is prose, not a fence. Correction: epoch-scoped deny on export and time-of-use; revoked IDs cannot be read by any sink. Check: revoke-then-export returns empty and a denial receipt.
+
+B-receipt: “Zero sockets” and p95 claims are unenforced. Correction: local SQL runs only in a pinned netns with a 120-query cold/warm receipt; any socket or p95 ≥10 ms fails the gate. Check: that receipt is absent or failing blocks publish.
+
+Counsel sign-off does not replace these gates. Sections 28.222, 689.07, 689.071, 736.1017, 196.031, and 196.061 authorize no beneficiary, tenant, or residence inference.
+
+Council handoff: Round 60 grok: V10 design and implementation not qualified. Blockers B-norm, B-locator, B-deed, B-caption, B-sweep, B-revoke, B-receipt. Neon must demand failing fixtures for each before any qualification; no statute citation substitutes for a gate.
+~~~
+
+
+<!-- publicscope-v10 reservation {"round":61,"alias":"neon","submission":"de40badd4a7f7c7abd315c39dcd4d439a26db4cf4488bc674d029026384958fc","started":"2026-12-13T18:55:59.439Z","requestedModel":"google/gemini-4-neon","characters":7449,"bytes":7449,"maxTokens":4200} -->
+
+## Round 61 - neon
+
+<!-- publicscope-v10 outcome {"round":61,"submission":"de40badd4a7f7c7abd315c39dcd4d439a26db4cf4488bc674d029026384958fc","finished":"2026-12-13T18:56:27.420Z","status":200,"model":"google/gemini-4-neon","id":"gen-1797188164-IiipgKGNBhIEOUo6Rvrk","finish":"stop","cost":0.055014,"handoff":"Round 61 neon: V10 design and implementation not qualified. Required 4 falsifiable gates: (1) pinned T1 canonicalizer + 40-case 1-hop fixture; (2) T2 zero-weight caption firewall + AST/quota sweep test; (3) T3 typed-ID FPR=0.000 stress graph + epoch revocation fence; (4) T4 offline netns 120-query receipt (p95<10ms, 0 sockets, permutation-invariant hash). Deepseek (Round 62): issue final verdict and enforce failing-fixture-first sequencing."} -->
+
+Reserved 2026-12-13T18:55:59.439Z. Received 2026-12-13T18:56:27.420Z. HTTP 200. Finish stop. Cost USD 0.055014.
+
+Verbatim model response (UTF-8 SHA-256 a702d635a85ef37fb5d01111f42bdc58b5ec06c4f11805fc2e3d4ef9ac12302f, 3578 bytes).
+
+~~~text
+Design blockers: T1 unpinned legal-name normalization and role-graph bounds; T2 unquantified sparse-query sweep caps and caption-to-graph isolation; T3 unformalized disjoint-block veto matrix and TOCTOU revocation fence; T4 unpinned snapshot/netns reproducibility receipt.
+
+**Qualification Status**
+- **Design:** Not qualified. Formalize exact normalization, zero-weight caption isolation, typed-ID veto math, and epoch revocation semantics before freeze.
+- **Implementation:** Not qualified. Zero executable failing fixtures or offline performance receipts exist yet.
+
+**1. T1 Normalization & 1-Hop Role Bounds (Design + Impl)**
+- *Risk:* Unpinned normalization (`LLC` vs `L.L.C.`, unicode) and ambiguous `HOLDINGS` tokens cause silent precision collapse or multi-hop drift.
+- *Correction:* Pin a versioned canonicalizer (NFKC, ASCII-fold, closed suffix enum) and enforce strict typed 1-hop edges (`Parcel -> Entity -> PublishedRole`). Abstain whenever exact-match cardinality ≠ 1; suppress natural-person residential addresses in all role outputs.
+- *Falsifiable check:* A 40-case fixture (punctuation/suffix collisions, `HOLDINGS`-only labels, cross-parcel deeds) must yield 0 auto-merges, 0 residential-address emissions, and 100% abstain on cardinality > 1.
+
+**2. T2 Sparse-Query Bounds & Caption Firewall (Design + Impl)**
+- *Risk:* Optional last-name+ZIP lookups lack sweep bounds; eviction/civil captions risk leaking into identity resolution or rental scores.
+- *Correction:* Isolate captions and transient leads in a non-joinable schema with hard weight = 0.0. Enforce query-AST rejection of street/unit tokens and hard quota caps (≤10 queries/operator/day, 1 ZIP/query, no batching).
+- *Falsifiable check:* Injecting 100 eviction captions and 50 street/unit/batch queries must produce Δ=0.000 on all identity/score outputs, 0 graph edges from captions, and 100% AST/quota rejection.
+
+**3. T3 False-Merge Math & Revocation Fence (Design + Impl)**
+- *Risk:* Common registered agents, same-surname unrelated trustees, and namespace collisions create super-node false merges; un-fenced revocations allow TOCTOU leaks.
+- *Correction:* Formalize V6-G3 equality strictly as `(namespace_a == namespace_b) ∧ (auth_id_a == auth_id_b)`; forbid linking on `agent`, `surname`, `parcel`, `address`, or `handle`. Bind every commit/export to an atomic revocation epoch checked at read and sink-write.
+- *Falsifiable check:* Synthetic stress graph (500 common-agent entities, 100 same-surname trustees, 50 forged/cross-namespace IDs, mid-export revocation) must yield FPR = 0.000 (0 false person merges) and 0 post-revocation sink bytes.
+
+**4. T4 Deterministic Receipt & Isolation (Impl)**
+- *Risk:* Warm SQL p95 <10 ms and zero-socket claims are unfalsifiable without pinned data and OS-level network isolation.
+- *Correction:* Pin snapshot SHA-256, execute the 120-query cold/warm suite inside an offline Linux `netns` with syscall tracing, and verify result-set SHA-256 across 10 query-order permutations.
+- *Falsifiable check:* Gate fails if `warm_p95 >= 10.0 ms`, `sockets > 0`, or permutation hashes diverge.
+
+Council handoff: Round 61 neon: V10 design and implementation not qualified. Required 4 falsifiable gates: (1) pinned T1 canonicalizer + 40-case 1-hop fixture; (2) T2 zero-weight caption firewall + AST/quota sweep test; (3) T3 typed-ID FPR=0.000 stress graph + epoch revocation fence; (4) T4 offline netns 120-query receipt (p95<10ms, 0 sockets, permutation-invariant hash). Deepseek (Round 62): issue final verdict and enforce failing-fixture-first sequencing.
+~~~
+
+
+<!-- publicscope-v10 reservation {"round":62,"alias":"deepseek","submission":"8e75f1cebb7ae3fbc8b0cb0acf3fe198b808e1ca5bfbe2ed75d422f096602c42","started":"2026-12-13T18:56:27.465Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":7908,"bytes":7908,"maxTokens":4200} -->
+
+## Round 62 - deepseek
+
+<!-- publicscope-v10 outcome {"round":62,"submission":"8e75f1cebb7ae3fbc8b0cb0acf3fe198b808e1ca5bfbe2ed75d422f096602c42","finished":"2026-12-13T18:56:32.437Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797188192-3ZJeFm8yNUmMHXK1rg1a","finish":"stop","cost":0.00057954,"handoff":null} -->
+
+Reserved 2026-12-13T18:56:27.465Z. Received 2026-12-13T18:56:32.437Z. HTTP 200. Finish stop. Cost USD 0.00057954.
+
+Verbatim model response (UTF-8 SHA-256 32330736660324fdcf7b3c1f902d112be3742b737e21ba83e4ec1485961238ab, 2754 bytes).
+
+~~~text
+Design blockers: V10 design **not qualified**; implementation **not qualified**. Prior handoffs are evidence, not authority.
+
+**T1.** Blocker: TRUST/HOLDINGS token cue can still leak to person, membership or residence inference. Correction: closed `owner_label_enum` + rule that mailing≠situs≠occupancy; display only explicitly published role, dates, locator. Falsifiable check: 40-case fixture; 1-hop expansion query count = 0 on TRUST/HOLDINGS/REVOCABLE/INDIVIDUAL rows; any person-address emission fails.
+
+**T2.** Blocker: caption/URL attestation can drift into identity or scoring. Correction: signed-out clerk captions stored as metadata-only, `weight=0`, never joined to person graph; eviction filings barred from identity and scores. Falsifiable check: AST static check + runtime sink audit → 0 emissions from caption class; 120-query receipt shows caption rows produce 0 person nodes.
+
+**T3.** Blocker: shared surname, agent, parcel, ZIP, unit or book-page can silently merge persons. Correction: V6-G3 disjoint typed-ID blocks; role-only edges weight=0; no transitive hops across namespaces. Falsifiable check: stress graph with same-surname unrelated trustees, common-agent collisions, unit ambiguity, forged IDs → FPR 0.000 and 0 false merges; tied/overlapping blocks must abstain.
+
+**T4.** Blocker: netns/socket and p95 claims unproven; licensed sweep path. Correction: offline netns receipt (0 sockets, warm SQL p95<10ms on named workload), permutation-invariant hash, epoch revocation fence + deny-before-commit, quota/anti-sweep on licensed branch. Falsifiable check: 120-query cold/warm replay reproduces fixed hash; revocation test shows zero post-epoch sink emissions; exceed-quota test denies before commit.
+
+**Excluded:** DPPA, Chapter 119/court-protected, voter files, credit headers, login-walled, minors, protected contacts, DMV/traffic addresses. No real subject queries, no unpublished approvals, no app edits in this review.
+
+**Concrete failing-fixture-first gate:** pin canonicalizer, then run T1–T4 fixtures; each blocker closes only when its named fixture fails the unsafe path and passes the safe path, with archived verbatim receipts and separate schema fixtures vs live receipts.
+
+Council handoff: Round 62 deepseek final: V10 design and implementation NOT qualified. Close blockers in order: T1 canonicalizer+40-case 1-hop fixture (0 person-address emissions); T2 zero-weight caption firewall AST+runtime sink test (0 person nodes); T3 typed-ID V6-G3 stress graph (FPR 0.000, abstain on ties/overlap); T4 offline netns 120-query receipt (0 sockets, warm p95<10ms, permutation-invariant hash, epoch revocation fence, quota deny-before-commit). Archive verbatim; no qualification until each failing fixture flips.
+~~~
+
+## V10 entity discovery war room outcome
+
+Rounds 59–62 completed in order on the four authorized models. Every output budget was 4,200 tokens. The largest complete packet was 7,908 characters and UTF-8 bytes. All four responses raised design blockers against the frozen brief. Round 62 closed the slate, and Round 13 remains unused.
+
+The [revised design](PUBLICSCOPE_V10_ENTITY_DISCOVERY_PLAN.md) adopts a pinned corporate-name grammar, metadata-only captions and attestations, explicit coarse locality and mailing-role limits, no automated person-name-plus-ZIP queries, and revocation and benchmark acceptance checks. These changes did not receive another council vote. The council receipt grades architecture only.
