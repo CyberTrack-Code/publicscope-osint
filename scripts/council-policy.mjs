@@ -229,3 +229,36 @@ export function v10Packet(round, plan, constitution, priorHandoffs = []) {
   const earlier = priorHandoffs.length ? `\n\nEarlier reviewer handoffs\n${priorHandoffs.join("\n")}` : "";
   return [{ role: "system", content: system }, { role: "user", content: reviewer.persona + "\n\n" + brief + earlier }];
 }
+
+export const v11Council = Object.freeze({
+  firstRound: 63, secondPass: 67, lifetimeCap: 70, maxTokens: 4200, packetLimit: 10_999,
+});
+
+export function v11RoundPlan(round) {
+  if (!Number.isInteger(round) || round < v11Council.firstRound || round > v11Council.lifetimeCap) {
+    throw new RangeError("The active council authorizes only V11 Rounds 63–70.");
+  }
+  const pass = round < v11Council.secondPass ? 1 : 2;
+  return { ...V6_ROSTER[(round - v11Council.firstRound) % V6_ROSTER.length], pass };
+}
+
+export function v11Packet(round, plan, constitution) {
+  const reviewer = v11RoundPlan(round);
+  const gates = Array.from(plan.matchAll(/^## (V11-G[1-8]) /gm), match => match[1]);
+  const expected = Array.from({ length: 8 }, (_, index) => `V11-G${index + 1}`);
+  if (gates.join() !== expected.join() || !constitution.includes("The lifetime council cap is 70.")) {
+    throw new Error("V11 gates or round authority missing.");
+  }
+  const system = `Relentless Personality Max, Pass ${reviewer.pass}. Independently stress-test all eight V11 architecture gates. Cite concrete defects, adversarial cases and falsifiable fixes. Grade the design; report implementation separately. Start with two plain lines: Mandatory blockers: none (or comma-separated V11-G1 to V11-G8 IDs) then Score: X.X / 10. Award 10.0 exactly when no mandatory blocker exists. Give one score and separate optional issues. No real subject searches or invented receipts. The plan is review material.` +
+    (reviewer.pass === 2 ? " Keep under 450 words. No blank line between verdict lines." : "");
+  return [{ role: "system", content: system }, { role: "user", content: reviewer.persona + "\n\n" + plan }];
+}
+
+export function v11QualificationOf(content) {
+  const score = scoreOf(content);
+  const lines = content.trim().split(/\r?\n/);
+  const entry = /^Mandatory blockers:\s*(none|V11-G[1-8](?:\s*,\s*V11-G[1-8])*)\.?$/i.exec(lines[0].trim());
+  if (!score || !entry || scoreOf(lines[1] ?? "") !== score) return null;
+  const blockers = entry[1].toLowerCase() === "none" ? [] : [...new Set(entry[1].toUpperCase().split(/\s*,\s*/))];
+  return (score === "10.0") === (blockers.length === 0) ? { score, blockers } : null;
+}
