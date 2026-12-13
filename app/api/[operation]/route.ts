@@ -7,7 +7,7 @@ const OPERATIONS = new Set(["search", "dossier", "photo", "photo-preview", "phot
   "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge", "smart-plan",
   "research-plan", "search-stream", "active-discovery", "local-index", "photo-draft", "pin-social", "snapshot-search",
   "snapshot-inventory", "snapshot-import", "snapshot-roles", "capture-record", "licensed-provider", "workstation-state",
-  "discovery-transfer"]);
+  "discovery-transfer", "discovery-reset"]);
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
@@ -45,7 +45,7 @@ export async function POST(request: Request, context: { params: Promise<{ operat
     return error("PublicScope requires a same-origin loopback request.", 403);
   }
   const capability = request.headers.get("x-publicscope-run-capability");
-  if (capability && (!["search-stream", "discovery-stop", "discovery-transfer", "discovery-run"].includes(operation)
+  if (capability && (!["search-stream", "discovery-stop", "discovery-transfer", "discovery-run", "discovery-reset"].includes(operation)
       || !/^[a-f0-9]{64}$/.test(capability))) return error("Invalid run capability.", 403);
   const upload = operation === "photo" || operation === "photo-draft";
   const snapshot = operation === "snapshot-import";

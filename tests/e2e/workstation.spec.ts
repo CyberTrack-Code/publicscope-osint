@@ -269,7 +269,7 @@ test("live coverage renders during the SSE stream and Stop yields a partial snap
     state: "FL", county: "Palm Beach", county_fips: "12099", zip_code: "33432",
     recipients: [{ provider: "Florida DBPR", fields: "H1 public CSV" }] } }));
   await page.route("**/api/discovery-stop", route => {
-    expect(route.request().postDataJSON()).toEqual({ run_id: id });
+    expect(route.request().postDataJSON()).toEqual({ run_id: id, owner_epoch: 0 });
     expect(route.request().headers()["x-publicscope-run-capability"]).toBe(owner);
     return route.fulfill({ json: { stopped: true } });
   });

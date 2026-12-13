@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import io
 import logging
+import re
 import os
 import sqlite3
 import time
@@ -74,6 +75,7 @@ class DiscoveryRequest(BaseModel):
 
 class OwnerRequest(DiscoveryRequest):
     owner_token: str | None = None
+    owner_epoch: int | None = Field(default=None, strict=True, ge=0, le=10_000)
 
 
 class StreamRequest(OwnerRequest):
@@ -82,6 +84,12 @@ class StreamRequest(OwnerRequest):
 
 class TransferRequest(OwnerRequest):
     code: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    phase: Literal["prepare", "commit"] | None = None
+
+
+class ResetRequest(OwnerRequest):
+    owner_epoch: int = Field(strict=True, ge=0, le=10_000)
+    nonce: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class LocalIndexRequest(BaseModel):
@@ -128,6 +136,8 @@ async def parse_request(request: Request, model: type[BaseModel]):
     try:
         result = model.model_validate_json(body)
         if isinstance(result, OwnerRequest):
+            if isinstance(result, (TransferRequest, ResetRequest)) and result.owner_token is not None:
+                raise HTTPException(403, "Use the run capability header for ownership changes.")
             values = request.headers.getlist("x-publicscope-run-capability")
             if values:
                 if len(values) != 1 or result.owner_token is not None:
@@ -161,6 +171,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
                                             live=os.getenv("PUBLICSCOPE_SPARSE_LIVE") == "1",
                                             classic=app.state.registries.fixture)
             app.state.live = asyncio.Lock()
+            app.state.run_reset = asyncio.Lock()
             app.state.streams = {}
             yield
         finally:
@@ -390,13 +401,14 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         streams[run_id] = channel
         known = app.state.discovery.plans
         for key, other in tuple(streams.items()):
-            if key not in known and (not other.task or other.task.done()):
+            reset_pending = other.resetting or other.reset_nonce and other.reset_nonce[1] > time.monotonic()
+            if key not in known and not reset_pending and (not other.task or other.task.done()):
                 del streams[key]
-        return {**plan, "owner_token": secret}
+        return {**plan, "owner_token": secret, "owner_epoch": channel.owner_epoch}
 
     def check_owner(spec):
         channel = app.state.streams.get(spec.run_id)
-        if not channel or not channel.owns(spec.owner_token):
+        if not channel or not channel.owns(spec.owner_token, spec.owner_epoch):
             raise HTTPException(403, "Only the run owner can perform this action.")
         return channel
 
@@ -408,7 +420,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             raise HTTPException(409, "A registry operation is already active.")
         try:
             async with app.state.live:
-                result = await app.state.discovery.run(spec.run_id, terminal=lambda epoch: (1, channel.digest, epoch))
+                result = await app.state.discovery.run(
+                    spec.run_id, terminal=lambda epoch: (1, channel.digest, epoch, channel.owner_epoch))
                 channel.publish("result", None)
                 return result
         except RunBusy:
@@ -423,10 +436,12 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         async def read():
             return await asyncio.to_thread(app.state.store.read_discovery, spec.run_id)
         if channel is None:
-            row = await asyncio.to_thread(app.state.store.terminal, spec.run_id)
+            row = await asyncio.to_thread(app.state.store.terminal_owner, spec.run_id)
             if row is None:
                 raise HTTPException(404, "Prepare the search again to refresh its preview.")
-            if spec.owner_token is not None and not owns_run(spec.run_id, row[1], spec.owner_token):
+            if spec.owner_token is not None and (
+                    not owns_run(spec.run_id, row[1], spec.owner_token)
+                    or spec.owner_epoch is not None and spec.owner_epoch != row[2]):
                 raise HTTPException(403, "The run owner token is invalid.")
             if spec.cursor >= row[0]:
                 return Response(status_code=204)
@@ -434,7 +449,9 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             if result is None:
                 raise HTTPException(404, "This snapshot is unavailable under current policy.")
             return Response(event_frame(row[0], "result", result), media_type="text/event-stream")
-        if spec.owner_token is not None and not channel.owns(spec.owner_token):
+        if channel.resetting:
+            raise HTTPException(404, "This run is being reset.")
+        if spec.owner_token is not None and not channel.owns(spec.owner_token, spec.owner_epoch):
             raise HTTPException(403, "The run owner token is invalid.")
         owner = channel.owns(spec.owner_token)
         if spec.cursor > channel.sequence:
@@ -443,7 +460,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         async def execute():
             try:
                 await app.state.discovery.run(spec.run_id, emit=channel.publish, analyze=analyze,
-                    terminal=lambda epoch: (channel.sequence + 1, channel.digest, epoch))
+                    terminal=lambda epoch: (channel.sequence + 1, channel.digest, epoch, channel.owner_epoch))
                 channel.publish("result", None)
             except PlanMissing:
                 channel.publish("error", {"detail": "Prepare the search again to refresh its preview."})
@@ -483,17 +500,57 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def transfer_discovery(request: Request):
         spec = await parse_request(request, TransferRequest)
         channel = app.state.streams.get(spec.run_id)
-        if not channel or not channel.task or channel.terminal is not None:
+        proof = spec.owner_token
+        if not channel:
+            raise HTTPException(409, "There is no transferable active search.")
+        if (spec.phase == "commit" and spec.code and proof and spec.owner_epoch is not None
+                and channel.recovered_transfer(spec.code, proof, spec.owner_epoch)):
+            return {"owner_epoch": channel.owner_epoch}
+        run = app.state.discovery.active
+        if not run or run.id != spec.run_id or run.sealed or run.stop.is_set() or channel.resetting:
             raise HTTPException(409, "There is no transferable active search.")
         if spec.code is None:
+            if spec.phase is not None:
+                raise HTTPException(422, "Supply the transfer code.")
             check_owner(spec)
             return {"code": channel.offer_transfer(), "expires_in_seconds": 60}
-        if spec.owner_token is not None:
-            raise HTTPException(422, "Use the one-use transfer code by itself.")
-        token = channel.accept_transfer(spec.code)
-        if token is None:
-            raise HTTPException(403, "The transfer code is invalid, expired or already used.")
-        return {"owner_token": token}
+        if not proof or not re.fullmatch(r"[a-f0-9]{64}", proof):
+            raise HTTPException(403, "Supply the destination capability.")
+        if spec.phase == "prepare" and spec.owner_epoch is None:
+            if (epoch := channel.prepare_transfer(spec.code, proof)) is not None:
+                return {"owner_epoch": epoch}
+        if spec.phase == "commit" and spec.owner_epoch is not None:
+            if channel.commit_transfer(spec.code, proof, spec.owner_epoch):
+                return {"owner_epoch": channel.owner_epoch}
+        raise HTTPException(403, "The transfer proof or epoch is invalid, expired or already used.")
+
+    @app.post("/discovery-reset")
+    async def discovery_reset(request: Request):
+        spec = await parse_request(request, ResetRequest)
+        async with app.state.run_reset:
+            streams = app.state.streams
+            if spec.run_id not in streams:
+                row = await asyncio.to_thread(app.state.store.terminal_owner, spec.run_id)
+                if not row or not owns_run(spec.run_id, row[1], spec.owner_token) or spec.owner_epoch != row[2]:
+                    raise HTTPException(403, "Only the run owner can perform this action.")
+                streams[spec.run_id] = RunStream.completed(spec.run_id, row[1], row[2], row[0])
+            channel = check_owner(spec)
+            if spec.nonce is None:
+                return {"nonce": channel.offer_reset(), "expires_in_seconds": 60}
+            if not channel.begin_reset(spec.nonce):
+                raise HTTPException(403, "The reset confirmation is invalid, expired or already used.")
+            app.state.discovery.stop(spec.run_id)
+            app.state.discovery.plans.pop(spec.run_id, None)
+            try:
+                async with app.state.live:
+                    retired = await asyncio.to_thread(app.state.store.delete_run, spec.run_id)
+                    if not retired:
+                        raise HTTPException(503, "The run data was removed. Local artifacts are queued for retirement.")
+                    streams.pop(spec.run_id, None)
+            except BaseException:
+                channel.resetting = False
+                raise
+        return {"reset": True}
 
     @app.post("/discovery-status")
     async def discovery_status(request: Request):
@@ -505,8 +562,9 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         spec = await parse_request(request, OwnerRequest)
         channel = app.state.streams.get(spec.run_id)
         if channel is None:
-            row = await asyncio.to_thread(app.state.store.terminal, spec.run_id)
-            if not row or not owns_run(spec.run_id, row[1], spec.owner_token):
+            row = await asyncio.to_thread(app.state.store.terminal_owner, spec.run_id)
+            if (not row or not owns_run(spec.run_id, row[1], spec.owner_token)
+                    or spec.owner_epoch is not None and spec.owner_epoch != row[2]):
                 raise HTTPException(403, "Only the run owner can perform this action.")
             return {"stopped": True, "terminal": True}
         check_owner(spec)
@@ -517,6 +575,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     @app.post("/discovery-read", response_model=SearchResult)
     async def discovery_read(request: Request):
         spec = await parse_request(request, DiscoveryRequest)
+        if (channel := app.state.streams.get(spec.run_id)) and channel.resetting:
+            raise HTTPException(404, "This run is being reset.")
         await asyncio.to_thread(app.state.store.purge, expired_only=True)
         result = await asyncio.to_thread(app.state.store.read_discovery, spec.run_id)
         if result is None:

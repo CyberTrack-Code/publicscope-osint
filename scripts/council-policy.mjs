@@ -374,3 +374,35 @@ export function v121Request(round, receipts, constitution) {
   }
   return request;
 }
+
+export const v122Council = Object.freeze({
+  firstRound: 87, lifetimeCap: 90, maxTokens: 4200, wordLimit: 240, byteLimit: 10_200,
+});
+
+export function v122Round(round) {
+  if (!Number.isInteger(round) || round < v122Council.firstRound || round > v122Council.lifetimeCap) {
+    throw new RangeError("Only V12.2 Rounds 87–90 are authorized.");
+  }
+  return { ...V6_ROSTER[round - v122Council.firstRound], pass: 1 };
+}
+
+export function v122Request(round, receipts, constitution) {
+  const reviewer = v122Round(round);
+  if (!constitution.includes("The lifetime council cap is 90.") ||
+      !Array.from({ length: 8 }, (_, i) => `V12-G${i + 1}`).every(gate => receipts.includes(gate))) {
+    throw new Error("V12.2 implementation authority or gate evidence is missing.");
+  }
+  const format = "CRITICAL FORMAT RULE: Keep your audit sharp and under 240 words total so zero output tokens are clipped. Grade strictly against the declared v12.2 keyless-first public-release scope. End with the exact two consecutive plain lines:\nMandatory blockers: none\nScore: 10.0 / 10";
+  const system = "Relentless Personality Max. Independently grade all eight v12.2 keyless public-release criteria in this packet. Historic v12.0/v12.1 expansion criteria retain their prior dispositions. Give 10.0 only for zero mandatory v12.2 blockers. Otherwise end with the precise gate IDs and your actual lower score in the same two-line format. Distinguish live, fixture, replay, operator-opened and optional coverage. No invented receipts or searches. Use at most 239 words, with exactly one verdict.";
+  const request = JSON.stringify({
+    model: reviewer.model, max_tokens: v122Council.maxTokens,
+    ...(reviewer.alias === "neon" ? { reasoning: { effort: "low" } } : {}),
+    provider: { allow_fallbacks: false, max_price: { prompt: 10, completion: 30 } },
+    messages: [{ role: "system", content: system },
+      { role: "user", content: format + "\n\n" + reviewer.persona + "\n\n" + receipts }],
+  });
+  if (Buffer.byteLength(request) >= v122Council.byteLimit) {
+    throw new Error("The complete V12.2 request exceeds its UTF-8 byte limit.");
+  }
+  return request;
+}

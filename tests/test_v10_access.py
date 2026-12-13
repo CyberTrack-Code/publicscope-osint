@@ -80,8 +80,12 @@ def test_parcel_to_sunbiz_is_a_one_hop_suggestion(tmp_path):
     assert {row["role"] for row in suggested["roles"]} == {"Sunbiz entity"}
     assert suggested["related_role_count"] == 2
     assert "PRIVATE WAY" not in json.dumps(suggested)
+    serialized = json.dumps([result, suggested])
+    assert all(street not in serialized for street in ("1 TEST WAY", "PO BOX 11"))
     assert store.snapshot_roles("P2", "Palm Beach", dor.unit)["roles"] == []
     assert store.search_snapshots(SnapshotQuery(text="P3", exact_id=True)) == []
+    print("V12-G5 synthetic role boundary: entity-only one-hop suggestion, separate role count, "
+          "private streets withheld, trust abstained, protected parcel excluded.")
 
 
 @pytest.mark.parametrize("name,kind", [("FAIR TRUST", "trust label"), ("FAIR REVOCABLE", "trust label"),

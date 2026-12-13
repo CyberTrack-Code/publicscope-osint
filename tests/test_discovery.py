@@ -72,7 +72,7 @@ def test_frozen_40_plus_20_benchmark_and_permutations(tmp_path):
                 repeat = await discovery.run(discovery.prepare(query)["id"], fixture_case=shuffled)
                 assert canonical(repeat) == canonical(result), (case["id"], seed)
         assert (positives, negatives, false_merges) == (40, 20, 0)
-        assert recalled >= 36
+        assert recalled >= 38
         assert all(hits >= 9 for hits in cohort_hits)
         print(f"V7-G6 frozen replay top-five recall {recalled}/40, four 10-case partitions {cohort_hits}, "
               f"abstention {negatives}/20, {false_merges} false merges across four seeds and reversal; SHA-256 {digest}")

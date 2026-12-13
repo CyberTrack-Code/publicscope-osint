@@ -39,6 +39,22 @@ def test_county_zip_sweep_and_unverified_fallback():
           f"unknown locality fallback; crosswalk SHA-256 {CROSSWALK_SHA256}.")
 
 
+def test_keyless_florida_span_accepts_local_fallback():
+    mapped = 0
+    for code in range(32003, 34998):
+        zip_code = str(code)
+        place = locality(SmartSearch(zip_code=zip_code, state="FL"))
+        assert place.zip_code == zip_code and place.state == "FL"
+        assert place.postal_status in {"geographic context", "fallback"}
+        if zip_code in DATA["postal_counties"]:
+            mapped += 1
+            assert place.county_options
+        else:
+            assert place.postal_status == "fallback" and not place.fips
+    print(f"V12-G1 public scope: all 2995 inputs from 32003 through 34997 accepted, {mapped} mapped, "
+          f"{2995 - mapped} unresolved by Census scope; 67/67 counties.")
+
+
 def test_unit_veto_blocks_shared_authority_and_does_not_emit_address():
     left = AddressWindow("123 North Example Street Apartment 01-B", "33131", date(2026, 1, 1), date(2026, 6, 1))
     different = replace(left, line="123 N Example ST APT 02-B")

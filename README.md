@@ -1,4 +1,6 @@
-# PublicScope-OSINT v12.1
+# PublicScope-OSINT v12.2
+
+The keyless public release uses the pinned 2020 Census Florida crosswalk and supports local searches of the four reviewed DBPR extracts. Sunbiz, DOR and licensed search require separate operator setup. The release receipts and source boundaries are in the [verification record](PUBLICSCOPE_V12_VERIFICATION.md).
 
 Open **Social Matrix** to preview public search links. Use **Quick-Pin Public Social URL** after confirming a profile while signed out. The **Bio-Link Pivot Drawer** accepts links you observed on an approved hub and never fetches the hub. The **Saved case bookmarks and recent searches** panel can load a query for review or clear its local history. Use a one-use transfer code to hand an active search to another tab. [V12 design and qualification criteria](PUBLICSCOPE_V12_MASTERPLAN.md)
 

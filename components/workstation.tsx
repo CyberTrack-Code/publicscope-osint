@@ -325,6 +325,8 @@ export default function Workstation() {
   const owner = useRef<HTMLElement | SVGElement>(null);
   const running = useRef(false);
   const runOwner = useRef<string | undefined>(undefined);
+  const runOwnerEpoch = useRef(0);
+  const resettingRun = useRef("");
   const submitted = useRef<Record<string, string>>({});
   const aliasName = (given || (full.includes(",") ? full.split(",")[1]?.trim() : full.trim())?.split(/\s+/)[0] || "")
     .normalize("NFKC").trim().toLowerCase();
@@ -409,9 +411,11 @@ export default function Workstation() {
     command.focus();
   }
 
-  async function runDiscovery(prepared: Pick<DiscoveryPlan, "id"> & Partial<Pick<DiscoveryPlan, "owner_token">>) {
+  async function runDiscovery(prepared: Pick<DiscoveryPlan, "id"> & Partial<Pick<DiscoveryPlan, "owner_token" | "owner_epoch">>) {
+    resettingRun.current = "";
     setActive(prepared.id);
     runOwner.current = prepared.owner_token;
+    runOwnerEpoch.current = prepared.owner_epoch ?? 0;
     setCaptureOwner(prepared.owner_token || "");
     setAccessEpoch(epoch => epoch + 1);
     setWatching(!prepared.owner_token);
@@ -427,6 +431,7 @@ export default function Workstation() {
       let cursor = 0;
       let terminal = false;
       function onEvent(event: string, data: unknown, sequence?: number) {
+        if (resettingRun.current === prepared.id) return;
         cursor = Math.max(cursor, sequence ?? 0);
         if (event === "progress") {
           const update = data as DiscoveryProgress;
@@ -447,11 +452,14 @@ export default function Workstation() {
         else if (event === "error") { terminal = true; throw new Error((data as { detail: string }).detail); }
       }
       for (let attempt = 0; attempt < 3; attempt++) {
-        const response = await post("search-stream", { run_id: prepared.id, cursor }, undefined, prepared.owner_token);
+        const body = { run_id: prepared.id, cursor, owner_epoch: prepared.owner_epoch };
+        const response = await post("search-stream", body, undefined, prepared.owner_token);
+        if (resettingRun.current === prepared.id) break;
         if (response.status === 204) {
           const snapshot = await post("discovery-read", { run_id: prepared.id });
           if (!snapshot.ok) throw new Error(await requestError(snapshot));
-          setResult(await snapshot.json() as SearchResult);
+          const restored = await snapshot.json() as SearchResult;
+          if (resettingRun.current !== prepared.id) setResult(restored);
           break;
         }
         if (!response.ok) throw new Error(await requestError(response));
@@ -463,7 +471,9 @@ export default function Workstation() {
         }
       }
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Discovery failed.");
+      if (resettingRun.current !== prepared.id) {
+        setError(error instanceof Error ? error.message : "Discovery failed.");
+      }
     } finally {
       setActive(undefined);
       setProgress(undefined);
@@ -480,7 +490,7 @@ export default function Workstation() {
     if (!active || !runOwner.current) return;
     setStopping(true);
     try {
-      const response = await post("discovery-stop", { run_id: active }, undefined, runOwner.current);
+      const response = await post("discovery-stop", { run_id: active, owner_epoch: runOwnerEpoch.current }, undefined, runOwner.current);
       if (!response.ok) throw new Error(await requestError(response));
     } catch (error) {
       setStopping(false);
@@ -490,7 +500,7 @@ export default function Workstation() {
 
   async function offerTransfer() {
     if (!active || !runOwner.current) return;
-    const response = await post("discovery-transfer", { run_id: active }, undefined, runOwner.current);
+    const response = await post("discovery-transfer", { run_id: active, owner_epoch: runOwnerEpoch.current }, undefined, runOwner.current);
     if (response.ok) setTransferCode((await response.json() as { code: string }).code);
     else setError(await requestError(response));
   }
@@ -504,15 +514,49 @@ export default function Workstation() {
       if (!status.ok) throw new Error(await requestError(status));
       const { run_id } = await status.json() as { run_id: string | null };
       if (!run_id) throw new Error("There is no active run to transfer.");
-      const response = await post("discovery-transfer", { run_id, code: claimCode.trim() });
+      const owner_token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+      const code = claimCode.trim();
+      const prepare = await post("discovery-transfer", { run_id, code, phase: "prepare" }, undefined, owner_token);
+      if (!prepare.ok) throw new Error(await requestError(prepare));
+      const expected = await prepare.json() as { owner_epoch: number };
+      const commit = () => post("discovery-transfer", { run_id, code, phase: "commit", ...expected }, undefined, owner_token);
+      let response = await commit().catch(() => undefined);
+      if (!response || response.status === 502 || response.status === 503) response = await commit();
       if (!response.ok) throw new Error(await requestError(response));
-      const { owner_token } = await response.json() as { owner_token: string };
+      const { owner_epoch } = await response.json() as { owner_epoch: number };
       setClaimCode("");
-      await runDiscovery({ id: run_id, owner_token });
+      await runDiscovery({ id: run_id, owner_token, owner_epoch });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The transfer could not be completed.");
     } finally {
       running.current = false;
+    }
+  }
+
+  async function resetDiscovery() {
+    const owner = runOwner.current;
+    if (!active || !owner || !window.confirm("Discard this search and its local copies?")) return;
+    const body = { run_id: active, owner_epoch: runOwnerEpoch.current };
+    setStopping(true);
+    try {
+      const challenge = await post("discovery-reset", body, undefined, owner);
+      if (!challenge.ok) throw new Error(await requestError(challenge));
+      const { nonce } = await challenge.json() as { nonce: string };
+      resettingRun.current = active;
+      const response = await post("discovery-reset", { ...body, nonce }, undefined, owner);
+      if (!response.ok) throw new Error(await requestError(response));
+      setResult(undefined);
+      setSelected(undefined);
+      setProgress(undefined);
+      setLeads([]);
+      setCaptureOwner("");
+      setAccessEpoch(epoch => epoch + 1);
+      setTransferCode("");
+    } catch (failure) {
+      resettingRun.current = "";
+      setError(failure instanceof Error ? failure.message : "The local reset failed.");
+    } finally {
+      setStopping(false);
     }
   }
 
@@ -883,6 +927,8 @@ export default function Workstation() {
             {stopping ? "Stopping…" : "Stop discovery"}</button>}
           {active && !watching && <button className="button subtle" type="button" onClick={() => void offerTransfer()}>
             Create tab transfer code</button>}
+          {active && !watching && <button className="button subtle" type="button" disabled={stopping}
+            onClick={() => void resetDiscovery()}>Discard this search</button>}
           {transferCode && <p>Copy this code into the other tab within one minute. <code>{transferCode}</code></p>}
         </div>}
         {pending && progress && progress.outgoing.length > 0 &&

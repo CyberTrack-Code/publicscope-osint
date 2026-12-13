@@ -53,6 +53,7 @@ export type ResearchPlan = {
 export type DiscoveryPlan = {
   id: string; variants: string[]; city: string; county: string; county_fips: string; zip_code: string; state: string;
   owner_token: string;
+  owner_epoch: number;
   geography: string; recipients: { provider: string; fields: string }[];
   preview_bounds?: { hops: number; pivots_per_followup: number; requests: number };
   neighborhood?: string;

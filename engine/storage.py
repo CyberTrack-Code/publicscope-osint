@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS discovery_snapshots (
 );
 CREATE TABLE IF NOT EXISTS run_terminal (
   query_id TEXT PRIMARY KEY REFERENCES queries ON DELETE CASCADE,
-  sequence INTEGER NOT NULL, owner_digest TEXT, epoch INTEGER NOT NULL
+  sequence INTEGER NOT NULL, owner_digest TEXT, epoch INTEGER NOT NULL, owner_epoch INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS parcel_slices (
   scope TEXT PRIMARY KEY, policy TEXT NOT NULL, expires REAL NOT NULL, capped INTEGER NOT NULL
@@ -254,6 +254,8 @@ class Storage:
         with self.connect() as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA)
+            if "owner_epoch" not in {row[1] for row in db.execute("PRAGMA table_info(run_terminal)")}:
+                db.execute("ALTER TABLE run_terminal ADD COLUMN owner_epoch INTEGER NOT NULL DEFAULT 0")
             db.execute("INSERT INTO evidence_fts(evidence_fts,rank) VALUES ('secure-delete',1)")
             db.execute("INSERT INTO official_fts(official_fts,rank) VALUES ('secure-delete',1)")
             if not db.execute("SELECT 1 FROM index_migrations WHERE name='v6-evidence'").fetchone():
@@ -476,19 +478,32 @@ class Storage:
         db.execute("DELETE FROM dossiers WHERE id IN (SELECT id FROM artifact_retire)")
 
     def _drain_retired(self):
-        directory = self.directory / "dossiers"
-        if directory.resolve().parent != self.directory.resolve():
-            raise ValueError("The dossier directory resolves outside the workspace runtime.")
+        folders = {"md": "dossiers", "json": "dossiers", "png": "photos"}
+        if any((self.directory / folder).resolve().parent != self.directory.resolve() for folder in set(folders.values())):
+            raise ValueError("An artifact directory resolves outside the workspace runtime.")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             for identifier, extension in db.execute("SELECT id,format FROM artifact_retire").fetchall():
-                if not re.fullmatch(r"[a-f0-9]{32}", identifier) or extension not in {"md", "json"}:
+                if not re.fullmatch(r"[a-f0-9]{32}", identifier) or extension not in folders:
                     continue
+                name = f"{identifier}.png" if extension == "png" else f"publicscope-{identifier}.{extension}"
                 try:
-                    (directory / f"publicscope-{identifier}.{extension}").unlink(missing_ok=True)
+                    (self.directory / folders[extension] / name).unlink(missing_ok=True)
                 except OSError:
                     continue
                 db.execute("DELETE FROM artifact_retire WHERE id=?", (identifier,))
+
+    def delete_run(self, run_id: str) -> bool:
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("""INSERT OR IGNORE INTO artifact_retire
+                SELECT d.id,d.format FROM dossiers d JOIN resolved_entities e ON e.id=d.entity_id WHERE e.query_id=?
+                UNION ALL SELECT p.file_id,'png' FROM reference_photos p JOIN resolved_entities e ON e.id=p.entity_id
+                WHERE e.query_id=?""", (run_id, run_id))
+            db.execute("DELETE FROM queries WHERE id=?", (run_id,))
+        self._drain_retired()
+        with self.connect() as db:
+            return not db.execute("SELECT 1 FROM artifact_retire LIMIT 1").fetchone()
 
     def capture_records(self, spec, approved=None):
         from .capture import POLICY
@@ -541,6 +556,10 @@ class Storage:
     def terminal(self, run_id):
         with self.connect() as db:
             return db.execute("SELECT sequence, owner_digest, epoch FROM run_terminal WHERE query_id=?", (run_id,)).fetchone()
+
+    def terminal_owner(self, run_id):
+        with self.connect() as db:
+            return db.execute("SELECT sequence,owner_digest,owner_epoch FROM run_terminal WHERE query_id=?", (run_id,)).fetchone()
 
     def expire_run_owners(self):
         """Preserve committed replay cursors and end capabilities from the prior worker."""
@@ -706,7 +725,9 @@ class Storage:
             if summary is not None:
                 db.execute("INSERT INTO discovery_snapshots VALUES (?,?,?)", (query_id, json.dumps(summary), policy))
             if terminal:
-                db.execute("INSERT INTO run_terminal VALUES (?,?,?,?)", (query_id, *terminal))
+                sequence, digest, epoch, *ownership = terminal
+                db.execute("INSERT INTO run_terminal VALUES (?,?,?,?,?)",
+                           (query_id, sequence, digest, epoch, ownership[0] if ownership else 0))
             for candidate, _ in candidates:
                 candidate_summary = candidate.model_dump(mode="json", exclude={"facts"})
                 db.execute("INSERT INTO resolved_entities VALUES (?, ?, ?, ?)",

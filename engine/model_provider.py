@@ -19,6 +19,10 @@ MODEL_FAILURES = (httpx.HTTPError, TimeoutError, ValueError, KeyError, IndexErro
 ORDINAL_ARRAY = {"type": "array", "items": {"type": "integer"}}
 VERIFIED_MODEL = ContextVar("verified_model", default="")
 VERIFIED_SCHEMA = ContextVar("verified_model_schema", default="")
+VERIFIED_USAGE = ContextVar("verified_usage", default=None)
+OPENAI_TOKEN_LIMIT = 1024
+OPENAI_COST_LIMIT_USD = Decimal("0.02")
+TERRA_STANDARD_RATES = (Decimal("1"), Decimal("5"))
 MAX_TOKENIZER_BYTES = 8 * 1024 * 1024
 
 
@@ -57,9 +61,14 @@ def tokenizer_pin_matches() -> bool:
     return bool(data) and len(data) <= MAX_TOKENIZER_BYTES and sha256(data).hexdigest() == expected
 
 
+def openai_cost_usd(prompt_tokens, completion_tokens, rates=TERRA_STANDARD_RATES):
+    return (prompt_tokens * rates[0] + completion_tokens * rates[1]) / 1_000_000
+
+
 async def model_json(provider: ModelProvider, name, instructions, signals, properties):
     VERIFIED_MODEL.set("")
     VERIFIED_SCHEMA.set("")
+    VERIFIED_USAGE.set(None)
     headers = {}
     transport = httpx.AsyncHTTPTransport(trust_env=False, retries=0)
     if provider == "ollama":
@@ -78,7 +87,7 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
             endpoint = "https://api.openai.com/v1/chat/completions"
             schema = {"type": "object", "properties": properties, "required": list(properties),
                       "additionalProperties": False}
-            settings = {"store": False, "max_completion_tokens": 1024, "response_format": {
+            settings = {"store": False, "max_completion_tokens": OPENAI_TOKEN_LIMIT, "response_format": {
                 "type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema},
             }}
             if model == OPENAI_MODEL or model.startswith(OPENAI_MODEL + "-"):
@@ -95,16 +104,19 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
         headers = {"Authorization": f"Bearer {key}"}
     messages = [{"role": "system", "content": instructions},
                 {"role": "user", "content": json.dumps(signals, separators=(",", ":"))}]
+    rates = TERRA_STANDARD_RATES
     if provider == "openai" and name == "publicscope_briefing":
         try:
-            price_in = Decimal(os.getenv("PUBLICSCOPE_OPENAI_INPUT_USD_MTOK", ""))
-            price_out = Decimal(os.getenv("PUBLICSCOPE_OPENAI_OUTPUT_USD_MTOK", ""))
+            rates = (Decimal(os.getenv("PUBLICSCOPE_OPENAI_INPUT_USD_MTOK", "")),
+                     Decimal(os.getenv("PUBLICSCOPE_OPENAI_OUTPUT_USD_MTOK", "")))
         except InvalidOperation:
             raise ValueError("Pin verified OpenAI input and output rates before use.") from None
         bound = len(json.dumps({"messages": messages, "response_format": settings["response_format"]},
                                ensure_ascii=False).encode()) + 64
-        if (not price_in.is_finite() or not price_out.is_finite() or min(price_in, price_out) < 0
-                or bound > 1024 or (bound * price_in + 1024 * price_out) > 20_000
+        if (not all(rate.is_finite() and 0 < rate <= 20_000 for rate in rates)
+                or (model == OPENAI_MODEL and any(rate < standard for rate, standard in zip(rates, TERRA_STANDARD_RATES)))
+                or bound > OPENAI_TOKEN_LIMIT
+                or openai_cost_usd(bound, OPENAI_TOKEN_LIMIT, rates) > OPENAI_COST_LIMIT_USD
                 or not tokenizer_pin_matches()):
             raise ValueError("The OpenAI pin or the bounded token and cost preflight is unavailable.")
     async with asyncio.timeout(6), httpx.AsyncClient(
@@ -133,6 +145,12 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
         raise ValueError("Model declined the request")
     result = json.loads(reply["content"])
     if provider == "openai":
+        if usage := payload.get("usage"):
+            counts = (usage.get("prompt_tokens"), usage.get("completion_tokens"))
+            if (any(type(count) is not int or not 0 <= count <= OPENAI_TOKEN_LIMIT for count in counts)
+                    or openai_cost_usd(*counts, rates) > OPENAI_COST_LIMIT_USD):
+                raise ValueError("OpenAI exceeded the verified token or cost envelope")
+            VERIFIED_USAGE.set((*counts, "stop"))
         VERIFIED_MODEL.set(actual)
         VERIFIED_SCHEMA.set(sha256(json.dumps(schema, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
     return result

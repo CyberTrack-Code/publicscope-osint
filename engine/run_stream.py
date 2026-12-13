@@ -12,6 +12,7 @@ from secrets import token_hex
 OWNER_LEASE_SECONDS = 2
 MAX_SUBSCRIBERS = 8
 HISTORY_LENGTH = 256
+CONFIRM_SECONDS = 60
 
 
 def owner_digest(run_id: str, token: str) -> str:
@@ -47,36 +48,94 @@ class RunStream:
         self.task = None
         self.leads_until = 0.0
         self.transfer_offer = None
+        self.prepared_transfer = None
+        self.last_transfer = None
+        self.owner_epoch = 0
+        self.reset_nonce = None
+        self.resetting = False
 
     @classmethod
     def issue(cls, run_id, stop):
         secret = token_hex(32)
         return cls(run_id, secret, stop), secret
 
-    def owns(self, token):
-        return owns_run(self.run_id, self.digest, token)
+    @classmethod
+    def completed(cls, run_id, digest, epoch, sequence):
+        channel, _ = cls.issue(run_id, lambda: None)
+        channel.digest = digest
+        channel.owner_epoch = epoch
+        channel.sequence = sequence
+        channel.terminal = ("result", None)
+        return channel
+
+    def owns(self, token, epoch=None):
+        return (not self.resetting and (epoch is None or epoch == self.owner_epoch)
+                and owns_run(self.run_id, self.digest, token))
 
     def offer_transfer(self):
         code = token_hex(16)
-        self.transfer_offer = (hashlib.sha256(code.encode()).digest(), time.monotonic() + 60)
+        self.transfer_offer = (hashlib.sha256(code.encode()).digest(), time.monotonic() + CONFIRM_SECONDS)
+        self.prepared_transfer = None
         return code
 
-    def accept_transfer(self, code):
+    def prepare_transfer(self, code, proof):
         ticket = self.transfer_offer
-        if not ticket or time.monotonic() >= ticket[1] or self.terminal is not None or not hmac.compare_digest(
-            ticket[0], hashlib.sha256(code.encode()).digest(),
-        ):
+        if not ticket or time.monotonic() >= ticket[1] or self.resetting or not hmac.compare_digest(
+                ticket[0], hashlib.sha256(code.encode()).digest()):
             return None
-        token = token_hex(32)
+        digest = owner_digest(self.run_id, proof)
+        if hmac.compare_digest(digest, self.digest):
+            return None
+        if self.prepared_transfer and not hmac.compare_digest(self.prepared_transfer, digest):
+            return None
+        self.prepared_transfer = digest
+        return self.owner_epoch
+
+    def recovered_transfer(self, code, proof, epoch):
+        previous = self.last_transfer
+        return bool(previous and epoch + 1 == self.owner_epoch and self.owns(proof)
+                    and hmac.compare_digest(previous, hashlib.sha256(code.encode()).digest()))
+
+    def commit_transfer(self, code, proof, epoch):
+        digest = owner_digest(self.run_id, proof)
+        if (epoch != self.owner_epoch or not self.prepared_transfer
+                or not hmac.compare_digest(self.prepared_transfer, digest)
+                or self.prepare_transfer(code, proof) is None):
+            return False
         self.transfer_offer = None
-        self.digest = owner_digest(self.run_id, token)
+        self.prepared_transfer = None
+        self.last_transfer = hashlib.sha256(code.encode()).digest()
+        self.digest = digest
+        self.owner_epoch += 1
+        self.reset_nonce = None
         self.generation += 1
         if self.timer:
             self.timer.cancel()
         schedule = self.schedule or asyncio.get_running_loop().call_later
         self.timer = schedule(OWNER_LEASE_SECONDS, self.owner_expired, self.generation)
         self.signal.set()
-        return token
+        return True
+
+    def offer_reset(self):
+        nonce = token_hex(16)
+        self.reset_nonce = (hashlib.sha256(nonce.encode()).digest(), time.monotonic() + CONFIRM_SECONDS)
+        return nonce
+
+    def begin_reset(self, nonce):
+        ticket = self.reset_nonce
+        if not ticket or time.monotonic() >= ticket[1] or not hmac.compare_digest(
+                ticket[0], hashlib.sha256(nonce.encode()).digest()):
+            return False
+        self.reset_nonce = None
+        self.transfer_offer = None
+        self.prepared_transfer = None
+        self.resetting = True
+        self.generation += 1
+        if self.timer:
+            self.timer.cancel()
+            self.timer = None
+        self.signal.set()
+        return True
 
     def connect(self, owner):
         if owner:
@@ -127,7 +186,7 @@ class RunStream:
 
     async def frames(self, cursor, generation, read):
         try:
-            while not generation or generation == self.generation:
+            while not self.resetting and (not generation or generation == self.generation):
                 if self.terminal is not None and cursor >= self.sequence:
                     return
                 self.signal.clear()
@@ -136,7 +195,7 @@ class RunStream:
                     progress = {**self.progress, "leads": []}
                     yield event_frame(cursor, "snapshot", {"progress": progress, "coverage": self.coverage})
                 for sequence, name, frame in tuple(self.events):
-                    if generation and generation != self.generation:
+                    if self.resetting or generation and generation != self.generation:
                         return
                     if sequence > cursor:
                         cursor = sequence
@@ -149,7 +208,7 @@ class RunStream:
                     name, data = self.terminal
                     if name == "result":
                         data = await read()
-                        if generation and generation != self.generation:
+                        if self.resetting or generation and generation != self.generation:
                             return
                         if data is None:
                             name, data = "error", {"detail": "This snapshot was removed by local retention policy."}

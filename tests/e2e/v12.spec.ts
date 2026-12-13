@@ -76,18 +76,48 @@ test("V12 explicit handoff rotates the header capability and a second tab stops 
   });
   expect(offer.ok()).toBeTruthy();
   const { code } = await offer.json();
+  let commits = 0;
+  let destination = "";
+  await other.route("**/api/discovery-transfer", async route => {
+    if (route.request().postDataJSON().phase === "commit") {
+      commits++;
+      destination = route.request().headers()["x-publicscope-run-capability"];
+      if (commits === 1) {
+        const receipt = await route.fetch();
+        expect(receipt.ok()).toBeTruthy();
+        await route.abort("connectionreset");
+        return;
+      }
+    }
+    await route.continue();
+  });
   await other.getByText("Take over a search from another tab").click();
   await other.getByLabel("One-use transfer code").fill(code);
   await other.getByRole("button", { name: "Take over search" }).click();
   const stop = other.getByRole("button", { name: "Stop discovery" });
   await expect(stop).toBeVisible();
+  expect(commits).toBe(2);
   const replay = await request.post("/api/discovery-transfer", { headers, data: { run_id: id, code } });
   expect(replay.status()).toBe(403);
   const old = await request.post("/api/discovery-stop", {
     headers: { ...headers, "X-PublicScope-Run-Capability": owner_token }, data: { run_id: id },
   });
   expect(old.status()).toBe(403);
+  const oldReset = await request.post("/api/discovery-reset", {
+    headers: { ...headers, "X-PublicScope-Run-Capability": owner_token },
+    data: { run_id: id, owner_epoch: 0 },
+  });
+  expect(oldReset.status()).toBe(403);
   await stop.click();
   await expect(other.getByText(/Partial snapshot \(cancelled\)/)).toBeVisible();
-  console.log("V12-G7 Chromium: one-use transfer, replaced owner denied, destination owner stopped and received terminal snapshot.");
+  const resetHeaders = { ...headers, "X-PublicScope-Run-Capability": destination };
+  const resetBody = { run_id: id, owner_epoch: 1 };
+  const challenge = await request.post("/api/discovery-reset", { headers: resetHeaders, data: resetBody });
+  expect(challenge.ok()).toBeTruthy();
+  const { nonce } = await challenge.json();
+  const reset = await request.post("/api/discovery-reset", { headers: resetHeaders, data: { ...resetBody, nonce } });
+  expect(reset.ok()).toBeTruthy();
+  expect((await request.post("/api/discovery-read", { headers, data: { run_id: id } })).status()).toBe(404);
+  console.log("V12-G7 Chromium: lost transfer acknowledgment recovered, old Stop and reset returned 403, "
+    + "destination received a terminal snapshot and reset it.");
 });

@@ -1,4 +1,23 @@
-# PublicScope-OSINT v12.0
+# PublicScope-OSINT V12
+
+## V12.2 keyless public-release contract
+
+Rounds 87–90 grade the eight release criteria below. The earlier statewide expansion contract follows this section and retains its archived dispositions. This release uses free, pinned geography and an operator-admitted DBPR warehouse on a single Windows workstation. The repository contains source code, public artifact metadata and synthetic fixtures. The admitted database, searches and exports are local to the operator.
+
+| Gate | Mandatory v12.2 acceptance evidence |
+| --- | --- |
+| V12-G1 | Verify the pinned 2020 Census Florida ZCTA/FIPS artifact and 67 county codes, `33498`, a straddle, postal context controls and ZIP/fallback routing for every input in `32003–34997`. Census ZCTAs describe geography. Unmapped input stays an unresolved query hint. Active USPS ZIP inventory, delivery classification and HUD ranking are expansion features. |
+| V12-G2 | Exercise the 18 declared route families and eight manual search vectors, signed-out Quick-Pin, citation retention, unsafe URL refusal and zero automatic hub fetch. Custom hubs and licensed index providers require separate approval and explicit operator configuration. |
+| V12-G3 | Preserve Pub 28 secondary-unit handling and require source-bound authority for a merge. Verify conflict vetoes, at least 38/40 frozen top-five recall, 20/20 frozen abstentions, at least 28/30 supplemental synthetic top-five hits, 15/15 supplemental abstentions and zero fixture false merges. Ranking remains heuristic. Production statistical calibration and independently labeled external cohorts are expansion criteria. |
+| V12-G4 | Validate the four admitted DBPR extracts with exact publisher URL, publication, UTC, SHA-256 and expiry. Measure 120 queries × 500 warm SQL timings, p95 under 10 ms and ten invariant digests. Deny Python socket or child process creation in the benchmark and independently sample its process tree through Windows kernel socket tables. A safe loopback TCP/UDP canary must show that monitoring detects sockets. Sunbiz and DOR remain separately reviewed operator imports. |
+| V12-G5 | Verify local role and parcel boundaries, eligible-field refusal and citation-preserving exports with deterministic records. Statewide live parcel, clerk, deed and entity-join coverage requires separate approvals and receipts. |
+| V12-G6 | Verify the keyless path has zero automatic model dispatch and identical retained choices after timeout, refusal, invalid output or absent key. Verify budget rejection before optional OpenAI dispatch and record a synthetic live Terra structured response with exact model, token usage, finish and Standard-rate estimate. The public workstation needs no credential. Actual use of the optional paid briefing still requires explicit consent and reviewed local tokenizer and rate configuration. |
+| V12-G7 | Verify loopback and same-origin boundaries, browser contrast and geometry, worker restart, observer disconnect and owner lease recovery. Destination prepare exposes no run data and preserves old ownership. Commit atomically rotates the capability and epoch. Equivalent retry recovers a lost acknowledgment. Old and stale capabilities cannot Stop or reset. A one-use confirmation retires that run and its derived local index entries, generated dossiers and attached photos. |
+| V12-G8 | Pass TypeScript, ESLint, Node, pytest, production build and Chromium at 320×800 and 1440×900. Include the defined replay, scoped fault responses and independently observed warehouse test. Record sources, seeds, observed limits, warnings and mode. The observation is scoped to the benchmark process tree and Python audit fence. An OS firewall deny policy and broader statewide release receipts belong to the expansion contract. |
+
+Free Census geography, USPS Publication 28 normalization, and bounded searches of the admitted DBPR subset form the release baseline. Sunbiz, DOR and licensed search are admitted only through their separately reviewed operator import or configuration workflows. All protected-field, provenance, signed-out access, no-egress and retention rules carry forward.
+
+## Archived v12.0 statewide expansion contract
 
 Architecture only. Inherit V9–V11 limits (8f69a8b). See the [council disposition](DEBATE_LOG.md#v12-council-disposition). Facts/attestations/events/edges cite publisher/operator, exact URL, versioned locator, UTC retrieval/observation and event precision. Pin purpose/terms/robots/fields/limits/retention/expiry. Deny unknown rights, DPPA, exempt/sealed/minor data, voter files, credit headers and reconstruction. Epoch-fence sinks/copies. Ban login scraping, session transfer, CAPTCHA/WAF bypass, biometrics and unlicensed snippets. [Florida](https://www.flsenate.gov/Laws/Statutes/2026/119.071) · [DPPA](https://uscode.house.gov/us/usc/119-134/t18/s2721/)
 
