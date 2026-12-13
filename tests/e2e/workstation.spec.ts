@@ -1,6 +1,64 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs/promises";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+
+test("worker restart aborts an unsealed stream and preserves committed citations", async ({ page, request }) => {
+  const headers = { Origin: "http://127.0.0.1:4319" };
+  const post = (route: string, data: object, owner?: string) =>
+    request.post(`/api/${route}`, { data, headers: { ...headers, ...(owner ? { "X-PublicScope-Run-Capability": owner } : {}) } });
+  const runtime = process.env.PUBLICSCOPE_E2E_RUNTIME!;
+  const makePlan = async (query: string) => {
+    const response = await post("research-plan", { query });
+    expect(response.ok()).toBeTruthy();
+    return await response.json() as { id: string; owner_token: string };
+  };
+  const sealed = await makePlan("Alex in Boynton");
+  const body = { run_id: sealed.id };
+  const first = await post("search-stream", body, sealed.owner_token);
+  expect(first.ok()).toBeTruthy();
+  expect(await first.text()).toContain("event: result");
+  const snapshot = await (await post("discovery-read", body)).json();
+  const candidate = snapshot.candidates[0];
+  const index = { text: candidate.name.split(" ")[0] };
+  const dossier = { entity_id: candidate.id, format: "json" };
+  const before = await (await post("local-index", index)).json();
+  const firstFile = await (await post("dossier", dossier)).json();
+  delete firstFile.created_at;
+  expect(before.length).toBeGreaterThan(0);
+
+  const active = await makePlan("Research Alex in Boynton");
+  await page.goto("/");
+  const connected = await page.evaluate(async ({ id, owner_token }) => {
+    const stream = await fetch("/api/search-stream", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-PublicScope-Run-Capability": owner_token },
+      body: JSON.stringify({ run_id: id }),
+    });
+    void stream.text().catch(() => undefined);
+    return stream.status;
+  }, active);
+  expect(connected).toBe(200);
+  expect((await post("discovery-stop", { run_id: active.id })).status()).toBe(403);
+  expect(await (await post("active-discovery", {})).json()).toEqual({ run_id: active.id });
+  const dossiers = path.join(runtime, "dossiers");
+  await fs.mkdir(dossiers, { recursive: true });
+  const staged = path.join(dossiers, `.${randomBytes(16).toString("hex")}.part`);
+  await fs.writeFile(staged, "synthetic interrupted publication", { flag: "wx" });
+  await fs.writeFile(path.join(runtime, "chromium-restart"), "", { flag: "wx" });
+  await expect.poll(async () => (await post("active-discovery", {})).status() === 200 &&
+    (await post("search-stream", { run_id: active.id }, sealed.owner_token)).status() === 404).toBe(true);
+  await expect(fs.stat(staged)).rejects.toMatchObject({ code: "ENOENT" });
+  expect((await post("discovery-stop", body, sealed.owner_token)).status()).toBe(403);
+  expect((await post("search-stream", body, sealed.owner_token)).status()).toBe(403);
+  const replay = await post("search-stream", body);
+  expect((await replay.text()).split("event: result")[1]).toBe((await first.text()).split("event: result")[1]);
+  expect(await (await post("local-index", index)).json()).toEqual(before);
+  const secondFile = await (await post("dossier", dossier)).json();
+  delete secondFile.created_at;
+  expect(secondFile).toEqual(firstFile);
+  console.log("Gate 4 / V12-G7 Chromium: worker restart retired owner access and unsealed staging; terminal, FTS and dossier citations replayed unchanged.");
+});
 
 async function spacing(page: Page, container: string, selector: string) {
   const issues = await page.locator(container).evaluateAll((groups, filter) => groups.flatMap(group => {

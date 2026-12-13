@@ -341,3 +341,36 @@ export function v12ImplementationVerdict(content) {
   const end = content.trim().split(/\r?\n/).slice(-2);
   return v12QualificationOf(end.join("\n"));
 }
+
+export const v121Council = Object.freeze({
+  firstRound: 83, lifetimeCap: 86, maxTokens: 4200, wordLimit: 280, byteLimit: 10_200,
+});
+
+export function v121Round(round) {
+  if (!Number.isInteger(round) || round < v121Council.firstRound || round > v121Council.lifetimeCap) {
+    throw new RangeError("Only V12.1 Rounds 83–86 are authorized.");
+  }
+  return { ...V6_ROSTER[round - v121Council.firstRound], pass: 1 };
+}
+
+export function v121Request(round, receipts, constitution) {
+  const reviewer = v121Round(round);
+  if (!constitution.includes("The lifetime council cap is 86.") ||
+      !Array.from({ length: 8 }, (_, index) => `V12-G${index + 1}`).every(gate => receipts.includes(gate))) {
+    throw new Error("V12.1 implementation authority or gate evidence is missing.");
+  }
+  const format = "CRITICAL FORMAT RULE: Keep your audit sharp and under 280 words total. End with the exact two consecutive plain lines:\nMandatory blockers: none\nScore: 10.0 / 10";
+  const system = "Relentless Personality Max. Review the frozen V12.1 implementation receipts independently against V12-G1 through V12-G8. Distinguish publisher-live, operator-opened, replay, fixture and mock coverage. The example verdict is conditional on all gates passing. If any gate fails or evidence is missing, name each blocked gate in the verdict and give your exact lower score. Give one verdict in the final two plain lines, no more than 279 words total. No searches or invented evidence.";
+  const request = JSON.stringify({
+    model: reviewer.model, max_tokens: v121Council.maxTokens,
+    // The Neon catalog declares mandatory reasoning with low as its lowest supported effort.
+    ...(reviewer.alias === "neon" ? { reasoning: { effort: "low" } } : {}),
+    provider: { allow_fallbacks: false, max_price: { prompt: 10, completion: 30 } },
+    messages: [{ role: "system", content: system },
+      { role: "user", content: format + "\n\n" + reviewer.persona + "\n\n" + receipts }],
+  });
+  if (Buffer.byteLength(request) >= v121Council.byteLimit) {
+    throw new Error("The complete V12.1 request exceeds its UTF-8 byte limit.");
+  }
+  return request;
+}

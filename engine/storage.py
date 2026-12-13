@@ -503,7 +503,7 @@ class Storage:
                 return None
             run = db.execute("""SELECT r.query_id,r.owner_digest FROM resolved_entities e
                 JOIN run_terminal r ON r.query_id=e.query_id WHERE e.id=?""", (entity,)).fetchone()
-            if run and run[1] and not owns_run(*run, spec.owner_token):
+            if run and not owns_run(*run, spec.owner_token):
                 raise PermissionError("The active search owner is required for capture.")
             if approved and approved.get("deed_parcel") and not any(
                 fact.label == "Parcel ID" and str(fact.value).upper() == approved["deed_parcel"].upper()
@@ -541,6 +541,11 @@ class Storage:
     def terminal(self, run_id):
         with self.connect() as db:
             return db.execute("SELECT sequence, owner_digest, epoch FROM run_terminal WHERE query_id=?", (run_id,)).fetchone()
+
+    def expire_run_owners(self):
+        """Preserve committed replay cursors and end capabilities from the prior worker."""
+        with self.connect() as db:
+            db.execute("UPDATE run_terminal SET owner_digest=NULL WHERE owner_digest IS NOT NULL")
 
     @contextmanager
     def connect(self):

@@ -10,7 +10,7 @@ from .models import STATES, Record, SmartSearch, SparseSearch, folded
 
 DATA = json.loads(Path(__file__).with_name("florida_geography.json").read_text(encoding="utf-8"))
 VERSION = DATA["version"]
-CROSSWALK_SHA256 = "b7167372513a90f3452472a7ac116aab1a9d31ff9af22792e743b2cc3ff52785"
+CROSSWALK_SHA256 = "b1f4b8ac9b53cf9ca07ba82295a6fa66e23f07bf848196d4a5a340688e953ab2"
 if hashlib.sha256(json.dumps(DATA, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != CROSSWALK_SHA256:
     raise RuntimeError("The pinned Florida crosswalk did not match its release digest.")
 # Boca Grande is a Lee County postal locality, not a Census municipality in the pinned place layer.
@@ -198,12 +198,8 @@ def locality(query: SparseSearch | SmartSearch) -> Place:
         and (not query.zip_code or query.zip_code in zips and code in DATA["postal_counties"][query.zip_code])
     ]
     if not places:
-        if query.zip_code and query.city and query.county and not any(
-            place_key(name) == place_key(query.city) for _, name, _, _ in DATA["places"]
-        ):
-            raise LocalityError("This city is unrecognized. Clear the city to continue with the ZIP and county.")
         if query.zip_code:
-            return florida_zip_scope(query.zip_code, query.county)
+            return replace(florida_zip_scope(query.zip_code, query.county), postal_status="fallback")
         raise LocalityError("City, county and ZIP do not identify a supported Florida locality. Check the Census place name or omit the ZIP.")
     options = tuple(sorted({f"{name}, {DATA['counties'][code]} County, FL ({code})" for name, code, _ in places}))
     if len(places) != 1 or query.zip_code and len(DATA["postal_counties"][query.zip_code]) > 1 and not query.county:

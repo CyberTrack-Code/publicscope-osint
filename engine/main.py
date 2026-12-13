@@ -147,6 +147,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             raise RuntimeError("Start PublicScope with launch-publicscope.ps1 to provision the worker secret.")
         runtime = directory or Path(os.environ.get("PUBLICSCOPE_RUNTIME", ROOT / ".runtime"))
         store = Storage(runtime)
+        store.expire_run_owners()
         client = RegistryClient(quota=store)
         try:
             app.state.token_digest = hashlib.sha256(key.encode("ascii")).digest()
@@ -163,6 +164,12 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             app.state.streams = {}
             yield
         finally:
+            tasks = [stream.task for stream in getattr(app.state, "streams", {}).values()
+                     if stream.task is not None and not stream.task.done()]
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
             await client.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

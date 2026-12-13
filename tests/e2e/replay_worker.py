@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import replace
+import os
 from pathlib import Path
 import sys
 
@@ -9,7 +10,7 @@ import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from engine.discovery import Replay
-from engine.main import app
+from engine.main import create_app
 
 
 jobs = Replay.jobs
@@ -27,6 +28,24 @@ def fixture_jobs(self, run, case, hop, parents):
     return scheduled
 
 
+async def serve():
+    runtime = Path(os.environ["PUBLICSCOPE_RUNTIME"])
+    marker = runtime / "chromium-restart"
+    while True:
+        server = uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=4320, access_log=False,
+                                               proxy_headers=False, timeout_graceful_shutdown=0))
+        worker = asyncio.create_task(server.serve())
+        while not worker.done() and not marker.is_file():
+            await asyncio.sleep(0.05)
+        restarting = marker.is_file() and not worker.done()
+        if restarting:
+            server.should_exit = True
+        await worker
+        if not restarting:
+            break
+        marker.unlink()
+
+
 if __name__ == "__main__":
     Replay.jobs = fixture_jobs
-    uvicorn.run(app, host="127.0.0.1", port=4320, access_log=False, proxy_headers=False)
+    asyncio.run(serve())

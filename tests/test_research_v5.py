@@ -170,7 +170,9 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
     monkeypatch.setenv("OPENROUTER_API_KEY", "a-council-only-placeholder")
     monkeypatch.setenv("PUBLICSCOPE_OPENAI_INPUT_USD_MTOK", "1")
     monkeypatch.setenv("PUBLICSCOPE_OPENAI_OUTPUT_USD_MTOK", "5")
-    monkeypatch.setenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256", "0" * 64)
+    monkeypatch.setenv("PUBLICSCOPE_RUNTIME", str(tmp_path))
+    (tmp_path / "openai-tokenizer.tiktoken").write_bytes(b"synthetic test pin")
+    monkeypatch.setenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256", sha256(b"synthetic test pin").hexdigest())
     original = httpx.AsyncClient
     schemas = []
     def respond(request):

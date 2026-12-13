@@ -1,8 +1,8 @@
-# PublicScope-OSINT v12.0
+# PublicScope-OSINT v12.1
 
 Open **Social Matrix** to preview public search links. Use **Quick-Pin Public Social URL** after confirming a profile while signed out. The **Bio-Link Pivot Drawer** accepts links you observed on an approved hub and never fetches the hub. The **Saved case bookmarks and recent searches** panel can load a query for review or clear its local history. Use a one-use transfer code to hand an active search to another tab. [V12 design and qualification criteria](PUBLICSCOPE_V12_MASTERPLAN.md)
 
-The built-in strategist is the default. The Python worker reads `OPENAI_API_KEY` and the optional `PUBLICSCOPE_OPENAI_MODEL` from its process environment at runtime. An unset model selects `gpt-6.1-terra`. The launcher removes both variables from the browser-facing process. The optional OpenAI briefing also requires explicit run consent and reviewed tokenizer and pricing configuration.
+The built-in strategist is the default. The Python worker reads `OPENAI_API_KEY` and the optional `PUBLICSCOPE_OPENAI_MODEL` from its process environment at runtime. An unset model selects `gpt-6.1-terra`. The launcher removes both variables from the browser-facing process. The optional OpenAI briefing also requires explicit run consent, reviewed pricing, and a local `.runtime/openai-tokenizer.tiktoken` file whose SHA-256 matches `PUBLICSCOPE_OPENAI_TOKENIZER_SHA256`.
 
 ## Official snapshots, capture and provider setup
 

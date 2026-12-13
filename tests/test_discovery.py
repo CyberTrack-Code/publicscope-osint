@@ -246,7 +246,11 @@ def test_worker_consent_origin_and_invalid_city_dispatch_zero(tmp_path, monkeypa
         assert client.post(plan, json=BOCA.model_dump()).status_code == 403
         assert client.post(plan, json=BOCA.model_dump(), headers={**headers, "Origin": "http://127.0.0.1:4319"}).status_code == 403
         assert client.post(plan, json={**BOCA.model_dump(), "first_name": "Alex site:x.com"}, headers=headers).status_code == 422
-        assert client.post(plan, json={**BOCA.model_dump(), "city": "Invalid"}, headers=headers).status_code == 422
+        invalid = {**BOCA.model_dump(), "city": "Invalid"}
+        assert client.post(plan, json={**invalid, "zip_code": ""}, headers=headers).status_code == 422
+        fallback = client.post(plan, json=invalid, headers=headers)
+        assert fallback.status_code == 200 and fallback.json()["postal_status"] == "fallback"
+        assert client.post("/active-discovery", json={}, headers=headers).json() == {"run_id": None}
         assert client.post(plan, json={**BOCA.model_dump(), "mode": "live", "confirm_public_research": True},
                            headers=headers).status_code == 403
         assert client.post("/discovery-run", json={"run_id": "a" * 32}, headers=headers).status_code == 403

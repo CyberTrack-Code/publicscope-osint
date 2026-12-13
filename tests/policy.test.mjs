@@ -2,9 +2,30 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { declaredGates, lastAuthorizedRound, lifetimeCap, packet, qualificationOf, releaseRoundPlan, roundPlan,
-  scoreOf, v6Council, v6Packet, v6QualificationOf, v6RoundPlan } from "../scripts/council-policy.mjs";
+  scoreOf, v6Council, v6Packet, v6QualificationOf, v6RoundPlan, v121Council, v121Request, v121Round,
+  v12ImplementationVerdict } from "../scripts/council-policy.mjs";
 import { discoveryVectors, handleVariants, hubTargets, indexShortcuts, socialLinks, socialPlatforms } from "../components/social-links.mjs";
 import { readSearchStream } from "../components/search-stream.mjs";
+
+test("V12.1 council has exactly four new slots and uses the catalog-supported Neon effort", () => {
+  const constitution = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
+  const gates = Array.from({ length: 8 }, (_, index) => `V12-G${index + 1}`).join("\n");
+  const rounds = [83, 84, 85, 86];
+  assert.deepEqual(rounds.map(round => v121Round(round).alias), ["opus", "grok", "neon", "deepseek"]);
+  for (const rejected of [13, 82, 83.5, 87]) assert.throws(() => v121Round(rejected), RangeError);
+  for (const round of rounds) {
+    const request = v121Request(round, gates, constitution);
+    assert.ok(Buffer.byteLength(request) < v121Council.byteLimit);
+    const body = JSON.parse(request);
+    assert.equal(body.max_tokens, 4200);
+    assert.equal(body.provider.allow_fallbacks, false);
+    assert.deepEqual(body.reasoning, round === 85 ? { effort: "low" } : undefined);
+    assert.ok(body.messages[1].content.startsWith("CRITICAL FORMAT RULE: Keep your audit sharp and under 280 words total."));
+  }
+  assert.throws(() => v121Request(83, gates + "é".repeat(5100), constitution), /UTF-8 byte limit/);
+  assert.deepEqual(v12ImplementationVerdict("Audit.\nMandatory blockers: V12-G1\nScore: 7.0 / 10"),
+    { score: "7.0", blockers: ["V12-G1"] });
+});
 
 test("V12 social routes keep generated years local and bio-link previews validate direct URLs", () => {
   const context = { name: "Alex Terri Example", city: "West Boca", neighborhood: "West Boca", zip: "33498",

@@ -3737,3 +3737,151 @@ The 152,803-row DBPR pilot measured a warm nearest-rank p95 of 1.894 ms over 120
 An exact-value credential scan found zero matches in the candidate repository files, browser assets, workstation SQLite files and V12 logs examined. The published council packet and verbatim reviews retain their original evidence and scores.
 
 The launcher now clears model credentials before dependency setup and builds, restores them only when starting the Python worker, and restores the parent shell's original values on exit. A production rebuild and loopback check confirmed that the worker still reported configured Terra through the workstation and that both listeners bound to 127.0.0.1. This launcher check followed the council slate.
+
+## V12.1 implementation council
+
+The follow-up slate evaluates the [V12.1 verification receipts](PUBLICSCOPE_V12_VERIFICATION.md) against the published V12 masterplan. The four reviewers receive the same evidence with a conditional grading rubric, a 4,200-token request limit and a 279-word response limit. The Google model catalog lists mandatory reasoning for Neon, so its request selects the lowest supported effort.
+
+
+<!-- publicscope-v12.1-implementation reservation {"round":83,"alias":"opus","pass":1,"planHash":"4f760d566e073115ac57f04715afacedc4f9732c95bb9560fa7993e7c9402d7d","submission":"6977ae928cd573b0170b9b9249aa0b286d5035d5b67e4a776f1ccf8d4aaf1013","started":"2026-12-13T22:39:18.988Z","requestedModel":"anthropic/claude-opus-5.5","characters":7319,"bytes":7329,"maxTokens":4200} -->
+
+## Round 83 - opus
+
+<!-- publicscope-v12.1-implementation outcome {"round":83,"submission":"6977ae928cd573b0170b9b9249aa0b286d5035d5b67e4a776f1ccf8d4aaf1013","finished":"2026-12-13T22:39:31.448Z","status":200,"model":"anthropic/claude-opus-5.5","id":"gen-1797201564-x13KNB9HJlvDayJomiWH","finish":"stop","cost":0.037532,"completionTokens":1226,"reasoningTokens":384,"words":278,"wordLimitMet":true,"verdict":{"score":"3.5","blockers":["V12-G1","V12-G2","V12-G3","V12-G4","V12-G5","V12-G6","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T22:39:18.988Z. Received 2026-12-13T22:39:31.448Z. HTTP 200. Finish stop. Cost USD 0.037532.
+
+Verbatim model response (UTF-8 SHA-256 53d9da8e6c8a1cc591161cf1d2f4566144b363689ca67805ff082f0359d8b518, 2014 bytes).
+
+~~~text
+**Inquisition verdict: PublicScope-OSINT v12.1 vs. masterplan 2609ea2**
+
+The 10.0 verdict is conditional on all gates passing. None pass. That verdict is void.
+
+**Coverage by evidence class**
+- **Publisher-live:** one synthetic strict Terra preflight (G6). Nothing else touched production publishers.
+- **Operator-opened/attested:** G2 route vectors and G4 DBPR artifacts. These are self-attested, not independently verified.
+- **Replay:** V7-G6 40/40 and the G7 Chromium restart. These are frozen and deterministic but not adversarial.
+- **Fixture:** G1, G3, G5 and the G8 holdouts. They are synthetic and author-controlled.
+- **Mock:** G6 fallbacks and 30 upstream faults. These prove handlers, not the failures they simulate.
+
+**Blocked gates**
+- **G1:** The licensed USPS denominator/type and HUD ranking are absent. Stdout itself says "USPS denominator unverified."
+- **G2:** The custom manifest, provider rights/cutoffs and full receipts are open.
+- **G3:** Independent human labels, per-mask calibration, live address windows and masterplan sample sizes are missing. Brier 0.1779 is diagnostic only.
+- **G4:** Full DBPR/Sunbiz/DOR coverage is missing. The Windows process-tree deny/canary is absent. An in-process socket fence is not an OS boundary.
+- **G5:** Live parcel/role/deed/field scope is absent.
+- **G6:** The production tokenizer/rate pin is unavailable. The timeout mock ran 1 replay versus 10 for the other cases, which is unexplained.
+- **G7:** The two-phase tab/epoch handoff and ack recovery/reset receipts are open.
+- **G8:** There is no ≥200/≥150 blinded cohort, OS firewall/descendant canary, complete storms or warehouse receipts.
+
+**Also unaddressed:** two pytest runs each report "1 warning," undisclosed.
+
+**Credit:** deterministic digests, clean rollback semantics, stale-owner denial and 7.10:1 contrast are real engineering. That earns partial credit, not release qualification.
+
+Mandatory blockers: V12-G1, V12-G2, V12-G3, V12-G4, V12-G5, V12-G6, V12-G7, V12-G8
+Score: 3.5 / 10
+~~~
+
+
+<!-- publicscope-v12.1-implementation reservation {"round":84,"alias":"grok","pass":1,"planHash":"4f760d566e073115ac57f04715afacedc4f9732c95bb9560fa7993e7c9402d7d","submission":"7b105bb6c377b9708b684f0072ca6aa7198b84fce0110a505be6c883610d010f","started":"2026-12-13T22:39:31.491Z","requestedModel":"x-ai/grok-4.7","characters":7293,"bytes":7303,"maxTokens":4200} -->
+
+## Round 84 - grok
+
+<!-- publicscope-v12.1-implementation outcome {"round":84,"submission":"7b105bb6c377b9708b684f0072ca6aa7198b84fce0110a505be6c883610d010f","finished":"2026-12-13T22:40:15.771Z","status":200,"model":"x-ai/grok-4.7","id":"gen-1797201576-1TBiCp3L3cKkCCp7uHV6","finish":"stop","cost":0.036264,"completionTokens":5203,"reasoningTokens":4811,"words":169,"wordLimitMet":true,"verdict":{"score":"0.0","blockers":["V12-G1","V12-G2","V12-G3","V12-G4","V12-G5","V12-G6","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T22:39:31.491Z. Received 2026-12-13T22:40:15.771Z. HTTP 200. Finish stop. Cost USD 0.036264.
+
+Verbatim model response (UTF-8 SHA-256 30731b3230e62c4948226e4e0fcdacd566864546830657fbf4088b09993a0d9c, 1175 bytes).
+
+~~~text
+Release grade is not fixture credit. The 10.0 example holds only if G1–G8 all close. None do.
+
+Publisher-live: one G6 synthetic Terra preflight, HTTP 200, schema hash, 2026-12-13T22:30:54Z. Production tokenizer/rate pin absent.
+
+Operator-opened: G2 Chromium Quick-Pin, no third-party requests; G7 owner/observer Stop, lease, restart, terminal/FTS/dossier replay. Manifest, licensed cutoffs, and two-phase tab/epoch ack recovery remain open.
+
+Replay: V7-G6 40/40 and 20/20; G4/G8 ten identical order digests. Not an independent blinded cohort.
+
+Fixture: G1 67/67 samples, 33498, 34141, 32302, 32816, fallback, crosswalk hash; USPS denominator unverified. G2 18×8 matrix. G3 Pub 28 conflict. G8 30/30, 15/15, 15 collisions. No V12-G5 line in selected stdout.
+
+Mock: five G6 fault modes share one keyless SHA-256, so the digest does not separate outcomes. The 30-fault line is V6-G2/G6, not a V12 storm. In-process socket fence is not an OS/descendant canary.
+
+Exit 0 does not close gates. 152803 rows and 120 queries do not supply URL/hash/UTC or full DBPR/Sunbiz/DOR scope.
+
+Mandatory blockers: V12-G1, V12-G2, V12-G3, V12-G4, V12-G5, V12-G6, V12-G7, V12-G8
+Score: 0.0 / 10
+~~~
+
+
+<!-- publicscope-v12.1-implementation reservation {"round":85,"alias":"neon","pass":1,"planHash":"4f760d566e073115ac57f04715afacedc4f9732c95bb9560fa7993e7c9402d7d","submission":"247a3e501eb5babdd8365adb0a054750c265dae48fb98e84189b03ada9faf633","started":"2026-12-13T22:40:15.809Z","requestedModel":"google/gemini-4-neon","characters":7353,"bytes":7363,"maxTokens":4200} -->
+
+## Round 85 - neon
+
+<!-- publicscope-v12.1-implementation outcome {"round":85,"submission":"247a3e501eb5babdd8365adb0a054750c265dae48fb98e84189b03ada9faf633","finished":"2026-12-13T22:40:43.630Z","status":200,"model":"google/gemini-4-neon","id":"gen-1797201621-Q8N8rusyt7jK35piUS0J","finish":"stop","cost":0.054102,"completionTokens":3082,"reasoningTokens":2490,"words":242,"wordLimitMet":true,"verdict":{"score":"5.2","blockers":["V12-G1","V12-G2","V12-G3","V12-G4","V12-G5","V12-G6","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T22:40:15.809Z. Received 2026-12-13T22:40:43.630Z. HTTP 200. Finish stop. Cost USD 0.054102.
+
+Verbatim model response (UTF-8 SHA-256 3acc4ae2d7d1cff364d67e1f584bb5237bac45ff9fcba6d9baba226ad4c95a16, 1962 bytes).
+
+~~~text
+**Quantitative Audit — PublicScope-OSINT v12.1 (vs. V12 @ 2609ea2)**
+
+Deterministic local plumbing is clean, but every release gate lacks its falsifiable production protocol.
+
+- **V12-G1 (Fixture):** Pinned 1,013-row Census crosswalk and 67-county/straddle controls pass, but licensed current USPS denominators/types and HUD rankings are absent; geography denominators remain unverified.
+- **V12-G2 (Operator-opened/Fixture):** 18×8 route vectors and Quick-Pin zero-fetch checks pass locally, yet approved custom manifests, licensed provider rights/cutoffs, and publisher-live receipts are missing.
+- **V12-G3 (Replay/Synthetic/Fixture):** Frozen replay (40/40 recall, 20/20 abstention) and synthetic holdout (30/30, 15/15, 15 collisions, 0 false merges, Brier 0.1779) prove internal determinism only. Without blinded human labels, per-mask production calibration, live address windows, and masterplan sample sizes, false-merge upper bounds are unquantified.
+- **V12-G4 (Operator-attested pilot):** 152,803-row DBPR pilot proves order-invariant digests and 3.380 ms fresh p95 with in-process fences, but full DBPR/Sunbiz/DOR scale and Windows process-tree deny/canary are absent.
+- **V12-G5 (Fixture):** Local role/capture fixtures cannot validate live parcel/role/deed/field multi-hop bounds.
+- **V12-G6 (1 Live Preflight / Mock):** One publisher-live synthetic Terra 200 and keyless-digest mock fallbacks pass, but the approved production tokenizer/rate pin is unavailable.
+- **V12-G7 (Local/Chromium):** Writer-exit rollback and ASGI restart preserve terminal/FTS/dossier state, but full two-phase tab/epoch handoff and ack recovery/reset receipts remain open.
+- **V12-G8 (Replay/Synthetic/Mock):** 30 mocked faults and pilot timings do not satisfy the >=200/>=150 blinded cohort, OS firewall/descendant canary, complete storms, or full warehouse receipts.
+
+Mandatory blockers: V12-G1, V12-G2, V12-G3, V12-G4, V12-G5, V12-G6, V12-G7, V12-G8
+Score: 5.2 / 10
+~~~
+
+
+<!-- publicscope-v12.1-implementation reservation {"round":86,"alias":"deepseek","pass":1,"planHash":"4f760d566e073115ac57f04715afacedc4f9732c95bb9560fa7993e7c9402d7d","submission":"c874f8504393ab6a47d8bafa37bd5abd9f6d3ef6c228d5a94a781ed416864ab1","started":"2026-12-13T22:40:43.670Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":7326,"bytes":7336,"maxTokens":4200} -->
+
+## Round 86 - deepseek
+
+<!-- publicscope-v12.1-implementation outcome {"round":86,"submission":"c874f8504393ab6a47d8bafa37bd5abd9f6d3ef6c228d5a94a781ed416864ab1","finished":"2026-12-13T22:40:56.241Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797201648-umwfLOkQ0Z7WTkUWmm7c","finish":"stop","cost":0.00301832,"completionTokens":3541,"reasoningTokens":3251,"words":170,"wordLimitMet":true,"verdict":{"score":"3.0","blockers":["V12-G1","V12-G2","V12-G3","V12-G4","V12-G5","V12-G6","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T22:40:43.670Z. Received 2026-12-13T22:40:56.241Z. HTTP 200. Finish stop. Cost USD 0.00301832.
+
+Verbatim model response (UTF-8 SHA-256 7c6362539996442dcfb0ce2594d14d8db8f2b7c911a36e39321db8ddcc24038d, 1363 bytes).
+
+~~~text
+Verdict: V12.1 is not release-qualified. Publisher-live coverage appears only at V12-G6 preflight (HTTP 200, gpt-6.1-terra, strict schema hash 1183a762...); the rest is operator-opened, fixture, replay, synthetic, mock, or local/operator-attested. Useful evidence exists: 320x800 geometry, 8px clearance, 14.15:1 contrast, 403/429/503 controls, 403 Stop denial, rollback, leases, keyless digests, tenant isolation. But all eight gates still lack material release receipts:
+
+- V12-G1: licensed current USPS denominator/type and HUD ranking absent; USPS denominator unverified.
+- V12-G2: approved custom manifest, licensed provider rights/cutoffs, full receipts open.
+- V12-G3: blinded independent human labels, per-mask production calibration, live address windows, masterplan sample sizes absent.
+- V12-G4: full DBPR/Sunbiz/DOR and Windows process-tree deny/canary absent.
+- V12-G5: full authorized live parcel/role/deed/field scope absent.
+- V12-G6: approved production tokenizer/rate pin unavailable.
+- V12-G7: full two-phase tab/epoch handoff, ack recovery/reset receipt open.
+- V12-G8: independent >=200/>=150 blinded cohort, OS firewall/descendant canary, complete storms, full warehouse receipts absent.
+
+No gate is fully qualified; score reduced to 3.0/10.
+
+Mandatory blockers: V12-G1, V12-G2, V12-G3, V12-G4, V12-G5, V12-G6, V12-G7, V12-G8
+Score: 3.0 / 10
+~~~
+
+## V12.1 implementation disposition
+
+The independent slate completed all four authorized calls in order and stopped at Round 86. Each request used `max_tokens: 4200`. The largest serialized request was 7,363 UTF-8 bytes. Every reply completed with HTTP 200 and a stop finish and stayed under 280 words. The three verdict lines with fractional scores and the exact zero score are preserved as returned.
+
+| Round | Reviewer | Score | Words |
+| --- | --- | --- | --- |
+| 83 | Opus | 3.5 / 10 | 278 |
+| 84 | Grok | 0.0 / 10 | 169 |
+| 85 | Neon | 5.2 / 10 | 242 |
+| 86 | DeepSeek | 3.0 / 10 | 170 |
+
+Neon returned a complete verdict with its documented low reasoning effort. The provider reported 2,490 reasoning tokens, leaving 1,710 tokens against the requested 4,200-token cap. The request did not establish the requested 2,000-token visible-output allowance. Grok reported 5,203 completion tokens despite the 4,200-token request limit. Provider accounting and submitted parameters are recorded separately.
+
+**Implementation qualification remains open.** Each reviewer named V12-G1 through V12-G8 as blocked. The [verification record](PUBLICSCOPE_V12_VERIFICATION.md) documents the passing workstation suites, live Terra connectivity, synthetic calibration and restart evidence, and the missing publisher rights, independent calibration, full warehouse, model and ownership qualification receipts. Architecture status follows its separate review history.

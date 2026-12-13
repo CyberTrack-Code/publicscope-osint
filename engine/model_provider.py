@@ -7,6 +7,7 @@ import re
 from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
+from pathlib import Path
 
 import httpx
 
@@ -18,6 +19,7 @@ MODEL_FAILURES = (httpx.HTTPError, TimeoutError, ValueError, KeyError, IndexErro
 ORDINAL_ARRAY = {"type": "array", "items": {"type": "integer"}}
 VERIFIED_MODEL = ContextVar("verified_model", default="")
 VERIFIED_SCHEMA = ContextVar("verified_model_schema", default="")
+MAX_TOKENIZER_BYTES = 8 * 1024 * 1024
 
 
 def openai_configured() -> bool:
@@ -35,6 +37,24 @@ def selected_provider(requested: AnalystMode) -> ModelProvider | None:
     if requested in {"auto", "openai"}:
         return "openai" if openai_configured() else None
     return requested if requested in {"ollama", "openrouter"} else None
+
+
+def tokenizer_pin_matches() -> bool:
+    expected = os.getenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        return False
+    directory = Path(os.getenv("PUBLICSCOPE_RUNTIME") or Path(__file__).resolve().parents[1] / ".runtime")
+    if directory.drive.startswith(("\\\\", "//")):
+        return False
+    path = directory / "openai-tokenizer.tiktoken"
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        with path.open("rb") as handle:
+            data = handle.read(MAX_TOKENIZER_BYTES + 1)
+    except OSError:
+        return False
+    return bool(data) and len(data) <= MAX_TOKENIZER_BYTES and sha256(data).hexdigest() == expected
 
 
 async def model_json(provider: ModelProvider, name, instructions, signals, properties):
@@ -85,9 +105,9 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
                                ensure_ascii=False).encode()) + 64
         if (not price_in.is_finite() or not price_out.is_finite() or min(price_in, price_out) < 0
                 or bound > 1024 or (bound * price_in + 1024 * price_out) > 20_000
-                or not re.fullmatch(r"[0-9a-f]{64}", os.getenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256", ""))):
+                or not tokenizer_pin_matches()):
             raise ValueError("The OpenAI pin or the bounded token and cost preflight is unavailable.")
-    async with asyncio.timeout(15 if provider == "openai" and name == "publicscope_briefing" else 6), httpx.AsyncClient(
+    async with asyncio.timeout(6), httpx.AsyncClient(
         transport=transport, follow_redirects=False, trust_env=False, timeout=httpx.Timeout(5), headers=headers
     ) as client:
         async with client.stream("POST", endpoint, json={"model": model, "messages": messages, **settings}) as response:
@@ -102,8 +122,6 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
         actual = payload.get("model", "")
         if actual != model:
             raise ValueError("OpenAI returned an unexpected model identifier")
-        VERIFIED_MODEL.set(actual)
-        VERIFIED_SCHEMA.set(sha256(json.dumps(schema, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
     if provider == "ollama":
         reply = payload["message"]
     else:
@@ -113,4 +131,8 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
         reply = choice["message"]
     if reply.get("refusal"):
         raise ValueError("Model declined the request")
-    return json.loads(reply["content"])
+    result = json.loads(reply["content"])
+    if provider == "openai":
+        VERIFIED_MODEL.set(actual)
+        VERIFIED_SCHEMA.set(sha256(json.dumps(schema, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
+    return result

@@ -6,6 +6,8 @@ import path from "node:path";
 const token = randomBytes(32).toString("hex");
 const venvPython = process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python";
 const python = existsSync(venvPython) ? `"${path.resolve(venvPython)}"` : "python";
+const replayRuntime = process.env.PUBLICSCOPE_E2E_RUNTIME ?? path.resolve(".runtime", `e2e-${token.slice(0, 12)}`);
+process.env.PUBLICSCOPE_E2E_RUNTIME = replayRuntime;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -18,7 +20,7 @@ export default defineConfig({
       wait: { stderr: /Uvicorn running on http:\/\/127\.0\.0\.1:4320/ },
       env: {
         PUBLICSCOPE_WORKER_TOKEN: token,
-        PUBLICSCOPE_RUNTIME: path.resolve(".runtime", `e2e-${token.slice(0, 12)}`),
+        PUBLICSCOPE_RUNTIME: replayRuntime,
         OPENAI_API_KEY: "",
         OPENROUTER_API_KEY: "",
       },

@@ -7,6 +7,7 @@ import json
 import math
 import sys
 from pathlib import Path
+from random import Random
 from time import perf_counter_ns
 
 from engine.snapshots import SnapshotQuery
@@ -34,15 +35,15 @@ def main():
     spec = parser.parse_args()
     if not 0 <= spec.warm_samples <= 500:
         parser.error("--warm-samples must be between 0 and 500")
-    storage = Storage(spec.runtime)
     attempts = []
 
     def reject(event, args):
-        if event.startswith("socket."):
+        if event.startswith(("socket.", "subprocess.", "os.startfile", "os.system", "os.spawn")):
             attempts.append(event)
-            raise AssertionError("SQL benchmark attempted network access.")
+            raise AssertionError("SQL benchmark attempted network access or child process creation.")
 
     sys.addaudithook(reject)
+    storage = Storage(spec.runtime)
     with storage.connect() as db:
         queries = cohort(db)
         sqlite = db.execute("SELECT sqlite_version()").fetchone()[0]
@@ -71,6 +72,12 @@ def main():
             assert observed == expected
             assert stats["p95"] < 10, f"warm pass {i} {timing(stats)}"
             print(f"warm pass {i} {timing(stats)}")
+        for seed in range(10):
+            order = list(range(len(queries)))
+            Random(seed).shuffle(order)
+            _, observed = measure(order, db)
+            assert observed == expected
+        print("V12-G4/G8 pilot: 10 seeded query orders produced identical result digests.")
         if spec.warm_samples:
             times = []
             for repeat in range(spec.warm_samples):

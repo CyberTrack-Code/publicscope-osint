@@ -6,7 +6,7 @@ from random import Random
 import pytest
 
 from engine.capture import Draft, approve
-from engine.geography import DATA, locality
+from engine.geography import CROSSWALK_SHA256, DATA, locality
 from engine.models import Observation, Record, SmartSearch, Source
 from engine.model_provider import openai_configured, openai_model
 from engine.postal_address import AddressWindow, unit_conflicts
@@ -25,7 +25,18 @@ def test_county_zip_sweep_and_unverified_fallback():
     fallback = locality(SmartSearch(zip_code="34997", state="FL"))
     assert fallback.zip_code == "34997"
     assert DATA["active_usps_inventory_verified"] is False
+    assert DATA["inventory_assessment"]["active_usps_count"] is None
+    straddle = locality(SmartSearch(zip_code="34141", state="FL"))
+    assert not straddle.fips and straddle.county_options == ("12021", "12086", "12087")
+    po_box = locality(SmartSearch(zip_code="32302", county="Leon", state="FL"))
+    assert po_box.postal_status == "fallback" and po_box.fips == "12073"
+    assert DATA["postal_context"]["32302"]["facility"] == "Park Ave Station"
+    assert DATA["postal_context"]["32816"]["facility_county"] == "12095"
+    unknown_city = locality(SmartSearch(city="Uncatalogued Place", zip_code="33498", county="Palm Beach", state="FL"))
+    assert unknown_city.postal_status == "fallback" and unknown_city.zip_code == "33498"
     print("V12-G1 fixture: 67/67 county-scoped Census ZIP samples with seed 33498; 33498 Palm Beach; USPS denominator unverified.")
+    print(f"Gate 1 / V12-G1 pinned geography: 34141 straddle, 32302 historical facility, 32816 institutional context, "
+          f"unknown locality fallback; crosswalk SHA-256 {CROSSWALK_SHA256}.")
 
 
 def test_unit_veto_blocks_shared_authority_and_does_not_emit_address():
