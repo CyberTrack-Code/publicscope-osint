@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { indexShortcuts, socialLinks } from "./social-links.mjs";
 import { EvidenceBoard } from "./evidence-board";
+import { SocialInvestigation } from "./social-investigation";
 import type { Candidate, Fact, GraphEdge } from "./types";
 
 type Inspector = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
@@ -242,6 +243,9 @@ export function DossierTools({ candidate, context, inspect }: {
       {tab === label && (index === 0 ? <SocialPresence candidate={candidate} context={context} inspect={inspect} /> :
         index === 1 ? <RelationshipGraph candidate={candidate} inspect={inspect} /> :
         index === 2 ? <EvidenceBoard candidate={candidate} inspect={inspect} /> : <ReferencePhoto candidate={candidate} inspect={inspect} />)}
+      {tab === label && (index === 1 || index === 2) &&
+        <SocialInvestigation candidate={candidate} handle={context.handle} city={context.city ||
+          String(candidate.facts.find(fact => fact.label === "Reported city")?.value || "")} />}
     </section>)}
   </div>;
 }

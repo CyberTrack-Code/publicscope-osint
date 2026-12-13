@@ -5,6 +5,7 @@ import json
 import os
 import re
 from contextvars import ContextVar
+from hashlib import sha256
 
 import httpx
 
@@ -15,6 +16,7 @@ OPENAI_MODEL = "gpt-6.1-terra"
 MODEL_FAILURES = (httpx.HTTPError, TimeoutError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError)
 ORDINAL_ARRAY = {"type": "array", "items": {"type": "integer"}}
 VERIFIED_MODEL = ContextVar("verified_model", default="")
+VERIFIED_SCHEMA = ContextVar("verified_model_schema", default="")
 
 
 def openai_configured() -> bool:
@@ -29,6 +31,7 @@ def selected_provider(requested: AnalystMode) -> ModelProvider | None:
 
 async def model_json(provider: ModelProvider, name, instructions, signals, properties):
     VERIFIED_MODEL.set("")
+    VERIFIED_SCHEMA.set("")
     headers = {}
     transport = httpx.AsyncHTTPTransport(trust_env=False, retries=0)
     if provider == "ollama":
@@ -77,9 +80,10 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
     payload = json.loads(body)
     if provider == "openai":
         actual = payload.get("model", "")
-        if not isinstance(actual, str) or (actual != model and not re.fullmatch(re.escape(model) + r"-\d{4}-\d{2}-\d{2}", actual)):
+        if actual != model:
             raise ValueError("OpenAI returned an unexpected model identifier")
         VERIFIED_MODEL.set(actual)
+        VERIFIED_SCHEMA.set(sha256(json.dumps(schema, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
     if provider == "ollama":
         reply = payload["message"]
     else:

@@ -32,7 +32,7 @@ async function controlContrast(control: ReturnType<Page["locator"]>) {
 test("analyst ranking, one-click pivot and interactive contrast", async ({ page }) => {
   await page.goto("/");
   const analyst = page.getByRole("combobox", { name: "AI Analyst Mode" });
-  await expect(analyst).toHaveValue("auto");
+  await expect(analyst).toHaveValue("offline");
   const contrast = [await controlContrast(analyst)];
   await searchSample(page);
   const top = page.getByRole("article").first();
@@ -134,7 +134,8 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     await card.getByText("Chronological timeline", { exact: true }).click();
     const dates = await card.locator(".timeline-date").allTextContents();
     expect(dates).toEqual([...dates].sort());
-    expect(dates).toContain("2021-04-09");
+    expect(dates).toContain("2023-02-17");
+    expect(dates).not.toContain("2021-04-09");
     expect(dates).toContain("2024-06-03");
     await card.getByText("Investigative next moves", { exact: true }).click();
     await expect(card.getByRole("button", { name: "Search co-grantee Mila Examplefern" })).toBeVisible();
@@ -241,6 +242,7 @@ test("live coverage renders during the SSE stream and Stop yields a partial snap
   await page.goto("/");
   await page.getByRole("button", { name: "Load sample" }).click();
   await page.getByRole("radio", { name: "Live public registries" }).check();
+  await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();
   await page.getByRole("button", { name: "Preview live search" }).click();
   await expect(page.getByRole("region", { name: "Live query preview" })).toContainText("Bob, Robert · Boca Raton");
   await expect(page.getByText("Florida DBPR · 2 hits")).toHaveCount(0);
@@ -419,6 +421,7 @@ test("blocked APIs and official portal links are distinct from an empty live res
   await page.goto("/");
   await page.getByRole("button", { name: "Load sample" }).click();
   await page.getByRole("radio", { name: "Live public registries" }).check();
+  await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();
   await page.getByRole("button", { name: "Preview live search" }).click();
   await page.getByRole("button", { name: "Start live discovery" }).click();
   await page.getByText("Source coverage").click();
@@ -439,7 +442,8 @@ test("handle-only search shows distinct public accounts and manual social links"
   await page.goto("/");
   await page.getByRole("textbox", { name: "@Username / Social Handle" }).fill("@publicscope-example");
   await page.getByRole("button", { name: "Search records" }).click();
-  await expect(page.getByRole("article")).toHaveCount(4);
+  await page.getByRole("button", { name: "Search DEV Community" }).click();
+  await expect(page.getByRole("article")).toHaveCount(1);
   const first = page.getByRole("article").first();
   await first.getByRole("tab", { name: "Web presence" }).click();
   await expect(first.getByRole("link", { name: "Instagram profile for @publicscope-example" }))
@@ -578,6 +582,7 @@ test("provider status distinguishes configuration from a successful OpenAI respo
     await route.fulfill({ response, json: plan });
   });
   await page.goto("/");
+  await page.getByRole("combobox", { name: "AI Analyst Mode" }).selectOption("auto");
   await expect(page.getByText("OpenAI GPT-6.1 Terra configured")).toBeVisible();
   const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
   await command.fill("Boynton");

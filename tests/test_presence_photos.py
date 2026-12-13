@@ -28,14 +28,14 @@ def test_name_search_handle_search_and_combined_search_are_distinct(tmp_path):
         registries = Registries(None, Storage(tmp_path), FIXTURE)
         by_name = Search(full_name="Robert Valefinch", city="Boca Raton", state="FL")
         by_handle = Search(handle="@publicscope-example")
-        combined = by_name.model_copy(update={"handle": "example-valefinch"})
+        combined = by_name.model_copy(update={"handle": "example-valefinch", "handle_provider": "github"})
         na, ha, both = [await registries.lookup(q) for q in (by_name, by_handle, combined)]
-        assert len(na[0]) > 4 and len(ha[0]) == 4
-        assert len({r.source.provider for r in ha[0]}) == 4
-        assert len(resolve(by_handle, ha[0])) == 4
+        assert len(na[0]) > 4 and len(ha[0]) == 3
+        assert {r.source.provider for r in ha[0]} == {"Gravatar", "Wikipedia", "Wikidata"}
+        assert len(resolve(by_handle, ha[0])) == 3
         assert all(candidate.confidence == 60 for candidate, _ in resolve(by_handle, ha[0]))
         assert any(candidate.handles for candidate, _ in resolve(combined, both[0]))
-        assert len(resolve(combined, both[0])) == len(resolve(by_name, na[0]))
+        assert {r.source.provider for r in both[0]} == {"GitHub public profiles"}
     asyncio.run(run())
 
 
@@ -161,7 +161,8 @@ def test_clean_photo_removes_exif_and_applies_orientation(kind):
 
 def test_photo_upload_preview_and_export_use_candidate_id_only(tmp_path):
     with TestClient(create_app(tmp_path, TOKEN), base_url="http://127.0.0.1:4320", headers=HEADERS) as api:
-        response = api.post("/search", json={"full_name": "Robert Valefinch", "city": "Boca Raton"})
+        response = api.post("/search", json={"full_name": "Robert Valefinch", "city": "Boca Raton",
+                                             "handle": "example-valefinch", "handle_provider": "github"})
         candidate = next(item for item in response.json()["candidates"] if item["handles"])
         header = {**HEADERS, "X-PublicScope-Entity": candidate["id"], "Content-Type": "image/png"}
         assert api.post("/photo", content=fixture_photo("JPEG"), headers=header).status_code == 422

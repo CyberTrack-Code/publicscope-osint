@@ -7,7 +7,7 @@ import os
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -16,6 +16,8 @@ from pydantic import ValidationError
 
 from .models import (DISCOVERY_POLICY, BriefingLine, Candidate, Coverage, ExecutiveBriefing, Fact, Record, ResearchPivot, Search,
                      SearchResult, SparseSearch)
+from .social import POLICY as SOCIAL_POLICY
+from .record_policy import public_record
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = f"""
@@ -48,6 +50,17 @@ CREATE TABLE IF NOT EXISTS entity_links (
 CREATE TABLE IF NOT EXISTS dossiers (
   id TEXT PRIMARY KEY, entity_id TEXT NOT NULL REFERENCES resolved_entities ON DELETE CASCADE,
   format TEXT NOT NULL CHECK (format IN ('md','json')), created_at TEXT NOT NULL, content TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS social_observations (
+  id TEXT PRIMARY KEY, entity_id TEXT NOT NULL REFERENCES resolved_entities ON DELETE CASCADE,
+  url TEXT NOT NULL, platform TEXT NOT NULL, locator TEXT NOT NULL, observed_at REAL NOT NULL,
+  policy TEXT NOT NULL, action TEXT NOT NULL CHECK(action IN ('pin','revoke'))
+);
+CREATE INDEX IF NOT EXISTS social_entity_url ON social_observations(entity_id,url);
+CREATE TABLE IF NOT EXISTS dossier_social (
+  dossier_id TEXT NOT NULL REFERENCES dossiers ON DELETE CASCADE,
+  observation_id TEXT NOT NULL REFERENCES social_observations ON DELETE CASCADE,
+  PRIMARY KEY(dossier_id,observation_id)
 );
 CREATE TABLE IF NOT EXISTS reference_photos (
   entity_id TEXT PRIMARY KEY REFERENCES resolved_entities ON DELETE CASCADE,
@@ -186,6 +199,11 @@ class Storage:
                         if not db.execute("SELECT 1 FROM dossiers WHERE id=? AND format=?", match.groups()).fetchone():
                             artifact.unlink(missing_ok=True)
             self._expire_index(db, timestamp())
+            self._invalidate_social_dossiers(db, datetime.now(timezone.utc).timestamp())
+            if not db.execute("SELECT 1 FROM index_migrations WHERE name='v7-public-cache'").fetchone():
+                db.execute("DELETE FROM registry_cache")
+                db.execute("DELETE FROM parcel_slices")
+                db.execute("INSERT INTO index_migrations VALUES ('v7-public-cache')")
 
     @staticmethod
     def _expire_index(db, now):
@@ -345,6 +363,7 @@ class Storage:
             return [Record.model_validate_json(payload) for payload, in payloads], bool(row[0])
 
     def save_parcels(self, scope, policy, expires, capped, owners):
+        owners = [(given, clean) for given, record in owners if (clean := public_record(record))]
         with self.connect() as db:
             db.execute("DELETE FROM parcel_slices WHERE scope=? OR expires<=?", (scope, expires - 900))
             db.execute("INSERT INTO parcel_slices VALUES (?,?,?,?)", (scope, policy, expires, capped))
@@ -468,8 +487,6 @@ class Storage:
         return SearchResult(id=run_id, mode=row[0], coverage=coverage, candidates=candidates, **summary)
 
     def purge(self, *, expired_only=False) -> None:
-        from datetime import timedelta
-
         now = datetime.now(timezone.utc)
         cutoff = (now - timedelta(days=30)).isoformat()
         with self.connect() as db:
@@ -482,6 +499,7 @@ class Storage:
             for child in ("dossiers", "photos"):
                 if (self.directory / child).resolve().parent != self.directory.resolve():
                     raise ValueError("The local artifact directory resolves outside the workstation data directory.")
+            self._invalidate_social_dossiers(db, now.timestamp())
             for identifier, extension in dossiers:
                 if re.fullmatch(r"[a-f0-9]{32}", identifier) and extension in {"md", "json"}:
                     (self.directory / "dossiers" / f"publicscope-{identifier}.{extension}").unlink(missing_ok=True)
@@ -500,6 +518,66 @@ class Storage:
             with self.connect() as db:
                 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
+    @staticmethod
+    def _current_social(db, entity_id, now):
+        rows = db.execute("""SELECT p.id,p.url,p.platform,p.locator,p.observed_at,p.policy
+            FROM social_observations p WHERE p.entity_id=? AND p.action='pin' AND p.policy=?
+            AND p.observed_at>? AND p.observed_at<=?
+            AND NOT EXISTS (SELECT 1 FROM social_observations newer
+                WHERE newer.entity_id=p.entity_id AND newer.url=p.url AND newer.rowid>p.rowid)
+            ORDER BY p.observed_at,p.id""", (entity_id, SOCIAL_POLICY, now - 604800, now))
+        return [
+            {"observation_id": identifier, "url": url, "platform": platform, "locator": locator,
+             "observed_at": datetime.fromtimestamp(observed, timezone.utc).isoformat(),
+             "expires_at": datetime.fromtimestamp(observed + 604800, timezone.utc).isoformat(),
+             "policy": policy, "source": "operator", "field": "public_profile_url"}
+            for identifier, url, platform, locator, observed, policy in rows
+        ]
+
+    def _invalidate_social_dossiers(self, db, now):
+        dossiers = db.execute("""SELECT DISTINCT d.id,d.format FROM dossiers d
+            JOIN dossier_social ds ON ds.dossier_id=d.id JOIN social_observations p ON p.id=ds.observation_id
+            WHERE p.observed_at<=? OR p.observed_at>? OR p.policy!=? OR EXISTS (
+                SELECT 1 FROM social_observations newer WHERE newer.entity_id=p.entity_id
+                AND newer.url=p.url AND newer.rowid>p.rowid)
+            OR EXISTS (SELECT 1 FROM resolved_entities e JOIN discovery_snapshots s ON s.query_id=e.query_id
+                WHERE e.id=p.entity_id AND s.policy!=?)""", (now - 604800, now, SOCIAL_POLICY, DISCOVERY_POLICY)).fetchall()
+        directory = self.directory / "dossiers"
+        if directory.resolve().parent != self.directory.resolve():
+            raise ValueError("The local dossiers directory must stay inside the runtime directory.")
+        for identifier, extension in dossiers:
+            if re.fullmatch(r"[a-f0-9]{32}", identifier) and extension in {"md", "json"}:
+                (directory / f"publicscope-{identifier}.{extension}").unlink(missing_ok=True)
+            db.execute("DELETE FROM dossiers WHERE id=?", (identifier,))
+
+    def social_observations(self, entity_id, operation, profile=None, observation_id=None):
+        self.purge(expired_only=True)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            subject = db.execute("""SELECT s.policy FROM resolved_entities e LEFT JOIN discovery_snapshots s
+                ON s.query_id=e.query_id WHERE e.id=?""", (entity_id,)).fetchone()
+            if not subject or subject[0] not in (None, DISCOVERY_POLICY):
+                return None
+            candidate = self._candidate(db, entity_id, exporting=True)
+            if not candidate or any(fact.provenance and not fact.provenance.export for fact in candidate.facts):
+                return None
+            now = datetime.now(timezone.utc).timestamp()
+            current = self._current_social(db, entity_id, now)
+            if operation == "revoke":
+                prior = next((pin for pin in current
+                              if pin["observation_id"] == observation_id), None)
+                if prior is None:
+                    return current
+                profile = (prior["url"], prior["platform"], prior["locator"])
+            if profile:
+                if operation == "pin" and len(current) >= 32 and not any(pin["url"] == profile[0] for pin in current):
+                    raise ValueError("Revoke an existing observation before adding another profile.")
+                db.execute("INSERT INTO social_observations VALUES (?,?,?,?,?,?,?,?)",
+                           (uuid4().hex, entity_id, *profile, now, SOCIAL_POLICY, operation))
+                self._invalidate_social_dossiers(db, now)
+                return self._current_social(db, entity_id, now)
+            return current
+
     def export(self, entity_id: str, format: Literal["md", "json"]) -> tuple[str, str] | None:
         self.purge(expired_only=True)
         with self.connect() as db:
@@ -511,6 +589,7 @@ class Storage:
                 return None
             candidate = self._candidate(db, entity_id, exporting=True)
             photo = db.execute("SELECT metadata FROM reference_photos WHERE entity_id=?", (entity_id,)).fetchone()
+            social = self._current_social(db, entity_id, datetime.now(timezone.utc).timestamp())
         if candidate is None:
             return None
         metadata = json.loads(photo[0]) if photo else None
@@ -524,6 +603,7 @@ class Storage:
                 "candidate": candidate.model_dump(mode="json"), "coverage": json.loads(row[2]),
                 **({"briefing": briefing.model_dump(mode="json")} if briefing else {}),
                 "reference_photo": metadata,
+                "social_observations": social,
                 "score_interpretation": "Heuristic match estimate. Source evidence and identity linkage are distinct.",
             }, ensure_ascii=False, indent=2) + "\n"
         else:
@@ -604,6 +684,13 @@ class Storage:
                 lines.extend(["", "## Investigative next moves", ""])
                 lines.extend(f"- {markdown_escape(move.label)}{' · <' + move.url + '>' if move.url else ''} · {cites([move.fact])}"
                              for move in case.next_moves)
+            if social:
+                lines.extend(["", "## Public social profile observations", ""])
+                lines.extend(
+                    f"- {pin['platform']} public profile · <{pin['url']}> · Operator observation "
+                    f"{pin['observation_id']} · {pin['observed_at']} UTC · Policy {pin['policy']}"
+                    for pin in social
+                )
             lines.extend(["", "## Reference photo metadata", ""])
             if metadata:
                 lines.extend(f"- {markdown_escape(key.replace('_', ' ').title())} — {markdown_escape(value)}"
@@ -634,11 +721,14 @@ class Storage:
                 current = self._candidate(db, entity_id, exporting=True)
                 current_snapshot = db.execute("""SELECT s.summary,s.policy FROM resolved_entities e
                     LEFT JOIN discovery_snapshots s ON s.query_id=e.query_id WHERE e.id=?""", (entity_id,)).fetchone()
-                if current != candidate or current_snapshot != row[3:]:
+                if (current != candidate or current_snapshot != row[3:]
+                        or self._current_social(db, entity_id, datetime.now(timezone.utc).timestamp()) != social):
                     staging.unlink(missing_ok=True)
                     return None
                 db.execute("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?)",
                            (dossier_id, entity_id, format, created_at, content))
+                db.executemany("INSERT INTO dossier_social VALUES (?,?)",
+                               ((dossier_id, pin["observation_id"]) for pin in social))
                 staging.replace(destination)
         except BaseException:
             staging.unlink(missing_ok=True)

@@ -5,7 +5,7 @@ const MAX_BODY = 4096;
 const PHOTO_BODY = 8 * 1024 * 1024;
 const OPERATIONS = new Set(["search", "dossier", "photo", "photo-preview", "photo-evidence", "avatar", "discovery-options",
   "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge", "smart-plan",
-  "research-plan", "search-stream", "active-discovery", "local-index", "photo-draft"]);
+  "research-plan", "search-stream", "active-discovery", "local-index", "photo-draft", "pin-social"]);
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
@@ -37,6 +37,8 @@ async function boundedBody(request: Request, limit: number) {
 export async function POST(request: Request, context: { params: Promise<{ operation: string }> }) {
   const { operation } = await context.params;
   if (!OPERATIONS.has(operation)) return error("Route unavailable.", 404);
+  if (new URL(request.url).search || ["authorization", "x-publicscope-owner", "x-publicscope-owner-token"]
+    .some(header => request.headers.has(header))) return error("Send operation parameters in the request body.", 403);
   if (request.headers.get("host") !== "127.0.0.1:4319" || request.headers.get("origin") !== ORIGIN) {
     return error("PublicScope requires a same-origin loopback request.", 403);
   }

@@ -9,8 +9,8 @@ from pydantic import ValidationError
 
 from .ai_ranker import permitted
 from .geography import BOYNTON_POSTAL_HINTS, DATA, LocalityError, Place, alias_choices, locality, research_places
-from .model_provider import MODEL_FAILURES, ORDINAL_ARRAY, VERIFIED_MODEL, model_json, selected_provider
-from .models import (STATES, BriefingLine, ExecutiveBriefing, Observation, ResearchPivot, ResearchPlan, ResearchRequest,
+from .model_provider import MODEL_FAILURES, ORDINAL_ARRAY, VERIFIED_MODEL, VERIFIED_SCHEMA, model_json, selected_provider
+from .models import (STATES, DEVELOPER_PROVIDERS, ORCID_ID, BriefingLine, ExecutiveBriefing, Observation, ResearchPivot, ResearchPlan, ResearchRequest,
                      SmartSearch, folded)
 from .resolve import discovery_facts, discovery_tokens, sparse_factors
 
@@ -93,6 +93,11 @@ def deterministic_plan(request: ResearchRequest):
     if handle:
         filters["handle"] = handle[0]
         subject = subject[:handle.start()] + " " + subject[handle.end():]
+    if (identifier := re.fullmatch(r"(?:ORCID\s*:?\s*)?([0-9-]{18}[0-9Xx])", subject, re.I)) and (
+        ORCID_ID.fullmatch(identifier[1])
+    ):
+        filters["handle"] = identifier[1]
+        subject = ""
     subject = clean(subject, 100).strip(" ,.")
     if (filters or any(explicit.get(key) for key in ("city", "county", "state", "zip_code", "locality"))) and \
             re.fullmatch(r"(?:public )?(?:records?|properties|parcels?|owners?|property)", subject, re.I):
@@ -116,6 +121,9 @@ def deterministic_plan(request: ResearchRequest):
         elif explicit.get("state") and explicit["state"] != "FL" and not explicit.get("city"):
             filters.pop("city", None)
             filters.pop("county", None)
+    if explicit.get("handle_provider"):
+        for key in ("full_name", "first_name", "last_name", "keyword"):
+            filters.pop(key, None)
     data = {**filters, **explicit, "analyst_mode": request.analyst_mode}
     if choices and not explicit.get("locality") and (not explicit.get("city") or folded(explicit["city"]) == "boca"):
         data["city"] = choices[0][0]
@@ -141,7 +149,7 @@ def deterministic_plan(request: ResearchRequest):
         note = f"Place filter needs clarification. {error}"
         ambiguous = True
     intent = "handle" if query.handle else "person" if query.given or query.surname else "keyword" if query.keyword else "locality"
-    subject = query.person or query.given or query.surname or ("@" + query.handle if query.handle else "") or query.keyword
+    subject = "@" + query.handle if intent == "handle" else query.person or query.given or query.surname or query.keyword
     postal = tuple(dict.fromkeys((*BOYNTON_POSTAL_HINTS, *place.zctas))) if place.name == "Boynton Beach" else place.zctas
     alternate = query.first_name if filters.get("first_name") and not EXPLICIT_PLACE.search(text) and not explicit.get("first_name") else ""
     angles = {
@@ -152,8 +160,21 @@ def deterministic_plan(request: ResearchRequest):
     }[intent]
     plan = ResearchPlan(query=request.query, intent=intent, subject=subject, location_hint=area, note=note,
                         locality_choices=choices if len(choices) > 1 else (), live_blocked=ambiguous,
-                        zip_hints=postal, alternate_surname=alternate, angles=angles)
+                        zip_hints=postal, alternate_surname=alternate, angles=angles, order=tuple(range(len(angles))))
     return query, place, plan
+
+
+def developer_choices(query, research):
+    command = research.query if research else ""
+    named = next((key for key, label in (("github", "GitHub"), ("orcid", "ORCID"), ("dev", "DEV Community"))
+                  if re.search(rf"(?<![\w@]){label}(?![\w.-])", command, re.I)), None)
+    if named:
+        providers = (named,)
+    elif query.handle:
+        providers = ("orcid",) if ORCID_ID.fullmatch(query.handle) else ("github", "dev")
+    else:
+        providers = ()
+    return [{"provider": provider, "label": DEVELOPER_PROVIDERS[provider]} for provider in providers]
 
 
 async def order_options(requested, task, instruction, options, *, limit=None):
@@ -183,8 +204,9 @@ async def plan_research(request: ResearchRequest):
     order, provider = await order_options(query.analyst_mode, "publicscope_search_plan",
         "Prioritize research angles for the supplied anonymous intent. Preserve all offered angles.", signals)
     model = VERIFIED_MODEL.get() if provider == "openai" else ""
-    return query, place, plan.model_copy(update={"angles": tuple(plan.angles[index] for index in order),
-                                                "strategist": provider, "model_id": model})
+    return query, place, plan.model_copy(update={"angles": tuple(plan.angles[index] for index in order), "order": tuple(order),
+                                                "strategist": provider, "model_id": model,
+                                                "schema_sha256": VERIFIED_SCHEMA.get() if provider == "openai" else ""})
 
 
 @dataclass(frozen=True)
@@ -230,6 +252,8 @@ def pivot_options(query, place: Place, rows, hop, seen=(), *, dispatched=()):
             ("handle", handle, published, identifier.label if identifier else "Public handle",
              {"handle": handle, "handle_provider": published}, 0),
         ):
+            if publisher in DEVELOPER_PROVIDERS and publisher != query.handle_provider:
+                continue
             if not target or field not in facts or (kind == "name" and
                     (record.subject_kind != "person" or not discovery_tokens(name)[2]
                      or discovery_tokens(name) == discovery_tokens(query.person))) \

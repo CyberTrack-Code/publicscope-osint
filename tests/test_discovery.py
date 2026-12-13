@@ -26,7 +26,7 @@ def engine(tmp_path, client=None, *, live=False):
 
 
 def canonical(result):
-    return (result.status, [(card.name, card.status, card.confidence,
+    return (result.status, [(card.component_id, card.name, card.status, card.confidence,
                             [(f.record_key, f.label, f.value, f.source.url, f.provenance.hop) for f in card.facts],
                             [(e.label, e.target, e.target_kind) for e in card.graph]) for card in result.candidates])
 
@@ -38,6 +38,7 @@ def test_frozen_40_plus_20_benchmark_and_permutations(tmp_path):
 
     async def run():
         positives = negatives = recalled = false_merges = 0
+        cohort_hits = [0, 0, 0, 0]
         for case in discovery.replay.cases:
             query = SparseSearch.model_validate(case["query"])
             prepared = discovery.prepare(query)
@@ -45,8 +46,10 @@ def test_frozen_40_plus_20_benchmark_and_permutations(tmp_path):
             assert result.status == case["expected_status"], case["id"]
             keys = [{f.record_key for f in card.facts if f.provenance.hop == 1} for card in result.candidates]
             if case["expected_seed"]:
+                hit = any(case["expected_seed"] in group for group in keys[:5])
+                cohort_hits[positives // 10] += hit
                 positives += 1
-                recalled += any(case["expected_seed"] in group for group in keys[:5])
+                recalled += hit
             else:
                 negatives += 1
                 assert result.status.startswith("abstained")
@@ -57,17 +60,22 @@ def test_frozen_40_plus_20_benchmark_and_permutations(tmp_path):
                     assert case["id"] == "discoverable-00" and links == {"T00", "Filing-A10"}
                 if any(f.provenance.hop == 3 for f in card.facts):
                     assert case["id"] == "discoverable-00" and card.status == "corroborated"
-            for seed in (71, 99, 103, 222):
+            for seed in (71, 99, 103, 222, None):
                 rng = Random(seed)
                 shuffled = {**case}
                 for key in ("seed", "corroborate", "expand"):
                     shuffled[key] = list(case.get(key, []))
-                    rng.shuffle(shuffled[key])
+                    if seed is None:
+                        shuffled[key].reverse()
+                    else:
+                        rng.shuffle(shuffled[key])
                 repeat = await discovery.run(discovery.prepare(query)["id"], fixture_case=shuffled)
                 assert canonical(repeat) == canonical(result), (case["id"], seed)
         assert (positives, negatives, false_merges) == (40, 20, 0)
         assert recalled >= 36
-        print(f"V6-G3/G6 frozen replay top-five recall {recalled}/40, abstention {negatives}/20, {false_merges} false merges across 4 permutation seeds (71, 99, 103, 222); SHA-256 {digest}")
+        assert all(hits >= 9 for hits in cohort_hits)
+        print(f"V7-G6 frozen replay top-five recall {recalled}/40, four 10-case partitions {cohort_hits}, "
+              f"abstention {negatives}/20, {false_merges} false merges across four seeds and reversal; SHA-256 {digest}")
 
     asyncio.run(run())
 
@@ -239,7 +247,8 @@ def test_worker_consent_origin_and_invalid_city_dispatch_zero(tmp_path, monkeypa
         assert client.post(plan, json=BOCA.model_dump(), headers={**headers, "Origin": "http://127.0.0.1:4319"}).status_code == 403
         assert client.post(plan, json={**BOCA.model_dump(), "first_name": "Alex site:x.com"}, headers=headers).status_code == 422
         assert client.post(plan, json={**BOCA.model_dump(), "city": "Invalid"}, headers=headers).status_code == 422
-        assert client.post(plan, json={**BOCA.model_dump(), "mode": "live"}, headers=headers).status_code == 403
+        assert client.post(plan, json={**BOCA.model_dump(), "mode": "live", "confirm_public_research": True},
+                           headers=headers).status_code == 403
         assert client.post("/discovery-run", json={"run_id": "a" * 32}, headers=headers).status_code == 403
         response = client.post(plan, json=BOCA.model_dump(), headers=headers)
         assert response.status_code == 200

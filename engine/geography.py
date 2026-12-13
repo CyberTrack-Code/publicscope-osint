@@ -106,6 +106,16 @@ DOR_COUNTIES = {
     ), start=11)
 }
 
+CLERK_DIRECTORY = "https://www.flclerks.com/page/PublicRecords"
+CLERK_PORTALS = {
+    "12009": "https://www.brevardclerk.us/", "12011": "https://www.browardclerk.org/",
+    "12031": "https://www.duvalclerk.com/", "12057": "https://www.hillsclerk.com/",
+    "12071": "https://www.leeclerk.org/", "12086": "https://www.miamidadeclerk.gov/",
+    "12095": "https://www.occompt.com/", "12099": "https://www.mypalmbeachclerk.com/",
+    "12103": "https://www.mypinellasclerk.gov/", "12105": "https://www.polkcountyclerk.net/",
+    "12127": "https://www.clerk.org/",
+}
+
 
 @dataclass(frozen=True)
 class Place:

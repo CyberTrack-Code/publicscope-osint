@@ -295,7 +295,7 @@ class RegistryClient:
                 delay = retry_delay(response.headers.get("Retry-After", ""), 60, self.wall())
                 self._cooldown(host, delay, UpstreamRateLimited)
                 raise UpstreamRateLimited("The provider rate-limited this workstation. Try again later.")
-            if response.status_code >= 500:
+            if response.status_code in {500, 502, 503, 504}:
                 if seconds := response.headers.get("Retry-After"):
                     self._cooldown(host, retry_delay(seconds, 1, self.wall()), UpstreamError)
                 raise TransientFailure(f"The provider returned HTTP {response.status_code}.", response.status_code)

@@ -8,7 +8,7 @@ from datetime import date, datetime
 from itertools import combinations
 
 from .ai_ranker import permitted, pivots
-from .geography import DATA, county_matches
+from .geography import CLERK_DIRECTORY, CLERK_PORTALS, DATA, county_matches
 from .models import (DeductiveCase, DeductiveStep, DeductiveThread, EvidencePin, InvestigativeMove,
                      SmartSearch, TimelineEvent, folded)
 from .resolve import discovery_tokens, identity_conflicts, identity_pair
@@ -17,15 +17,6 @@ MAX_RECORDS_PER_CARD = 12
 MAX_COMPARISONS = 48
 MAX_THREADS = 12
 MAX_EVENTS = 24
-CLERK_DIRECTORY = "https://www.flclerks.com/page/FindAClerk"
-CLERK_PORTALS = {
-    "12009": "https://www.brevardclerk.us/", "12011": "https://www.browardclerk.org/",
-    "12031": "https://www.duvalclerk.com/", "12057": "https://www.hillsclerk.com/",
-    "12071": "https://www.leeclerk.org/", "12086": "https://www.miamidadeclerk.gov/",
-    "12095": "https://www.occompt.com/", "12099": "https://www.mypalmbeachclerk.com/",
-    "12103": "https://www.mypinellasclerk.gov/", "12105": "https://www.polkcountyclerk.net/",
-    "12127": "https://www.clerk.org/",
-}
 DATE_LABELS = {
     "Observed date", "Roll year", "Latest recorded sale month", "Earlier recorded sale month",
     "Most recent recorded sale month", "Original issue date", "Effective date", "Expiration date",

@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from itertools import combinations
+from hashlib import sha256
 import unicodedata
 from uuid import uuid4
 
@@ -595,7 +596,8 @@ def sparse_cards(query: SparseSearch | SmartSearch, place: Place, rows: list[Obs
                                       if kind == "parcel" else "Business and professional affiliations"),
                                       strength="Direct record", target_kind=kind, target_id=f"{kind}:{fact.value}", evidence=[fact]))
         name = anchor.record.reported_name or anchor.record.name
-        candidate = Candidate(id=uuid4().hex, name=name, confidence=min(100, total), records=len(group), factors=weights,
+        component_id = sha256(repr(sorted((item.record.source.provider, item.record.key) for item in group)).encode()).hexdigest()
+        candidate = Candidate(id=uuid4().hex, component_id=component_id, name=name, confidence=min(100, total), records=len(group), factors=weights,
                               facts=facts, graph=graph, status="corroborated" if proved else "provisional", reasons=reasons,
                               handles=list(dict.fromkeys(str(fact.value).removeprefix("@") for fact in facts
                                                          if fact.relation == "public-handle")))
@@ -614,6 +616,7 @@ def sparse_cards(query: SparseSearch | SmartSearch, place: Place, rows: list[Obs
                                                category="Business and professional affiliations", strength="Multiple citations",
                                                evidence=[own, other], target_kind="place", target_id=f"practice:{folded(str(a.value))}"))
     if isinstance(query, SmartSearch):
-        return sorted(bundles, key=lambda pair: (-pair[0].confidence, -pair[0].records, pair[1][0].key))
+        return sorted(bundles, key=lambda pair: (-pair[0].confidence, pair[1][0].source.provider.encode(),
+                                                  pair[1][0].key.encode()))
     return sorted(bundles, key=lambda pair: (min((seed_order.get(record.key, len(seed_order)) for record in pair[1]),
                                                 default=len(seed_order)), -pair[0].confidence, pair[1][0].key))

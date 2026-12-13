@@ -107,7 +107,8 @@ def test_four_stages_timeline_conflicts_and_export_parity(tmp_path, monkeypatch)
         card = next(card for card in result["candidates"] if {"PK-L-17", "PK-F-17"} <= {
             fact["record_key"] for fact in card["facts"]})
         keys = {fact["record_key"] for fact in card["facts"]}
-        assert {"PK-L-17", "PK-F-17", "PK-A-17", "PK-D-17"} <= keys
+        assert {"PK-L-17", "PK-F-17", "PK-D-17"} <= keys
+        assert "PK-A-17" not in keys
         assert {"PK-P-20", "PK-L-43"}.isdisjoint(keys)
         case = card["deduction"]
         assert case["confidence"] == "abstained ambiguous"
@@ -118,8 +119,9 @@ def test_four_stages_timeline_conflicts_and_export_parity(tmp_path, monkeypatch)
         assert all({thread["left"], thread["right"]} <= ids for thread in case["threads"])
         dates = [event["date"] for event in case["timeline"]]
         assert dates == sorted(dates)
-        assert {"2020-02-17", "2021-04-09", "2024-06-03", "2025-06-23"} <= set(dates)
-        assert len(case["next_moves"]) == 3
+        assert {"2020-02-17", "2023-02-17", "2024-06-03", "2025-06-23"} <= set(dates)
+        assert "2021-04-09" not in dates
+        assert len(case["next_moves"]) == 2
         assert case["next_moves"][0]["query"] == {"full_name": "Mila Examplefern"}
         records = {(fact["record_key"], fact["label"], fact["source"]["url"], fact["source"]["retrieved_at"])
                    for candidate in result["candidates"] for fact in candidate["facts"]}

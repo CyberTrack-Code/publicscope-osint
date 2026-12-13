@@ -2281,3 +2281,45 @@ Pass 1 blueprint SHA-256 `891f9aebcccdb54581f185a36c6bf9b848ff53ccb3f5273dec1837
 Pass 2 added a seven-platform URL grammar, signed-out pin acceptance and expiry tests, typed parcel/situs fields, shared quota keys and durable 403 closure, and an explicit browser/proxy/worker boundary. It added the timeout/invalid-ordinal, default developer 403 trap, protected-field, contrast, cohort and pin race acceptance cases raised in Pass 1.
 
 Publication revision SHA-256 `868fe4c34fad4fe8cd69cfcd0445c9b924e6b79b57aca006f36a8438c3887ff9`. The revision after Round 54 adds independent provider flags, exact channel and reserved-slug fixtures, a multi-sink denial matrix, HTTP breaker probes, an undirected clique contract, POST-stream owner authentication, composited contrast and origin rejection tests, and frozen permutation receipts. These contracts did not receive another council vote. The ledger records architecture review only.
+
+
+## V7 implementation verification
+
+The V7 application build and all automated suites passed on the candidate below. The release leaves the architecture council verdicts intact and uses the existing lifetime cap of 54.
+
+These receipts cover synthetic replay, mocked registry and model traffic, local ASGI, and Chromium. A live-mode test below uses mocked data. The 67-county selector opens pinned individual portals where available and statewide official directories elsewhere. Clerk records, Sunbiz, FDACS and search-engine results remain operator-opened. These results do not qualify new live routes.
+
+~~~text
+Candidate tree 5ba1619cd31414edd04ee1c895a3160692c47a98
+Frozen runner Windows-11-10.0.26300-SP0, AMD Ryzen 7 9800X3D, 8 logical processors, 33351974912 B RAM, SQLite 3.49.1, 4096-byte pages.
+npx tsc --noEmit | 2026-12-13T03:51:43+00:00 | exit 0 | SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+npm run lint | 2026-12-13T03:51:44+00:00 | exit 0 | SHA-256 3dff1c5e304c07dc57ac8c11ce1e5b7f08c1eaf3ba77023bf37f82ee2141c172
+npm test | 2026-12-13T03:51:47+00:00 | exit 0 | SHA-256 90d552bfafaf70382013bcd28491374add4ec5469476304490ab2570123b7453
+.venv\Scripts\python.exe -m pytest -q -s | 2026-12-13T03:51:48+00:00 | exit 0 | SHA-256 0f640c8cf680487531664e68dac1b3729154a222e12871b128e05bc48125e20e
+npm run build | 2026-12-13T03:53:11+00:00 | exit 0 | SHA-256 dbc28e73507a06b17175a4cdaba5ea77a1dde7d22a073de7608e9316b3ea7bb4
+npm run test:e2e | 2026-12-13T03:53:15+00:00 | exit 0 | SHA-256 c07f94d29069b6301872ff0f78eb9663390040d67201012c862e0f79f7383c55
+
+V7-G6 frozen replay top-five recall 40/40, four 10-case partitions [10, 10, 10, 10], abstention 20/20, 0 false merges across four seeds and reversal; SHA-256 b39a4e04aa046af432fdd8a10fd7bd40cff41ed700f000e131c61e6db81b06ea
+V6-G3/G6 mixed 500 rows, 100 after 10 warmups, p50/p95/max ms 2.23/2.60/2.85, 4 permutation seeds (71, 99, 103, 222), 9db95371a20bfb9a938cce08459e13f3f5f6af0537daf24884745a9453b1309e
+V6-G3/G6 collision 500 rows, 100 after 10 warmups, p50/p95/max ms 42.12/43.81/44.17, 4 permutation seeds (71, 99, 103, 222), 7b4ee8fcd137cbdae219f76997def419512f62c5bde9558dfea6f30652aef202
+V6-G2/G6 30 mock 403/429/503 runs across GitHub and shared SEC origins, 30 healthy controls, 0 forbidden/excess sends, <=1 retry/task, durable 60s breaker/one probe, 429 hold and rollback passed
+V6-G3/G6 mock 501 observations offered, 500 persisted and indexed, excess row absent from SQLite and FTS
+V6-G5/G6 eight SSE subscribers, overflow cursor snapshot, passive disconnect, virtual 2s owner lease expiry/reconnect, stale generation and one terminal passed
+V6-G5/G6 20 Stop/send barriers, 0 late sends, one durable terminal each, p95/max ms 7.40/9.76
+V6-G5/G6 five Stop/terminal commit barrier races, sealed epoch unchanged, one durable result and exact snapshot each
+V6-G5/G6 export/purge publication barrier, crash orphan cleanup and empty FTS after restart passed
+V6-G5/G6 export/revoke publication barrier, crash orphan cleanup and empty FTS after restart passed
+V7-G2 operator URL/UTC/ID policy parity in both formats, zero social fetches, immutable revision, expiry and revocation passed
+V7-G1/G3 zero default developer previews/dispatch, three independent typed opt-ins, unknown county blocked, 67 directory entries
+V7-G5/G6 literal authority, worker Origin/forwarding/preflight, adult attestation and 4096/4097-byte limits passed
+V7-G3 offline protected, sealed and minor rows refused; street stripped before SQLite, FTS and both exports
+V7-G3 live protected, sealed and minor rows refused; street stripped before SQLite, FTS and both exports
+V7-G6 40 positive everyday fixtures across four named cohorts, each >=9/10 top-five, zero merges, four permutations plus reversal, SHA-256 11688477719fa35ac4a1502f2674714e0d4afd38bc5c42873d4e4e20233bcf9c
+V7-G3/G6 three non-retried HTTP 500s, 60s durable breaker probe and 429 Retry-After: 0 floor passed
+169 passed, 1 warning in 82.86s (0:01:22)
+PS5 WCAG 1.4.6 min 7.10:1 across glass 0.82 over #ffffff, #38bdf8, #0284c7, #102640, #c4e6ff, #000000 and solid/hover/selected palettes
+V6-G5 Chromium two tabs, owner reconnect, observer Stop 403, idempotent owner Stop, 1 terminal, cancellation 55ms
+V7-G2/G5 Chromium 320px seven search nodes in both tabs, canonical pin/revoke, zero third-party requests, 8px gap and 11.13:1 link contrast
+V7-G2/G5 Chromium 1440px seven search nodes in both tabs, canonical pin/revoke, zero third-party requests, 8px gap and 11.13:1 link contrast
+28 passed (21.4s)
+~~~

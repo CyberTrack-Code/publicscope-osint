@@ -38,6 +38,11 @@ test("owner reconnects with cursor while a second tab stays read-only and cannot
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run_id: id }),
   })).status, id);
   expect(denied).toBe(403);
+  const intruders = await Promise.all(Array.from({ length: 6 }, () =>
+    request.post("/api/discovery-stop", { headers, data: { run_id: id } })));
+  expect(intruders.every(reply => reply.status() === 403)).toBe(true);
+  const current = await request.post("/api/active-discovery", { headers, data: {} });
+  expect(await current.json()).toEqual({ run_id: id });
   const wrongToken = await request.post("/api/discovery-stop", { headers, data: { run_id: id, owner_token: "wrong" } });
   expect(wrongToken.status()).toBe(403);
   const stoppedAt = Date.now();

@@ -270,11 +270,13 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
 
 export default function Workstation() {
   const [mode, setMode] = useState<Mode>("offline");
-  const [analystMode, setAnalystMode] = useState<AnalystMode>("auto");
+  const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
   const [openAI, setOpenAI] = useState({ configured: false, model: "gpt-6.1-terra" });
   const [given, setGiven] = useState("");
   const [full, setFull] = useState("");
   const [aliases, setAliases] = useState<Record<string, string[]>>({});
+  const [countyDirectory, setCountyDirectory] = useState<{ fips: string; county: string; appraiser: string; clerk: string }[]>([]);
+  const [directoryCounty, setDirectoryCounty] = useState("");
   const [excluded, setExcluded] = useState<string[]>([]);
   const [localities, setLocalities] = useState<string[]>([]);
   const [plan, setPlan] = useState<DiscoveryPlan>();
@@ -307,8 +309,12 @@ export default function Workstation() {
     const controller = new AbortController();
     void post("discovery-options", {}, controller.signal).then(async response => {
       if (response.ok) {
-        const data = await response.json() as { aliases: Record<string, string[]>; openai_configured: boolean; openai_model: string };
+        const data = await response.json() as {
+          aliases: Record<string, string[]>; openai_configured: boolean; openai_model: string;
+          counties?: typeof countyDirectory;
+        };
         setAliases(data.aliases);
+        setCountyDirectory(data.counties || []);
         setOpenAI({ configured: data.openai_configured, model: data.openai_model });
       }
     }).catch(() => undefined);
@@ -486,7 +492,7 @@ export default function Workstation() {
     setResult(undefined);
     setLeads([]);
     setStreamCoverage([]);
-    const { age_min, age_max, ...fields } = criteria;
+    const { age_min, age_max, confirm_public_research, ...fields } = criteria;
     setScopeNote("");
     if (fields.city?.includes(",") && !fields.county && !fields.state && !fields.zip_code) {
       fields.locality = fields.city;
@@ -506,6 +512,7 @@ export default function Workstation() {
         ...(research ? { query: query || "" } : {}),
         age_min: age_min ? Number(age_min) : null, age_max: age_max ? Number(age_max) : null,
         excluded_aliases: deselected, mode, analyst_mode: analystMode, allow_remote_analyst: analystMode === "openrouter",
+        confirm_public_research: confirm_public_research === "on",
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
@@ -513,7 +520,8 @@ export default function Workstation() {
         throw new Error(typeof data?.detail === "string" ? data.detail : "The search could not be prepared.");
       }
       const prepared = await response.json() as DiscoveryPlan;
-      if (prepared.research) setInterpretation(prepared);
+      if (prepared.county_fips) setDirectoryCounty(prepared.county_fips);
+      if (prepared.research || prepared.developer_choices?.length) setInterpretation(prepared);
       if (prepared.neighborhood) setScopeNote(`${prepared.neighborhood} uses the ${prepared.city} municipal search area.`);
       const subject = prepared.research?.subject;
       setContext({ full_name: prepared.research?.intent === "person" ? subject || "" :
@@ -623,6 +631,17 @@ export default function Workstation() {
               {!!interpretation.research.zip_hints.length && <p>ZIP search hints {interpretation.research.zip_hints.slice(0, 20).join(", ")}</p>}
             </details>
           </section>}
+          {!!interpretation?.developer_choices?.length && !interpretation.selected_profile_provider &&
+            <div className="discovery-actions" aria-label="Optional profile publishers">
+              {interpretation.developer_choices.map(choice =>
+                <button type="button" className="button secondary" key={choice.provider} onClick={() => {
+                  const input = form.current?.elements.namedItem("handle") as HTMLInputElement | null;
+                  const entered = input?.value.trim() || (interpretation.research?.intent === "handle" ? interpretation.research.subject : "") || submitted.current.handle;
+                  if (!entered) { input?.focus(); setError("Enter the exact publisher handle or ORCID iD first."); return; }
+                  void submit({ ...submitted.current, handle: entered, handle_provider: choice.provider }, excluded,
+                    !!interpretation.research);
+                }}>Search {choice.label}</button>)}
+            </div>}
           <div className="search-primary">
             <label className="field name-field">First name
               <input name="first_name" placeholder="First name" autoComplete="off" maxLength={40}
@@ -636,7 +655,7 @@ export default function Workstation() {
             <label className="field">County<input name="county" placeholder="County or FIPS" autoComplete="off" maxLength={64} /></label>
             <label className="field">State<input name="state" placeholder="FL" autoComplete="off" maxLength={2} pattern="[A-Za-z]{2}" /></label>
             <label className="field">ZIP<input name="zip_code" placeholder="33432" autoComplete="off" maxLength={5} pattern="[0-9]{5}" inputMode="numeric" /></label>
-            <label className="field keyword-field">Company, license or street
+            <label className="field keyword-field">Company, license or parcel
               <input name="keyword" placeholder="Keyword or identifier" autoComplete="off" maxLength={100} />
             </label>
           </div>
@@ -668,10 +687,41 @@ export default function Workstation() {
               <button type="submit" className="button primary"><span className="search-icon" aria-hidden="true" /> {mode === "live" ? "Preview live search" : "Search records"}</button>
             </div>
           </div>
-          {mode === "live" && <p className="live-note">Live mode sends search terms directly to the registries you query.</p>}
+          {mode === "live" && <div className="social-investigation">
+            <p className="live-note">Live mode sends search terms to the approved registries in the preview.</p>
+            <label className="live-note social-attestation">
+              <input type="checkbox" name="confirm_public_research" required />
+              I confirm a lawful purpose and an adult subject for this live search.
+            </label>
+          </div>}
           {analystMode === "openrouter" && <p className="live-note">OpenRouter receives anonymous signal categories for this search. Record links, names and photos stay on this workstation.</p>}
         </fieldset>
       </form>
+      {!!countyDirectory.length && <details className="surface discovery-panel">
+        <summary>Official Florida public records</summary>
+        <div className="social-investigation">
+          <label className="field">County directory
+            <select value={directoryCounty} onChange={event => setDirectoryCounty(event.target.value)}>
+              <option value="">Choose a Florida county</option>
+              {countyDirectory.map(county => <option value={county.fips} key={county.fips}>{county.county}</option>)}
+            </select>
+          </label>
+          {countyDirectory.filter(county => county.fips === directoryCounty).map(county =>
+            <div key={county.fips} className="discovery-actions">
+              <a className="button secondary" href={county.appraiser} target="_blank" rel="noopener noreferrer">
+                {county.county} Property Appraiser
+              </a>
+              <a className="button secondary" href={county.clerk} target="_blank" rel="noopener noreferrer">
+                {county.county} Clerk Official Records
+              </a>
+            </div>)}
+          <div className="discovery-actions">
+            <a className="button subtle" href="https://dos.fl.gov/sunbiz/search/" target="_blank" rel="noopener noreferrer">Sunbiz records</a>
+            <a className="button subtle" href="https://www2.myfloridalicense.com/instant-public-records/" target="_blank" rel="noopener noreferrer">DBPR license records</a>
+            <a className="button subtle" href="https://www.fdacs.gov/Business-Services/Private-Security" target="_blank" rel="noopener noreferrer">FDACS security licensing</a>
+          </div>
+        </div>
+      </details>}
       <LocalEvidence inspect={inspect} revision={`${result?.id ?? ""}|${purgePending}|${purgeMessage}`} />
 
       {plan && <section className="surface discovery-panel" aria-label="Live query preview">

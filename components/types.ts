@@ -57,6 +57,8 @@ export type DiscoveryPlan = {
   preview_bounds?: { hops: number; pivots_per_followup: number; requests: number };
   neighborhood?: string;
   research?: ResearchPlan | null;
+  selected_profile_provider?: string;
+  developer_choices?: { provider: string; label: string }[];
 };
 export type DiscoveryProgress = { stage: string; outgoing: { hop: number; provider: string; url: string;
   state?: "queued" | "dispatched" }[]; leads: IndexLead[]; pivots?: ResearchPivot[] };

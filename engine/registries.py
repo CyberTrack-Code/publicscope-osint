@@ -17,9 +17,10 @@ from xml.etree import ElementTree
 
 from pydantic import ValidationError
 
-from .geography import DOR_COUNTIES, Place, county_key
-from .models import (COUNTY_NUMBERS, DISCOVERY_POLICY, Coverage, EvidenceField, IndexLead, Observation,
+from .geography import CLERK_DIRECTORY, CLERK_PORTALS, DATA, DOR_COUNTIES, Place, county_key
+from .models import (COUNTY_NUMBERS, DEVELOPER_PROVIDERS, DISCOVERY_POLICY, Coverage, EvidenceField, IndexLead, Observation,
                      Provenance, Record, Search, SmartSearch, Source, folded, normalized, public_url)
+from .record_policy import public_record
 from .resolve import NICKNAMES, county_name, middle_conflicts, name_similarity, parts, smart_criteria
 from .storage import Storage
 from .transport import DISPATCH, Page, RegistryClient, UpstreamBlocked, UpstreamCapped, UpstreamError, UpstreamNotFound
@@ -675,13 +676,25 @@ class Registries:
             raise ValueError("Offline test data must be marked as synthetic.")
 
     async def lookup(self, query: Search) -> tuple[list[Record], list[Coverage]]:
+        developer_labels = set(DEVELOPER_PROVIDERS.values())
+        selected = DISCOVERY_SOURCES[query.handle_provider][0] if query.handle_provider else None
+        providers = [provider for provider in PROVIDERS if provider.name == selected or
+                     (selected is None and provider.name not in developer_labels)]
+        labels = {provider.name for provider in providers}
         if query.mode == "offline":
-            records = [record for record in self.fixture if matching(query, record.name)
-                       or query.handle and record.handle.casefold() == query.handle.casefold()]
+            records = [record for record in self.fixture if (matching(query, record.name)
+                       or query.handle and record.handle.casefold() == query.handle.casefold())
+                       and record.source.provider in labels
+                       and (not selected or record.handle.casefold() == query.handle.casefold())]
             coverage = [Coverage(provider=p.name, family=p.family, url=p.url, status="fixture",
                                  count=sum(record.source.provider == p.name for record in records),
-                                 detail="Synthetic source citation. No network request.") for p in PROVIDERS]
+                                 detail="Synthetic source citation. No network request.") for p in providers]
             return records, coverage
+        if query.handle and selected is None:
+            if not query.full_name:
+                providers = [provider for provider in providers if provider.search is None]
+            else:
+                query = query.model_copy(update={"handle": ""})
         attempts = 0
         def charge(_url, _robots):
             nonlocal attempts
@@ -690,7 +703,7 @@ class Registries:
             attempts += 1
         boundary = DISPATCH.set(charge)
         try:
-            results = await asyncio.gather(*(self._lookup_provider(provider, query) for provider in PROVIDERS))
+            results = await asyncio.gather(*(self._lookup_provider(provider, query) for provider in providers))
         finally:
             DISPATCH.reset(boundary)
         return list({record.key: record for batch, _ in results for record in batch}.values()), [status for _, status in results]
@@ -709,8 +722,8 @@ class Registries:
             return [], Coverage(**base, status="skipped", detail="This lookup needs a full name or a supported registry identifier.")
         if provider.search is edgar and not query.keyword:
             return [], Coverage(**base, status="skipped", detail="Enter the exact issuer name or ticker to search recent ownership forms.")
-        if provider.search is parcels and query.state and query.state != "FL":
-            return [], Coverage(**base, status="skipped", detail="This parcel roll covers Florida.")
+        if provider.search is parcels and (query.state not in ("", "FL") or county_name(query.county) not in COUNTY_NUMBERS):
+            return [], Coverage(**base, status="manual", detail="Select a supported Florida county before parcel dispatch.")
         key = hashlib.sha256(("publicscope-1.3:" + provider.name + ":" + query.model_dump_json()).encode()).hexdigest()
         now = int(time.time())
         data = await asyncio.to_thread(self.storage.find_cache, key, now)
@@ -729,6 +742,7 @@ class Registries:
                 else "The provider returned an unrecognized record format."
             )
             return [], Coverage(**base, status="unavailable", detail=detail)
+        records = [clean for row in records if (clean := public_record(row))]
         if records:
             await asyncio.to_thread(self.storage.cache, key, int(time.time()), records)
         detail = "Bounded search of the available index."
@@ -776,6 +790,20 @@ COUNTY_PORTALS = {
 }
 DISCOVERY_SOURCES.update({f"county-{code}": (f"{name} County Property Search", PROPERTY, url)
                           for code, (name, url) in COUNTY_PORTALS.items()})
+DISCOVERY_SOURCES.update({
+    "clerk-directory": ("Florida County Clerk Official Records", PROPERTY, CLERK_DIRECTORY),
+    "dbpr-directory": ("DBPR license and trade records", LICENSES, "https://www2.myfloridalicense.com/instant-public-records/"),
+    "fdacs-security": ("FDACS private security licensing", LICENSES, "https://www.fdacs.gov/Business-Services/Private-Security"),
+    "sunbiz-officer": ("Sunbiz officer and registered agent lookup", CORPORATIONS,
+                       SUNBIZ + "/Inquiry/CorporationSearch/ByOfficerOrRegisteredAgent"),
+})
+
+
+def florida_county_directory():
+    appraisers = DISCOVERY_SOURCES["county-directory"][2]
+    return [{"fips": code, "county": name, "appraiser": COUNTY_PORTALS.get(code, ("", appraisers))[1],
+             "clerk": CLERK_PORTALS.get(code, CLERK_DIRECTORY)}
+            for code, name in sorted(DATA["counties"].items(), key=lambda row: row[1])]
 
 
 def person_name(value: str, *, surname_leads=False) -> str:

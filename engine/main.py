@@ -19,9 +19,11 @@ from .geography import LocalityError
 from .model_provider import OPENAI_MODEL, openai_configured
 from .models import ALIASES, ResearchRequest, Search, SearchResult, SmartSearch, SparseSearch
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
-from .registries import Registries
+from .registries import Registries, florida_county_directory
 from .resolve import resolve
+from .record_policy import allowed_value
 from .run_stream import RunStream, event_frame, owns_run
+from .social import SocialRequest, public_profile
 from .storage import ROOT, Storage
 from .transport import RegistryClient, UpstreamError
 
@@ -29,6 +31,19 @@ FIXTURE = ROOT / "tests" / "fixtures" / "records.json"
 DISCOVERY_FIXTURE = FIXTURE.with_name("discovery.json")
 BODY_LIMIT = 4096
 LOGGER = logging.getLogger(__name__)
+
+
+def require_public_research(query):
+    if query.mode == "live" and (
+        not query.confirm_public_research or any(
+            age is not None and age < 18 for age in (getattr(query, "age_min", None), getattr(query, "age_max", None))
+        )
+    ):
+        raise HTTPException(422, "Confirm a lawful public-records purpose and an adult subject before live discovery.")
+    if query.mode == "live" and not all(allowed_value(getattr(query, field, "")) for field in (
+        "query", "keyword", "first_name", "last_name", "full_name", "locality", "city", "county", "handle"
+    )):
+        raise HTTPException(422, "Use a name, coarse locality, or approved public identifier.")
 
 
 class EntityRequest(BaseModel):
@@ -121,8 +136,10 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         if request.headers.getlist("host") != [worker_host]:
             return JSONResponse({"detail": "Invalid loopback host."}, status_code=403)
         supplied = request.headers.getlist("x-publicscope-internal")
-        if (request.headers.get("origin") is not None or any(
-                name in request.headers for name in ("forwarded", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-port"))
+        if (request.method == "OPTIONS" or request.url.query or request.headers.get("origin") is not None or any(
+                name in request.headers for name in ("authorization", "x-publicscope-owner", "x-publicscope-owner-token"))
+                or any(
+                name == "forwarded" or name.startswith("x-forwarded-") for name in request.headers)
                 or len(supplied) != 1 or not supplied[0].isascii() or not 32 <= len(supplied[0]) <= 128
                 or not hmac.compare_digest(hashlib.sha256(supplied[0].encode("ascii")).digest(),
                                            request.app.state.token_digest)):
@@ -140,16 +157,33 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "6.0.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "7.0.0", "ready": True}
 
     @app.post("/local-index")
     async def local_index(request: Request):
         spec = await parse_request(request, LocalIndexRequest)
         return await asyncio.to_thread(app.state.store.full_text, spec.text)
 
+    @app.post("/pin-social")
+    async def pin_social(request: Request):
+        spec = await parse_request(request, SocialRequest)
+        try:
+            profile = public_profile(spec.url) if spec.url else None
+            if spec.operation == "preview":
+                url, platform, _ = profile
+                return {"url": url, "platform": platform}
+            pins = await asyncio.to_thread(app.state.store.social_observations, spec.entity_id,
+                                           spec.operation, profile, spec.observation_id)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        if pins is None:
+            raise HTTPException(404, "This candidate is unavailable under current policy.")
+        return pins
+
     @app.post("/search", response_model=SearchResult)
     async def search(request: Request):
         query = await parse_request(request, Search)
+        require_public_research(query)
         if query.mode == "live":
             if app.state.live.locked():
                 raise HTTPException(429, "A live search is already in progress.")
@@ -166,6 +200,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def discovery_options(request: Request):
         await parse_request(request, EmptyRequest)
         return {"aliases": ALIASES, "live": app.state.discovery.live, "openai_configured": openai_configured(),
+                "counties": florida_county_directory(),
                 "openai_model": os.getenv("PUBLICSCOPE_OPENAI_MODEL", "").strip() or OPENAI_MODEL}
 
     @app.post("/discovery-plan")
@@ -174,6 +209,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def discovery_plan(request: Request):
         model = {"/smart-plan": SmartSearch, "/research-plan": ResearchRequest}.get(request.url.path, SparseSearch)
         query = await parse_request(request, model)
+        require_public_research(query)
         try:
             if isinstance(query, ResearchRequest):
                 if app.state.live.locked():

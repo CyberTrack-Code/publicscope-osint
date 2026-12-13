@@ -219,7 +219,8 @@ def test_portal_fixtures_and_distinct_zero_hit_status(tmp_path):
         "Florida Sunbiz", "Florida Division of Elections", "FAA Airmen Certification", "FCC ULS",
     }
     assert all(not data and status.status == "manual" for data, status in manual)
-    assert {row.source.provider for row in rows} >= {"ORCID", "CourtListener"}
+    assert "CourtListener" in {row.source.provider for row in rows}
+    assert "ORCID" not in {row.source.provider for row in rows}
     assert all(status.status == "fixture" for status in fixtures)
     assert no_hits[0] == [] and no_hits[1].status == "empty"
 

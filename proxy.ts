@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (request.headers.get("host") !== "127.0.0.1:4319" ||
+  if (request.method === "OPTIONS" || request.headers.has("forwarded") ||
+      request.headers.get("host") !== "127.0.0.1:4319" ||
       (origin !== null && origin !== "http://127.0.0.1:4319")) {
     return new NextResponse("Use the PublicScope loopback address.", { status: 403 });
   }

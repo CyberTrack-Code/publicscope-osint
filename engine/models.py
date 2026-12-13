@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 Mode = Literal["offline", "live"]
 ModelProvider = Literal["openai", "ollama", "openrouter"]
@@ -34,6 +34,8 @@ def folded(value: str) -> str:
 
 NICKNAME_VERSION = "given-names.1"
 DISCOVERY_POLICY = "publicscope-discovery.1"
+DEVELOPER_PROVIDERS = {"github": "GitHub public profiles", "orcid": "ORCID", "dev": "DEV Community"}
+ORCID_ID = re.compile(r"\d{4}(?:-\d{4}){2}-\d{3}[\dXx]", re.ASCII)
 ALIASES = {
     "alex": ("Alexander", "Alexandra"), "bob": ("Robert",), "bobby": ("Robert",),
     "rob": ("Robert",), "bill": ("William",), "liam": ("William",), "mike": ("Michael",),
@@ -58,6 +60,7 @@ class Search(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     full_name: Annotated[str, Field(max_length=100)] = ""
     handle: Annotated[str, Field(max_length=40)] = ""
+    handle_provider: Literal["", "github", "dev", "gravatar", "orcid", "wikipedia", "wikidata"] = ""
     city: Annotated[str, Field(max_length=64)] = ""
     county: Annotated[str, Field(max_length=64)] = ""
     state: Annotated[str, Field(max_length=2)] = ""
@@ -67,10 +70,13 @@ class Search(BaseModel):
     age_max: Annotated[StrictInt, Field(ge=0, le=120)] | None = None
     keyword: Annotated[str, Field(max_length=100)] = ""
     mode: Mode = "offline"
+    confirm_public_research: StrictBool = False
 
-    @field_validator("full_name", "city", "county", "keyword", "middle")
+    @field_validator("full_name", "city", "county", "keyword", "middle", mode="before")
     @classmethod
     def safe_text(cls, value: str) -> str:
+        if not isinstance(value, str):
+            raise ValueError("Expected text")
         value = unicodedata.normalize("NFKC", value)
         if not all(
             unicodedata.category(char)[0] in "LMN" or char in " .,'’&/-"
@@ -102,7 +108,14 @@ class Search(BaseModel):
         if self.full_name and (len(parts) < 2 or not all(any(c.isalpha() for c in part) for part in (parts[0], parts[-1]))):
             raise ValueError("Enter a first and last name")
         self.validate_ranges()
+        self.validate_profile_selection()
         return self
+
+    def validate_profile_selection(self):
+        if self.handle_provider and not self.handle:
+            raise ValueError("Enter a handle to search a specific publisher")
+        if self.handle_provider == "orcid" and not ORCID_ID.fullmatch(self.handle):
+            raise ValueError("Enter an exact ORCID iD to search ORCID")
 
     def validate_ranges(self):
         if self.middle and not self.middle.isalpha():
@@ -120,6 +133,7 @@ class SparseSearch(BaseModel):
     zip_code: Annotated[str, Field(pattern=r"^(?:[0-9]{5})?$")] = ""
     excluded_aliases: Annotated[tuple[str, ...], Field(max_length=2)] = ()
     mode: Mode = "offline"
+    confirm_public_research: StrictBool = False
 
     @field_validator("city", "county")
     @classmethod
@@ -160,7 +174,6 @@ class SmartSearch(Search):
     first_name: Annotated[str, Field(max_length=40)] = ""
     last_name: Annotated[str, Field(max_length=64)] = ""
     locality: Annotated[str, Field(max_length=100)] = ""
-    handle_provider: Literal["", "github", "dev", "gravatar", "orcid", "wikipedia", "wikidata"] = ""
     excluded_aliases: Annotated[tuple[str, ...], Field(max_length=2)] = ()
     analyst_mode: AnalystMode = "offline"
     allow_remote_analyst: bool = False
@@ -177,8 +190,7 @@ class SmartSearch(Search):
             raise ValueError("Enable OpenRouter explicitly before using the remote analyst")
         if self.full_name and (self.first_name or self.last_name):
             raise ValueError("Enter a full name or its first and last fields")
-        if self.handle_provider and not self.handle:
-            raise ValueError("Enter a handle to search a specific publisher")
+        self.validate_profile_selection()
         if not (self.full_name or self.first_name or self.last_name or self.handle or self.keyword
                 or self.city or self.county or self.state or self.zip_code or self.locality):
             raise ValueError("Enter a query or at least one search filter")
@@ -227,14 +239,15 @@ class SmartSearch(Search):
 
 
 class ResearchRequest(SmartSearch):
-    analyst_mode: AnalystMode = "auto"
+    analyst_mode: AnalystMode = "offline"
     query: Annotated[str, Field(max_length=280)] = ""
 
-    @field_validator("query")
+    @field_validator("query", mode="before")
     @classmethod
     def ordinary_input(cls, value: str) -> str:
-        return " ".join("".join(" " if unicodedata.category(char).startswith("C") else char
-                                for char in unicodedata.normalize("NFKC", value)).split())
+        if not isinstance(value, str) or any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} for char in value):
+            raise ValueError("Remove control characters from the query")
+        return " ".join(unicodedata.normalize("NFKC", value).split())
 
     @model_validator(mode="after")
     def ranges_and_name(self) -> ResearchRequest:
@@ -259,6 +272,8 @@ class ResearchPlan(BaseModel):
     zip_hints: tuple[str, ...] = ()
     angles: tuple[str, ...]
     strategist: Literal["offline", "openai", "ollama", "openrouter"] = "offline"
+    order: tuple[int, ...] = ()
+    schema_sha256: str = ""
 
 
 class Source(BaseModel):
@@ -422,6 +437,7 @@ class Candidate(BaseModel):
     ai_citations: list[AnalystCitation] = Field(default_factory=list)
     next_best_pivots: list[AnalystPivot] = Field(default_factory=list)
     deduction: DeductiveCase | None = None
+    component_id: str = ""
 
 
 class AnalystCitation(BaseModel):

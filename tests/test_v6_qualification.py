@@ -57,7 +57,7 @@ def test_g1_ambiguous_command_can_never_dispatch_without_selection(tmp_path, mon
         assert deterministic_plan(ResearchRequest(query=command))[0].keyword == expected
     token = "k" * 64
     with TestClient(create_app(tmp_path, token, worker_host="testserver"), headers={"X-PublicScope-Internal": token}) as app:
-        preview = app.post("/research-plan", json={"query": "Vance Boca", "mode": "live"}).json()
+        preview = app.post("/research-plan", json={"query": "Vance Boca", "mode": "live", "confirm_public_research": True}).json()
         denied = app.post("/search-stream", json={"run_id": preview["id"], "owner_token": preview["owner_token"]})
         assert denied.status_code == 422 and not app.post("/active-discovery", json={}).json()["run_id"]
     print(f"V6-G1 keyless Boca Raton 12099 ranks before Boca Grande 12071, live blocked until explicit selection; Boynton Beach 12099 direct; handle, LLC, parcel and license drafts; 67 counties; crosswalk {CROSSWALK_SHA256}")

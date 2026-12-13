@@ -70,7 +70,7 @@ def test_research_plan_timeout_discards_late_model_order(monkeypatch):
 
     monkeypatch.setattr(httpx, "AsyncClient", lambda **options:
                         original(**{**options, "transport": httpx.MockTransport(late)}))
-    request = ResearchRequest(query="Alex in Boynton")
+    request = ResearchRequest(query="Alex in Boynton", analyst_mode="auto")
     _, _, fallback = deterministic_plan(request)
     start = monotonic()
     _, _, result = asyncio.run(plan_research(request))
@@ -90,7 +90,7 @@ def test_research_rejects_extra_hop_and_model_pivot_overflow(tmp_path, monkeypat
             attempts.append(task)
         return {"order": [2, 1, 0]}
     monkeypatch.setattr(ai_strategist, "model_json", propose_three)
-    query, place, plan = deterministic_plan(ResearchRequest(query="Alex in Boynton"))
+    query, place, plan = deterministic_plan(ResearchRequest(query="Alex in Boynton", analyst_mode="auto"))
     store = Storage(tmp_path)
     discovery = Discovery(None, store, DISCOVERY_FIXTURE)
     run = asyncio.run(discovery.run(discovery.prepare(query, place=place, research=plan)["id"]))
@@ -201,7 +201,7 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
     discovery = Discovery(None, store, DISCOVERY_FIXTURE)
     progress = []
     async def exercise():
-        query, place, plan = await plan_research(ResearchRequest(query="Alex in Boynton"))
+        query, place, plan = await plan_research(ResearchRequest(query="Alex in Boynton", analyst_mode="auto"))
         assert plan.strategist == ("openai" if api_key else "offline")
         return await discovery.run(discovery.prepare(query, place=place, research=plan)["id"], analyze=analyze,
                                    emit=lambda event, data: progress.append(data["stage"]) if event == "progress" else None)
@@ -260,7 +260,7 @@ def test_openai_model_override_and_safe_plan_fallback(monkeypatch, response):
 
     monkeypatch.setattr(httpx, "AsyncClient", lambda **options:
         original(**{**options, "transport": httpx.MockTransport(provider)}))
-    request = ResearchRequest(query="Alex in Boynton")
+    request = ResearchRequest(query="Alex in Boynton", analyst_mode="auto")
     baseline = deterministic_plan(request)[2]
     _, place, plan = asyncio.run(plan_research(request))
     assert place.fips == "12099"

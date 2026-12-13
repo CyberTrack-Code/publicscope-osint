@@ -20,14 +20,15 @@ from pydantic import ValidationError
 from . import ai_strategist as strategist
 from .deduction import reconstruct
 from .geography import VERSION as GEOGRAPHY_VERSION, Place, locality
-from .models import (DISCOVERY_POLICY, NICKNAME_VERSION, Coverage, EvidenceField, IndexLead, Observation, Record,
+from .models import (DEVELOPER_PROVIDERS, DISCOVERY_POLICY, NICKNAME_VERSION, Coverage, EvidenceField, IndexLead, Observation, Record,
                      ResearchPivot, ResearchPlan, Search, SearchResult, SmartSearch, Source, SparseSearch, folded)
-from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, DiscoveryBatch, batch, brave_policy,
+from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, DiscoveryBatch, batch,
                          county_parcels, courtlistener, devto, github, smart_npi,
                          edgar, gravatar, npi, orange_parcels, orcid, palm_beach_situs,
                          smart_dbpr, smart_dbpr_extracts, smart_fec, smart_parcels,
-                         sparse_brave, sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
+                         sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
 from .resolve import discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
+from .record_policy import public_record
 from .storage import Storage
 from .transport import (DISPATCH, DISPATCH_RETRY, QUEUE, RegistryClient, UpstreamBlocked, UpstreamCapped,
                         UpstreamError, UpstreamNotFound, UpstreamRateLimited)
@@ -246,10 +247,16 @@ class Discovery:
                 permissions[COUNTY_LAYERS[place.fips].provider] = "Locality, name or keyword, and admitted parcel IDs"
             if query.handle_provider:
                 permissions = {query.handle_provider: "Exact public identifier from the selected publisher"}
+        selected = getattr(query, "handle_provider", "")
+        permissions = {key: value for key, value in permissions.items()
+                       if key != "brave" and (key not in DEVELOPER_PROVIDERS or key == selected)
+                       and (place.fips or key != "parcel")}
         return {"id": run.id, "variants": query.variants(), "city": place.name, "county": place.county, "state": place.state,
                 "county_fips": place.fips, "zip_code": place.zip_code, "geography": GEOGRAPHY_VERSION,
                 "neighborhood": place.neighborhood,
                 "nicknames": NICKNAME_VERSION, "policy": DISCOVERY_POLICY, "research": research,
+                "selected_profile_provider": selected,
+                "developer_choices": strategist.developer_choices(query, research) if isinstance(query, SmartSearch) else [],
                 "preview_bounds": {"hops": 3, "pivots_per_followup": 2, "requests": 40},
                 "recipients": [{"provider": DISCOVERY_SOURCES[key][0], "fields": value}
                                for key, value in permissions.items()] if query.mode == "live" else []}
@@ -302,6 +309,11 @@ class Discovery:
         queue = deque()
         counts = Counter()
         for job in jobs:
+            selected = getattr(run.query, "handle_provider", "")
+            if job.provider == "brave" or (selected and selected != job.provider) or (
+                    job.provider in DEVELOPER_PROVIDERS and not selected
+                    and (isinstance(run.query, SmartSearch) or run.query.mode == "live")):
+                continue
             if len(queue) < 48 and counts[job.provider] < 12:
                 queue.append(job)
                 counts[job.provider] += 1
@@ -339,7 +351,10 @@ class Discovery:
                     job = pending.pop(task)
                     result = task.result()
                     rows = [row for row in result.observations if (row.record.source.kind == "synthetic fixture") ==
-                            (run.query.mode == "offline")][:MAX_ROWS - run.admitted]
+                            (run.query.mode == "offline")]
+                    if run.query.mode == "live" or run.research:
+                        rows = [replace(row, record=record) for row in rows if (record := public_record(row.record, run.as_of))]
+                    rows = rows[:MAX_ROWS - run.admitted]
                     run.admitted += len(rows)
                     accepted.extend(rows)
                     run.leads.extend(result.leads)
@@ -387,7 +402,13 @@ class Discovery:
 
     def _smart_jobs(self, run):
         query, place = run.query, run.place
-        jobs = [Job("parcel", lambda: smart_parcels(self.client, query, place, pages=1 if run.research else 2))]
+        if query.handle_provider:
+            return [self._direct_job(query, query.handle_provider)]
+        jobs = []
+        if not (query.given or query.surname or query.keyword or place.scoped):
+            return jobs
+        if place.fips:
+            jobs.append(Job("parcel", lambda: smart_parcels(self.client, query, place, pages=1 if run.research else 2)))
         if place.fips == "12095" and query.keyword and not (query.given or query.surname or query.handle):
             jobs.insert(0, Job("orange-parcel", lambda: orange_parcels(self.client, query, place)))
         if place.fips in COUNTY_LAYERS:
@@ -397,10 +418,6 @@ class Discovery:
             jobs.append(Job("dbpr", lambda: smart_dbpr(self.client, query, place, *files[0])))
         else:
             self._coverage_event(run, "dbpr", "manual", "Official license verification is available.")
-        if query.handle:
-            jobs.extend(self._direct_job(query, provider) for provider in ("github", "dev", "gravatar", "wikipedia", "wikidata"))
-            if len(query.handle) == 19 and query.handle.count("-") == 3:
-                jobs.append(self._direct_job(query, "orcid"))
         for filename, specialty in files[1:]:
             jobs.append(Job("dbpr", lambda filename=filename, specialty=specialty:
                             smart_dbpr(self.client, query, place, filename, specialty)))
@@ -415,28 +432,11 @@ class Discovery:
         if query.handle_provider:
             return [self._direct_job(query, query.handle_provider)]
         jobs = self._smart_jobs(run)
-        if query.person and not query.handle:
-            jobs.extend(self._direct_job(query, provider) for provider in ("github", "orcid", "wikipedia", "wikidata", "court"))
-            if not query.keyword:
-                jobs.append(self._direct_job(query, "sec"))
-        elif query.keyword and not query.handle:
-            jobs.extend(self._direct_job(query, provider) for provider in ("wikipedia", "wikidata", "court"))
-        elif query.given or query.surname:
-            jobs.append(self._direct_job(query, "orcid", partial=True))
-        if run.research.alternate_surname:
+        if run.research.alternate_surname and place.fips:
             other = query.model_copy(update={"first_name": "", "last_name": run.research.alternate_surname, "excluded_aliases": ()})
             jobs.append(Job("parcel", lambda: smart_parcels(self.client, other, place, pages=1)))
             if place.fips in COUNTY_LAYERS:
                 jobs.append(Job(COUNTY_LAYERS[place.fips].provider, lambda: county_parcels(self.client, other, place)))
-        if brave_policy(run.as_of) == "ok":
-            subject = run.research.subject or place.name or place.county
-            city = place.name if run.research.subject else ""
-            jobs.append(Job("brave", lambda: sparse_brave(self.client, subject, city, run.as_of, hop=1)))
-            if place.name:
-                local_news = "wlrn.org" if place.fips in {"12099", "12011", "12086", "12087"} else "wusf.org"
-                jobs.append(Job("brave", lambda: sparse_brave(self.client, subject, city, run.as_of, hop=1, site=local_news)))
-        else:
-            self._coverage_event(run, "brave", brave_policy(run.as_of), "Manual searches are available.")
         angles = {"Property": strategist.PROPERTY, "Licenses and identifiers": strategist.LICENSES,
                   "Corporations": strategist.BUSINESS, "Campaign finance": strategist.FINANCE, "Open indexes": strategist.PROFILES}
         priorities = {angle: index for index, angle in enumerate(run.research.angles)}
@@ -450,7 +450,7 @@ class Discovery:
         query = SmartSearch.model_validate({**option.pivot.query, "mode": "live"})
         place = locality(query)
         if option.kind == "name":
-            providers = ("github", "orcid") if hop == 2 else ("court", "wikipedia")
+            providers = ("court",)
             base = [self._direct_job(query, provider) for provider in providers]
         elif option.kind == "handle":
             base = [self._direct_job(query, option.publisher)]
@@ -500,6 +500,7 @@ class Discovery:
                 remaining = seen | {option.signature for option in offered}
                 offered.extend(strategist.pivot_options(run.query, run.place, seeds, hop, remaining, dispatched=run.seen))
             offered = [option for option in offered if option.kind != "name" or option.parent.record.key not in blocked]
+            offered = [option for option in offered if option.publisher not in DEVELOPER_PROVIDERS]
             offline_query = run.query.model_copy(update={"analyst_mode": "offline"})
             chosen = await self._model_step(run, lambda: strategist.choose_pivots(run.query, offered),
                                             lambda: strategist.choose_pivots(offline_query, offered), until=until)
@@ -519,7 +520,7 @@ class Discovery:
                     caps[key] = min(caps.get(key, 100), option.pivot.score)
                 rows = [replace(row, pivot_ceiling=caps.get(row.parent, 0)) for row in rows]
             before = set(candidates)
-            self._admit(candidates, rows)
+            self._admit(candidates, rows, run.duplicates)
             # A parallel source may be capped or return the seed again. Untried admitted
             # seeds can still supply a final bounded comparison.
             current = [row for key, row in candidates.items() if key not in before] or seeds
@@ -561,6 +562,8 @@ class Discovery:
         groups: dict[str, list[Observation]] = {}
         for record in self.classic:
             provider = providers.get(record.source.provider, "index")
+            if provider in DEVELOPER_PROVIDERS and query.handle_provider != provider:
+                continue
             if query.handle_provider and provider != query.handle_provider:
                 continue
             role = "practice" if provider == "npi" else "fixture record"
@@ -705,7 +708,7 @@ class Discovery:
             research_options = []
             if run.research and not run.query.handle_provider:
                 research_options = await self._research_pivots(run, seeds, candidates, fixture, blocked)
-            elif not run.research:
+            elif not run.research and not getattr(run.query, "handle_provider", ""):
                 h2 = self.replay.jobs(run, fixture, 2, {row.record.key for row in frontier}) if offline else [
                     self._provider_job(provider, seed) for seed in frontier for provider in
                     (*H2, "dev") if provider != "dev" or seed.handle_link and seed.handle_link[0] == "dev"]
@@ -716,19 +719,12 @@ class Discovery:
                         explicit = await self._phase(run, 2, direct_jobs)
                         for row in explicit:
                             if len(candidates) < MAX_ROWS and self._smart_match(run.query, run.place, row):
-                                candidates.setdefault(row.record.key, row)
-                if not offline and (frontier or smart):
-                    if brave_policy(run.as_of) == "ok":
-                        terms = (run.query.person or run.query.handle or run.query.given or run.query.surname or run.query.keyword
-                                 if smart else frontier[0].record.name)
-                        h2.insert(0, Job("brave", lambda: sparse_brave(self.client, terms, run.place.name, run.as_of)))
-                    else:
-                        self._coverage_event(run, "brave", brave_policy(run.as_of), "Manual search is available.")
+                                self._admit_observation(candidates, row, run.duplicates)
                 corroboration = await self._phase(run, 2, h2)
-                self._admit(candidates, corroboration)
+                self._admit(candidates, corroboration, run.duplicates)
                 parents = self._h3_frontier(candidates, seed_order)
                 h3 = self.replay.jobs(run, fixture, 3, {row.record.key for row in parents}) if offline else self._expand_jobs(parents)
-                self._admit(candidates, await self._phase(run, 3, h3))
+                self._admit(candidates, await self._phase(run, 3, h3), run.duplicates)
             run.leads.clear()
             run.stage = "Resolve"
             run.progress_event()
@@ -741,6 +737,13 @@ class Discovery:
                       "corroborated" if any(card.status == "corroborated" for card, _ in cards) else "provisional")
             self._coverage_event(run, "index", "manual", "Open the previewed search terms in your browser.")
             if smart:
+                for provider, detail in (
+                    ("clerk-directory", "Choose the county for deeds, mortgages, public marriage indexes and eligible civil or traffic dockets."),
+                    ("dbpr-directory", "Official public real estate, contractor, cosmetology and trade records."),
+                    ("fdacs-security", "Official Chapter 493 private security licensing."),
+                    ("sunbiz-officer", "Official corporation and LLC officer or registered agent lookup."),
+                ):
+                    self._coverage_event(run, provider, "manual", detail)
                 if run.place.fips in COUNTY_PORTALS:
                     self._coverage_event(run, f"county-{run.place.fips}", "manual", "Official county property portal.")
                 elif run.place.fips:
@@ -810,9 +813,23 @@ class Discovery:
         return sorted(parents, key=lambda row: (seed_order.get(row.parent, len(seed_order)), row.record.key))[:2]
 
     @staticmethod
-    def _admit(candidates, rows):
+    def _admit_observation(candidates, row, duplicates):
+        if row.record.key in candidates:
+            return
+        if row.lineage and (row.hop < 3 or row.standalone):
+            original = next((peer for peer in candidates.values()
+                             if peer.lineage == row.lineage and (peer.hop < 3 or peer.standalone)), None)
+            if original is not None:
+                duplicates.setdefault(original.record.key, []).append(row)
+                return
+        candidates[row.record.key] = row
+
+    @staticmethod
+    def _admit(candidates, rows, duplicates=None):
+        if duplicates is None:
+            duplicates = {}
         for row in sorted(rows, key=lambda item: (item.parent or "", item.record.source.provider, item.record.key)):
             if len(candidates) < MAX_ROWS and (parent := candidates.get(row.parent)):
                 # Destination permission is intersected with the entire derivation path.
                 if parent.egress and (parent.export or not row.export):
-                    candidates.setdefault(row.record.key, row)
+                    Discovery._admit_observation(candidates, row, duplicates)

@@ -58,10 +58,10 @@ test("the V6 implementation council consumes only its four exact rounds", () => 
 
 test("public-index shortcuts are manually opened with fixed sites and quoted preview terms", () => {
   const links = indexShortcuts('Taylor O\'River" site:unsafe.invalid', "Boca Raton");
-  assert.equal(links.length, 13);
+  assert.equal(links.length, 12);
   assert.deepEqual(links.map(link => link.label), ["Local news", "South Florida local news", "Sunbiz business search",
     "County clerk directory", "County recorded documents", "LinkedIn", "Instagram", "X",
-    "Facebook", "YouTube", "GitHub", "TikTok", "Reddit"]);
+    "Facebook", "YouTube", "TikTok", "Reddit"]);
   for (const link of links) {
     const url = new URL(link.url);
     assert.equal(url.origin, "https://duckduckgo.com");

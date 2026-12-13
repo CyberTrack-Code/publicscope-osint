@@ -32,12 +32,18 @@ export function socialLinks(handle, name, city, state) {
 
 const indexSites = [
   ["LinkedIn", "linkedin.com"], ["Instagram", "instagram.com"], ["X", "x.com"],
-  ["Facebook", "facebook.com"], ["YouTube", "youtube.com"], ["GitHub", "github.com"],
+  ["Facebook", "facebook.com"], ["YouTube", "youtube.com"],
   ["TikTok", "tiktok.com"], ["Reddit", "reddit.com"],
 ];
 
+export function socialShortcuts(name, handle, city) {
+  return indexShortcuts(name || (handle ? "@" + handle.replace(/^@/, "") : ""), city)
+    .filter(link => indexSites.some(([platform]) => link.label === platform));
+}
+
 export function indexShortcuts(name, city, county = "") {
-  const phrase = value => value.normalize("NFKC").replace(/[^\p{L}\p{M}\p{N} .,'’&/-]/gu, " ")
+  const phrase = value => value.normalize("NFKC").replace(/\b(?:site|inurl|intitle|filetype|related|cache):\S*/gi, " ")
+    .replace(/[^\p{L}\p{M}\p{N} .,'’&/-]/gu, " ")
     .trim().split(/\s+/).filter(Boolean).join(" ");
   const subject = (/^@[a-z\d][a-z\d._-]{0,38}$/i.test(name) ? name : phrase(name)) || phrase(city || county);
   const locality = phrase(city || county);
