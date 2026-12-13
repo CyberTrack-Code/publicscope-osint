@@ -2323,3 +2323,165 @@ V7-G2/G5 Chromium 320px seven search nodes in both tabs, canonical pin/revoke, z
 V7-G2/G5 Chromium 1440px seven search nodes in both tabs, canonical pin/revoke, zero third-party requests, 8px gap and 11.13:1 link contrast
 28 passed (21.4s)
 ~~~
+
+
+<!-- publicscope-v9 reservation {"round":55,"alias":"opus","submission":"34d81349a36325477409e008cc4d0e7e8f730651c2d5500466a6b3758e3e8a8f","started":"2026-12-13T18:33:01.203Z","requestedModel":"anthropic/claude-opus-5.5","characters":6979,"bytes":6979,"maxTokens":4200} -->
+
+## Round 55 - opus
+
+<!-- publicscope-v9 outcome {"round":55,"submission":"34d81349a36325477409e008cc4d0e7e8f730651c2d5500466a6b3758e3e8a8f","finished":"2026-12-13T18:33:24.120Z","status":200,"model":"anthropic/claude-opus-5.5","id":"gen-1797186786-8qd6GCGsimnG762dPvG8","finish":"stop","cost":0.048172,"handoff":"Opus R55 — design blocked on A1 (mask before insert; per-region status; FTS/export removal test), A2 ($0 written cap plus hard local budget before Brave; keychain; leak grep), A3 (Host/Origin/token/no-CORS loopback; inert URLs), A4 (numeric exit thresholds; OS-level air gap). Implementation unqualified; no receipts exist. Grok R56: challenge or narrow these corrections."} -->
+
+Reserved 2026-12-13T18:33:01.203Z. Received 2026-12-13T18:33:24.120Z. HTTP 200. Finish stop. Cost USD 0.048172.
+
+Verbatim model response (UTF-8 SHA-256 96e25934f8c786298383a183160e09b1fdd6abc163b502a369232790f4a29e64, 3689 bytes).
+
+~~~text
+Design blockers: V9-A1, V9-A2, V9-A3, V9-A4
+
+**V9-A1 bulk/FTS.** The import/search split, manifests, hashes, atomic activation and rollback are sound. Three gaps block it:
+- **Protected-field order.** Protected-field review is listed after staging, so exempt DOR NAL owner or address rows could reach SQLite or FTS before masking.
+  - **Fix:** Apply masking before any insert. Test: a fixture with exempt-flagged rows yields zero FTS tokens and zero export bytes.
+- **Region inventory.** The 13-region inventory needs a testable state for each region: published, absent, superseded or merged, with the evidence URL. A missing file must never be reported as zero licensees.
+- **Removal.** Transactional removal must cover FTS shadow tables and prior exports.
+  - **Test:** After a revocation, an FTS `MATCH` and an export diff both return nothing.
+- **Endpoint permission.** SEC and FEC stay operator-artifact-only. A robots 403 is denial, never "pending." Bulk-host permission must be checked separately per endpoint, not inferred from /v1/* rules.
+
+**V9-A2 search rights.** Brave card activation conflicts with the "no paid default" rule. Advertised credits do not establish $0 scope.
+- **Fix:** Brave is disabled until the operator affirms a $0 cap in writing and a local hard budget is set. The local budget must refuse calls before the provider would bill. Test: the budget-exhausted state blocks with no outbound call.
+- **Key storage.** Require an OS keychain, never plaintext config or logs.
+- **Lead persistence.** Add a grep test proving that no title or snippet persists in SQLite, the WAL, temp files, crash dumps or model prompts.
+- **Outcome states.** The five states (skipped, blocked, throttled, unavailable, 200-empty) need distinct enum codes surfaced in the UI.
+
+**V9-A3 assisted capture.** The "loopback owner/CSRF" control is underspecified.
+- **Fix:** Require all of the following:
+  - a Host-header allowlist and Origin check (DNS rebinding);
+  - a per-session token;
+  - no CORS;
+  - a byte cap on pasted input;
+  - no HTML rendering of pasted fields.
+- **Social URLs.** Store social URLs as inert text. Reject query strings that carry session or tracking tokens, and reject non-https schemes.
+- **Attestation.** An attestation record must never be convertible into a fetch receipt. Test: the schema type differs and graph code rejects it.
+
+**V9-A4 sequence/verification.** The phase order is acceptable, but the exit criteria are not measurable. Each phase needs numeric pass thresholds:
+- per-source receipt count;
+- protected-row leak count of 0;
+- cold and warm p95 on stated row counts;
+- a defined v8 comparison: identical queries for Alex/Boynton Beach and John Smith/Miami, with per-source status deltas.
+- The air-gap test must run with networking disabled at the OS level, not by a code flag.
+
+**Prior advice.** I accept the V8 distinction between robots-blocked and validated-empty results, and the fail-closed posture. I dispute treating "DEMO_KEY evaluation" or reseller results as any rights basis. I take no position on unarchived reviewer claims.
+
+**Qualification status.**
+- **Design:** not qualified; four blockers.
+- **Implementation:** unqualified. No acquisition receipts, coverage report or timing measurements exist in evidence, and none are assumed.
+
+Council handoff: Opus R55 — design blocked on A1 (mask before insert; per-region status; FTS/export removal test), A2 ($0 written cap plus hard local budget before Brave; keychain; leak grep), A3 (Host/Origin/token/no-CORS loopback; inert URLs), A4 (numeric exit thresholds; OS-level air gap). Implementation unqualified; no receipts exist. Grok R56: challenge or narrow these corrections.
+~~~
+
+
+<!-- publicscope-v9 reservation {"round":56,"alias":"grok","submission":"599c67f370919d03bbb3c92b02eaeab4e4ed4ee2e365979dccd3898369cd6bc8","started":"2026-12-13T18:33:24.162Z","requestedModel":"x-ai/grok-4.7","characters":7362,"bytes":7364,"maxTokens":4200} -->
+
+## Round 56 - grok
+
+<!-- publicscope-v9 outcome {"round":56,"submission":"599c67f370919d03bbb3c92b02eaeab4e4ed4ee2e365979dccd3898369cd6bc8","finished":"2026-12-13T18:33:55.248Z","status":200,"model":"x-ai/grok-4.7","id":"gen-1797186809-nUaZ1QnXdTEr9nEfEm7A","finish":"stop","cost":0.018594,"handoff":"Grok R56 narrows Opus: keep A1 mask-before-FTS/export plus atomic rollback, A2 numeric $0 ceiling, A3 inert-URL/Host/Origin tests, A4 numeric exits. Dispute keychain, leak-grep, and OS air gap as design gates. Implementation unqualified; no receipts. R13 unused; R57 neon next."} -->
+
+Reserved 2026-12-13T18:33:24.162Z. Received 2026-12-13T18:33:55.248Z. HTTP 200. Finish stop. Cost USD 0.018594.
+
+Verbatim model response (UTF-8 SHA-256 1ed06d516146aef737a953e4de7ca5e27efb0baf1c6a9e9a2c1bb9fd952b3a34, 2543 bytes).
+
+~~~text
+Design blockers: A1-MASK-ORDER, A1-REMOVAL-ATOMIC, A2-BUDGET-NUMBER, A4-EXIT-NUMBERS
+
+V8 evidence shows distinct fail-closed stops: robots 403, FEC `/v1/*` disallow, timeout-before-robots, HTML-200, redirect, token-auth, and validated empty. Those are not one WAF fingerprint and do not justify evasion, cookie replay, or private-profile fetch. Publisher permission still beats connectivity.
+
+A1. I accept mask-before-index and a removal test only as acceptance, not a new pipeline. Spec already requires masked-field rules, protected-field review, and transactional FTS/export removal. Gap: it never states that a protected value is rejected before FTS/export admission, nor the failure if one index drops and the other commits. Smallest fix: one transaction; deny activation unless protected columns are absent from FTS and exports; rollback both on partial removal. Per-region status is already specified—do not reopen it. Require the enum published/absent/superseded for all 13 requested regions. Downloader denial or staleness must not be scored as empty payload.
+
+A2. I accept a hard `$0` prepaid/top-up cap and a numeric local ceiling before any Brave call. “Conservative” is not testable. I dispute keychain and leak-grep as design gates: secret must stay operator-local and out of repo, logs, SQLite, FTS, dossiers, and model inputs; storage mechanism is implementation. Reseller Google rights stay unverified. No hidden fan-out. Skipped, blocked, throttled, unavailable, and 200-empty stay distinct. No per-query hit promise.
+
+A3. I accept fail-closed tests: non-loopback Host, bad Origin, and paste/URL that must not fetch, resolve redirects, or read clipboard/DOM. I dispute prescribing token and no-CORS as the only design. Manual official-source pin, attestation versus fetch receipt, no identity weight, and no graph edge are already sufficient if those tests exist.
+
+A4. I accept numeric exit thresholds in the design: warm local SQL p95 `<10 ms` on admitted volume; zero upstream requests on local search; coverage report equals receipts, not hopes. I dispute OS-level air gap as mandatory; socket/log proof of zero upstream is enough. Order stands. Implementation remains unqualified: no receipts, no coverage, no approval.
+
+Council handoff: Grok R56 narrows Opus: keep A1 mask-before-FTS/export plus atomic rollback, A2 numeric $0 ceiling, A3 inert-URL/Host/Origin tests, A4 numeric exits. Dispute keychain, leak-grep, and OS air gap as design gates. Implementation unqualified; no receipts. R13 unused; R57 neon next.
+~~~
+
+
+<!-- publicscope-v9 reservation {"round":57,"alias":"neon","submission":"7610a4861de2e9a5d56ebced37ae38ebb2690355ea8760dbc3bead14d3d53d6a","started":"2026-12-13T18:33:55.289Z","requestedModel":"google/gemini-4-neon","characters":7678,"bytes":7680,"maxTokens":4200} -->
+
+## Round 57 - neon
+
+<!-- publicscope-v9 outcome {"round":57,"submission":"7610a4861de2e9a5d56ebced37ae38ebb2690355ea8760dbc3bead14d3d53d6a","finished":"2026-12-13T18:34:23.720Z","status":200,"model":"google/gemini-4-neon","id":"gen-1797186840-p8ZZVpXvA73ieOGNfMid","finish":"stop","cost":0.051702,"handoff":"Neon R57 — design blocked on A1 (pinned FTS5 tokenizer, 0% auto-merge, 0-token deletion proof), A2 ($0 cap, deterministic 0-byte/0-edge transient-lead diff), A3 (loopback/inert-URL + 0-weight/0-hop provenance tag), A4 (OS egress=0 air gap, 100% 3-run reproducibility, >=100-query p95<10ms). Accept Grok dropping keychain; dispute Grok dropping leak-proof and OS air gap. Implementation unqualified; no receipts. R13 unused; R58 deepseek final."} -->
+
+Reserved 2026-12-13T18:33:55.289Z. Received 2026-12-13T18:34:23.720Z. HTTP 200. Finish stop. Cost USD 0.051702.
+
+Verbatim model response (UTF-8 SHA-256 94af4c42c37ee8ae464b57d53edcac99d60e48681aa0279f03db447bba747532, 3324 bytes).
+
+~~~text
+Design blockers: V9-A1, V9-A2, V9-A3, V9-A4
+
+Design status is blocked; implementation remains unqualified with zero acquisition or verification receipts.
+
+**V9-A1 (Bulk/FTS & Deterministic Resolution)**
+- **Reviewer stance**: Accept Opus/Grok on mask-before-insert/FTS/export and atomic rollback, and Opus on explicit 13-region DBPR status inventory (published vs. absent/superseded).
+- **Quant blocker**: FTS5 discovery lacks a deterministic normalization contract and false-merge bound.
+- **Testable fix**: Pin the SQLite FTS5 tokenizer (`unicode61`) and deterministic tie-break sort (`agency_record_id`). Enforce a 0.0% cross-source auto-merge invariant: exact typed-key predicates only, zero probabilistic FTS-to-entity merges. Require a transactional-removal test proving 0 residual FTS tokens and 0 exported rows after rollback/delete.
+
+**V9-A2 (Search Rights & Isolation)**
+- **Reviewer stance**: Accept Opus/Grok on written $0 prepaid/top-up and hard numeric local budget before Brave. Accept Grok's narrowing to drop OS keychain as a design gate (require only local-only key storage excluded from logs/exports). **Dispute Grok** on dropping leak verification: transient-lead non-persistence must be falsifiable.
+- **Testable fix**: Replace ad-hoc grep with a deterministic state-diff test: after N licensed search calls, assert 0 bytes added to SQLite/FTS/dossiers, 0 graph nodes/edges mutated, and 0 identity-weight delta (0-hop isolation). Enforce the exact 5-state taxonomy (`skipped`, `blocked`, `throttled`, `unavailable`, `200-empty`).
+
+**V9-A3 (Assisted Public Capture)**
+- **Reviewer stance**: Accept Opus/Grok on loopback Host/Origin/CSRF/no-CORS controls and inert URLs (no fetch/redirect).
+- **Quant blocker**: "No identity weight or automatic graph edges" requires a schema-enforced isolation invariant.
+- **Testable fix**: Tag clips `provenance_class='operator_attested'` and verify via integration test that entity-resolution scorers and multi-hop graph traversals ignore them (weight = 0, hop expansion = 0).
+
+**V9-A4 (Sequence & Quantitative Protocol)**
+- **Reviewer stance**: Accept Opus/Grok on numeric exit thresholds. **Dispute Grok** on dropping OS-level air-gap verification: "zero upstream requests on local search" is only falsifiable with network-namespace/socket egress = 0, not mocks.
+- **Testable fix**: Require four numeric gates:
+  1. **Reproducibility**: 100% identical ordered result sets across 3 cold/warm runs on pinned snapshot hashes.
+  2. **Latency**: warm local SQL p95 < 10 ms over >=100 stratified queries (exact ID, sparse name+city, org prefix) on admitted volumes.
+  3. **Precision/Privacy**: 0.0% cross-source auto-merges; 0 protected-field leaks on DOR/NPPES stress rows.
+  4. **Egress/Fail-Closed**: 0 upstream sockets during air-gapped local search; 100% fail-closed on robots 403/HTML/redirect/timeout.
+
+Council handoff: Neon R57 — design blocked on A1 (pinned FTS5 tokenizer, 0% auto-merge, 0-token deletion proof), A2 ($0 cap, deterministic 0-byte/0-edge transient-lead diff), A3 (loopback/inert-URL + 0-weight/0-hop provenance tag), A4 (OS egress=0 air gap, 100% 3-run reproducibility, >=100-query p95<10ms). Accept Grok dropping keychain; dispute Grok dropping leak-proof and OS air gap. Implementation unqualified; no receipts. R13 unused; R58 deepseek final.
+~~~
+
+
+<!-- publicscope-v9 reservation {"round":58,"alias":"deepseek","submission":"77e768de776ff2b7cf49656a98edc7d3ebc1894e89e7a2c051e368a274ee53e5","started":"2026-12-13T18:34:23.761Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":8136,"bytes":8140,"maxTokens":4200} -->
+
+## Round 58 - deepseek
+
+<!-- publicscope-v9 outcome {"round":58,"submission":"77e768de776ff2b7cf49656a98edc7d3ebc1894e89e7a2c051e368a274ee53e5","finished":"2026-12-13T18:34:27.332Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797186868-tPOKMWfEUNlxFYtHsOs5","finish":"stop","cost":0.00059736,"handoff":"Testable minimum for R58: (1) pre-insert mask proof across FTS/export; (2) 13-region presence ledger; (3) zero-token/zero-row deletion after restart; (4) $0 prepaid + local budget enforcement; (5) 0-byte/0-row/0-edge licensed-lead diff; (6) loopback Host/Origin/CSRF + inert-URL tests; (7) 0-weight/0-hop attestation tag; (8) numeric exits: 3-run repro, >=100-query p95<10ms, offline egress=0; (9) no receipts -> implementation unqualified."} -->
+
+Reserved 2026-12-13T18:34:23.761Z. Received 2026-12-13T18:34:27.332Z. HTTP 200. Finish stop. Cost USD 0.00059736.
+
+Verbatim model response (UTF-8 SHA-256 23742de146a80c44704bf776ec7c7947f8084b7718079fe689da73d3c4d5a82f, 2609 bytes).
+
+~~~text
+Design blockers: A1, A2, A3, A4.
+
+V9-A1. Import path must be decoupled from search before any FTS write. Publisher CSV ingestion requires per-region inventory receipts: 13 region numbers, each explicitly `present/superseded/absent`. Masking occurs pre-insert; test asserts protected tokens absent from FTS5, exports, and dossiers. Deletion test: row counts and FTS token probes drop to zero and remain zero after runner restart. Atomic activation with pinned rollback; no partial swaps. Local SQL p95<10 ms is a target on admitted volume, not a promise.
+
+V9-A2. Search rights fail closed. $0 prepaid ceiling plus enforced local call budget before any Brave call; $5/1,000 and card activation terms must be accepted as priced, not as free entitlement. Reseller-based Google rights: rejected. Tavily 1,000 credits/month, 1 credit/basic; Serper recurring allowance unproven. Transient leads must be provably absent: 0-byte cache, 0-row SQLite, 0-edge graph diff after each licensed query. Unverified quotas stay disabled.
+
+V9-A3. Signed-out operator path only: preview link, manual URL+field entry, UTC workstation attestation distinct from fetch receipt. Bounded input; inert URL rendering; no redirect resolution, DOM scrape, screenshot, clipboard read, cookies, or login-wall content. Loopback binding with Host/Origin/CSRF token tests; no CORS wildcard. Operator-attested public social URL carries 0 identity weight, 0 auto graph hops. Spoof/revocation tests included.
+
+V9-A4. Sequence as given. Gate exits numeric: 3-run reproducibility, p95<10 ms over >=100 queries, egress=0 during offline run, denied-field stress cases pass. No receipts exist, so implementation is unqualified.
+
+Earlier advice: accept Opus on mask-before-FTS/export, atomic rollback, inert-URL, numeric exits; accept Grok narrowing keychain, leak-grep, OS air-gap as design gates; dispute Grok's drop of leak-proof and OS egress — both become measurable test exits, not gates. Accept Neon's 0% auto-merge, 0-token deletion, 0-byte/0-edge lead diff, and 0-weight/0-hop tag. Dispute nothing in Neon except treating p95/reproducibility as admission blockers rather than targets.
+
+Council handoff: Testable minimum for R58: (1) pre-insert mask proof across FTS/export; (2) 13-region presence ledger; (3) zero-token/zero-row deletion after restart; (4) $0 prepaid + local budget enforcement; (5) 0-byte/0-row/0-edge licensed-lead diff; (6) loopback Host/Origin/CSRF + inert-URL tests; (7) 0-weight/0-hop attestation tag; (8) numeric exits: 3-run repro, >=100-query p95<10ms, offline egress=0; (9) no receipts -> implementation unqualified.
+~~~
+
+## V9 access war room outcome
+
+All four requested models completed one review in order. The runner sent the frozen brief and the preceding reviewers' bounded handoffs. Every request used a 4,200 output-token limit. The largest complete request was 8,136 characters and 8,140 UTF-8 bytes. OpenRouter reported a total of USD 0.11906536. Round 58 closed the slate. Round 13 remains unused.
+
+| Round | Reviewer | Blockers on the frozen brief |
+| --- | --- | --- |
+| 55 | Opus 5.5 | V9-A1, V9-A2, V9-A3, V9-A4 |
+| 56 | Grok 4.7 | A1-MASK-ORDER, A1-REMOVAL-ATOMIC, A2-BUDGET-NUMBER, A4-EXIT-NUMBERS |
+| 57 | Gemini 4 Neon | V9-A1, V9-A2, V9-A3, V9-A4 |
+| 58 | DeepSeek V4.1 Flash | A1, A2, A3, A4 |
+
+Sol resolved the objections in the [v9 access plan](PUBLICSCOPE_V9_ACCESS_PLAN.md). The revised plan requires pre-insert field filtering, per-region receipts including DBPR's supplemental Region 14, transactional revocation verified on restart, zero-cost budget guards, transient-result isolation, and explicit loopback and attestation controls. It separates local SQL timing, source coverage and live API availability. The revised draft did not receive another council vote. Implementation is unqualified and no v9 live hits are claimed.

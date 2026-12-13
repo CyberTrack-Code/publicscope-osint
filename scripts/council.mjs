@@ -1,157 +1,151 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { v7Council, v7Packet, v7QualificationOf, v7RoundPlan } from "./council-policy.mjs";
+import { v9Council, v9Packet, v9RoundPlan } from "./council-policy.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const root = fs.realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const history = path.join(root, "DEBATE_LOG.md");
-const journal = path.join(root, ".runtime", "council-v7-architecture");
-const blueprint = path.join(root, "PUBLICSCOPE_V7_MASTERPLAN.md");
-const responseTokenLimit = v7Council.maxTokens;
+const plan = path.join(root, "PUBLICSCOPE_V9_ACCESS_PLAN.md");
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 
-function receiptPath(round) {
-  return path.join(journal, `round-${round}`, "receipt.json");
+function appendLog(value) {
+  const fd = fs.openSync(history, "a");
+  try {
+    fs.writeFileSync(fd, value, "utf8");
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function marker(kind, data) {
+  return `<!-- publicscope-v9 ${kind} ${JSON.stringify(data)} -->`;
+}
+
+function ledger(log, kind) {
+  const entries = [...log.matchAll(new RegExp(`^<!-- publicscope-v9 ${kind} (.+) -->\\r?$`, "gm"))]
+    .map(match => JSON.parse(match[1]));
+  for (const entry of entries) v9RoundPlan(entry.round);
+  const byRound = new Map(entries.map(entry => [entry.round, entry]));
+  if (byRound.size !== entries.length) throw new Error(`Duplicate V9 ${kind} in the ledger.`);
+  return byRound;
 }
 
 function fenced(content) {
-  const fence = "~".repeat(Math.max(3, ...[...content.matchAll(/~{3,}/g)].map(match => match[0].length + 1)));
+  // JSON encoding preserves exact bytes when literal text would break Markdown or diff checks.
+  if (/\r|[ \t]+(?:\n|$)|<!-- publicscope-v9/i.test(content)) {
+    return `~~~json\n${JSON.stringify(content)}\n~~~\n`;
+  }
+  const length = Math.max(3, ...[...content.matchAll(/~{3,}/g)].map(match => match[0].length + 1));
+  const fence = "~".repeat(length);
   return `${fence}text\n${content}\n${fence}\n`;
 }
 
-function archiveReceipt(receipt) {
-  const { round, alias, pass, blueprintSha256, requestedModel, content } = receipt;
-  const sha = sha256(content ?? "");
-  const verdict = receipt.score === null ? "No accepted verdict." :
-    `Score ${receipt.score} / 10. Mandatory blockers ${receipt.blockers.join(", ") || "none"}.`;
-  const response = typeof content !== "string" ? "" :
-    `\nVerbatim response (UTF-8 SHA-256 ${sha}, ${Buffer.byteLength(content)} bytes).\n\n` +
-    fenced(content);
-  fs.appendFileSync(history, `\n\n## Round ${round} - ${alias}\n\n` +
-    `<!-- publicscope-v7 round=${round} submission=${receipt.submissionSha256} -->\n\n` +
-    `V7 architecture pass ${pass}. Blueprint SHA-256 ${blueprintSha256}.\n\n` +
-    `Reserved ${receipt.started} for ${requestedModel}. Submission ${receipt.characters} characters, ` +
-    `${receipt.bytes} UTF-8 bytes. Request SHA-256 ${receipt.submissionSha256}. Output budget ${responseTokenLimit}.\n\n` +
-    `Received ${receipt.finished}. HTTP ${receipt.status ?? "unavailable"}. Response ID ${receipt.id ?? "unavailable"}. ` +
-    `Returned model ${receipt.model ?? "unavailable"}. Finish ${receipt.finishReason ?? "unavailable"}. ` +
-    `Cost USD ${receipt.cost ?? "unreported"}. ${verdict}\n` +
-    (receipt.error ? `\n${receipt.error}${receipt.serviceMessage ? " " + receipt.serviceMessage : ""}\n` : "") + (response || "\nNo model response body was received.\n"), "utf8");
+async function acquireLock() {
+  // The Windows named pipe serializes reads, durable reservations and outcomes without a sidecar file.
+  const server = createServer(socket => socket.destroy());
+  const name = `\\\\.\\pipe\\publicscope-v9-council-${sha256(root.toLowerCase()).slice(0, 16)}`;
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(name, resolve);
+  });
+  return server;
 }
 
 async function run() {
   const [roundArg, alias, check, ...extra] = process.argv.slice(2);
   if (!/^\d{2}$/.test(roundArg || "") || (check && check !== "--check") || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <47-54> <opus|grok|neon|deepseek> [--check]");
+    throw new Error("Usage: node scripts/council.mjs <55-58> <opus|grok|neon|deepseek> [--check]");
   }
   const round = Number(roundArg);
-  const planned = v7RoundPlan(round);
-  if (alias !== planned.alias) throw new Error(`Round ${round} requires ${planned.alias}.`);
-  const body = fs.readFileSync(blueprint, "utf8");
-  const blueprintSha256 = sha256(body);
-  const { pass } = planned;
-  const messages = v7Packet(round, body, fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"));
-  const combined = JSON.stringify({
-    model: planned.model, max_tokens: responseTokenLimit,
-    reasoning: alias === "deepseek" ? { enabled: false } : { effort: "low" },
-    provider: { allow_fallbacks: false, max_price: { prompt: 10, completion: 30 } },
-    messages,
-  });
-  const characters = combined.length;
-  const bytes = Buffer.byteLength(combined);
-  if (characters >= v7Council.packetLimit || bytes >= v7Council.packetLimit) {
-    throw new Error("The complete serialized council request exceeds the packet limit.");
-  }
-  if (check) {
-    console.log(`Pass ${pass}, Round ${round} ${planned.model}, ${characters} chars, ${bytes} B, blueprint ${blueprintSha256}.`);
-    return;
-  }
-  const archived = fs.readFileSync(history, "utf8");
-  if (!/^## Round 46\b/m.test(archived) || new RegExp(`^## Round ${round}\\b`, "m").test(archived)) {
-    throw new Error("Historical Round 46 is missing or the requested round is already archived.");
-  }
-  for (let prior = v7Council.firstRound; prior < round; prior++) {
-    if (!fs.existsSync(receiptPath(prior))) throw new Error(`Round ${prior} has no recorded outcome.`);
-    const receipt = JSON.parse(fs.readFileSync(receiptPath(prior), "utf8"));
-    if (!archived.includes(`<!-- publicscope-v7 round=${prior} submission=${receipt.submissionSha256} -->`)) {
-      throw new Error(`Round ${prior} has no matching archive entry.`);
-    }
-    if ((receipt.pass === pass) !== (receipt.blueprintSha256 === blueprintSha256)) {
-      throw new Error("A pass requires a single blueprint. Pass 2 requires a revised blueprint.");
-    }
-  }
-  if (fs.existsSync(receiptPath(round))) {
-    const receipt = JSON.parse(fs.readFileSync(receiptPath(round), "utf8"));
-    if (receipt.round !== round || receipt.alias !== alias || receipt.submissionSha256 !== sha256(combined)) {
-      throw new Error("Existing receipt does not match this round and packet.");
-    }
-    archiveReceipt(receipt);
-    console.log(`Archived existing Round ${round} receipt without a new request.`);
-    return;
-  }
-  const key = process.env.OPENROUTER_API_KEY?.trim();
-  if (!key) throw new Error("Missing OPENROUTER_API_KEY.");
-
-  const heading = `## V7 architecture Pass ${pass} submission`;
-  const bodyMarker = `<!-- publicscope-v7 pass=${pass} blueprint=${blueprintSha256} -->`;
-  if (archived.includes(heading) && !archived.includes(bodyMarker)) {
-    throw new Error("The archived submission for this pass has a different blueprint.");
-  }
-  fs.mkdirSync(journal, { recursive: true });
-  const directory = path.join(journal, `round-${round}`);
-  // The atomic reservation is the call ledger. Timeout, crash and provider rejection still consume a round.
-  fs.mkdirSync(directory);
-  const started = new Date().toISOString();
-  fs.writeFileSync(path.join(directory, "submission.json"), combined, { flag: "wx" });
-  if (!archived.includes(heading)) {
-    fs.appendFileSync(history, `\n\n${heading}\n\n${bodyMarker}\n\n` + fenced(body), "utf8");
-  }
-  const receipt = { round, alias, pass, started, requestedModel: planned.model, score: null, blockers: null,
-    characters, bytes, responseTokenLimit, blueprintSha256,
-    content: null, submissionSha256: sha256(combined) };
+  const reviewer = v9RoundPlan(round);
+  if (alias !== reviewer.alias) throw new Error(`Round ${round} requires ${reviewer.alias}.`);
+  const dryRun = check === "--check";
+  const lock = dryRun ? null : await acquireLock();
   try {
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(255_000),
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: combined,
-    });
-    receipt.status = response.status;
-    const data = await response.json();
-    receipt.id = data.id ?? null;
-    receipt.model = data.model ?? null;
-    receipt.cost = Number.isFinite(data.usage?.cost) ? data.usage.cost : null;
-    const review = data.choices?.at(0);
-    receipt.finishReason = review?.finish_reason ?? null;
-    receipt.content = typeof review?.message?.content === "string" ? review.message.content : null;
-    if (!response.ok) {
-      receipt.error = `OpenRouter returned HTTP ${response.status}.`;
-      const message = data.error?.message;
-      if (typeof message === "string" && !message.includes(key) && !/\b(?:sk-or-|Bearer )/i.test(message)) {
-        receipt.serviceMessage = message;
+    const log = fs.readFileSync(history, "utf8");
+    const reservations = ledger(log, "reservation");
+    const outcomes = ledger(log, "outcome");
+    if (!/^## Round 54 - deepseek\r?$/m.test(log)) throw new Error("Historical Round 54 is missing.");
+    if (!dryRun && reservations.has(round)) throw new Error(`Round ${round} already has a durable reservation.`);
+    const prior = [];
+    for (let previous = v9Council.firstRound; previous < round; previous++) {
+      const reserved = reservations.get(previous);
+      const outcome = outcomes.get(previous);
+      if (!reserved || !outcome || reserved.submission !== outcome.submission) {
+        if (dryRun) continue;
+        throw new Error(`Round ${previous} requires a matching reserved outcome before Round ${round}.`);
       }
-    } else if (data.model !== planned.model && !data.model?.startsWith(planned.model + "-")) {
-      receipt.error = "OpenRouter returned an unexpected model.";
-    } else if (receipt.finishReason !== "stop" || !receipt.content?.trim()) {
-      receipt.error = "The review did not complete.";
-    } else {
-      const verdict = v7QualificationOf(receipt.content);
-      if (!verdict) receipt.error = "The response did not satisfy the mandatory-blocker scoring contract.";
-      else {
-        receipt.score = verdict.score;
-        receipt.blockers = verdict.blockers;
-      }
+      prior.push(`${reserved.alias}: ${outcome.handoff || "No completed handoff was recorded."}`);
     }
-  } catch (error) {
-    receipt.error = `Council request failed (${error.name}).`;
+    const body = fs.readFileSync(plan, "utf8");
+    const messages = v9Packet(round, body, fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"), prior);
+    const request = JSON.stringify({
+      model: reviewer.model, max_tokens: v9Council.maxTokens,
+      reasoning: alias === "deepseek" ? { enabled: false } : { effort: "low" },
+      provider: { allow_fallbacks: false, max_price: { prompt: 10, completion: 30 } }, messages,
+    });
+    const characters = request.length;
+    const bytes = Buffer.byteLength(request);
+    if (characters >= v9Council.packetLimit || bytes >= v9Council.packetLimit) {
+      throw new Error("The complete serialized council request exceeds the packet limit.");
+    }
+    const submission = sha256(request);
+    console.log(`Round ${round} ${reviewer.model}, ${characters} characters, ${bytes} UTF-8 bytes, ${v9Council.maxTokens} output tokens.`);
+    if (dryRun) return;
+
+    const key = process.env.OPENROUTER_API_KEY?.trim();
+    if (!key) throw new Error("Missing OPENROUTER_API_KEY.");
+    const reservation = { round, alias, submission, started: new Date().toISOString(), requestedModel: reviewer.model,
+      characters, bytes, maxTokens: v9Council.maxTokens };
+    // A crash or failed outbound attempt cannot reuse this round.
+    appendLog(`\n\n${marker("reservation", reservation)}\n`);
+    let status, model, id, finish, cost, error, content;
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(255_000),
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: request,
+      });
+      status = response.status;
+      const raw = await response.text();
+      const data = JSON.parse(raw);
+      const review = data.choices?.at(0);
+      model = data.model;
+      id = data.id;
+      finish = review?.finish_reason;
+      cost = Number.isFinite(data.usage?.cost) ? data.usage.cost : null;
+      content = typeof review?.message?.content === "string" ? review.message.content : undefined;
+      if (!response.ok) {
+        error = `OpenRouter returned HTTP ${status}.`;
+        content = raw;
+      } else if (model !== reviewer.model && !model?.startsWith(reviewer.model + "-")) {
+        error = "OpenRouter returned an unexpected model.";
+      } else if (finish !== "stop" || !content?.trim()) {
+        error = "The review did not complete.";
+      }
+    } catch (failure) {
+      error = `Council request failed (${failure.name}).`;
+    }
+    if (content?.includes(key) || /\bsk-or-v1-[a-z0-9]{20,}/i.test(content ?? "")) {
+      error = "Response included credential-shaped data and was withheld.";
+      content = undefined;
+    }
+    const handoff = !error && /^Council handoff: ([^\r\n]{1,500})\r?$/im.exec(content)?.[1].trim() || null;
+    const outcome = { round, submission, finished: new Date().toISOString(), status, model, id, finish, cost, error, handoff };
+    const response = content === undefined ? "No publishable response body was received.\n" :
+      `Verbatim ${status >= 400 ? "provider error" : "model response"} (UTF-8 SHA-256 ${sha256(content)}, ${Buffer.byteLength(content)} bytes).\n\n` +
+        fenced(content);
+    appendLog(`\n## Round ${round} - ${alias}\n\n${marker("outcome", outcome)}\n\n` +
+      `Reserved ${reservation.started}. Received ${outcome.finished}. HTTP ${status ?? "unavailable"}. ` +
+      `Finish ${finish ?? "unavailable"}. Cost USD ${cost ?? "unreported"}.\n\n` + (error ? `${error}\n\n` : "") + response);
+    if (error) throw new Error(error);
+    console.log(`Round ${round} archived verbatim in DEBATE_LOG.md.`);
   } finally {
-    receipt.finished = new Date().toISOString();
-    fs.writeFileSync(receiptPath(round), JSON.stringify(receipt, null, 2) + "\n", { flag: "wx" });
+    lock?.close();
   }
-  archiveReceipt(receipt);
-  if (receipt.content) process.stdout.write(receipt.content + "\n");
-  if (receipt.error) throw new Error(receipt.error);
-  process.stderr.write(`Round ${round} recorded, score ${receipt.score} / 10. Cost: ${receipt.cost ?? "unreported"} USD.\n`);
 }
 
 run().catch(error => {
