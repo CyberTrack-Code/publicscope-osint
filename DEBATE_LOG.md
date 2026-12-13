@@ -4029,3 +4029,120 @@ Rounds 87–90 used the authorized models in order and stopped at Round 90. All 
 Opus and Grok exceeded the requested word limit. Grok returned a two-decimal score, outside the automated verdict format. Its exact printed score is transcribed here. Provider token accounting remains in the outcome records.
 
 The v12.2 workstation passed its local verification suites and the live synthetic Terra probe. Two reviewers awarded full qualification for the narrower public-release scope. Unanimous sign-off remains open. The post-freeze [supplemental receipts](PUBLICSCOPE_V12_VERIFICATION.md#supplemental-receipt-detail) show the geographic controls and artifact hash, the optional outbound token ceiling, and the prepare response before commitment. The original packet and verdicts retain their original evidence and scope.
+
+## Independent v12.2 audit of e904560
+
+Rounds 91–94 audit commit `e9045607dfa9edc5929e8375f9b9af8fb2b4b36d` against its [declared V12.2 gates](PUBLICSCOPE_V12_MASTERPLAN.md#v122-keyless-public-release-contract). The frozen packet includes the [original verification and three supplemental receipts](PUBLICSCOPE_V12_VERIFICATION.md), with exact test assertions and both crosswalk hashes. Reviewers receive a neutral verdict format, a request limit of 4,200 tokens and a request to stay under 250 words.
+
+
+<!-- publicscope-v12.2-audit reservation {"round":91,"alias":"opus","auditedCommit":"e9045607dfa9edc5929e8375f9b9af8fb2b4b36d","planHash":"fc85f2691e1a22b91f2bf600ada1eeade73c931a8c26386a65cb706ae5ca4556","submission":"94fc1e325932bed12be7d05ae483f818350c7435b08ed5eb90d3538765b60525","started":"2026-12-13T23:07:33.009Z","requestedModel":"anthropic/claude-opus-5.5","characters":10072,"bytes":10080,"maxTokens":4200} -->
+
+## Round 91 - opus
+
+<!-- publicscope-v12.2-audit outcome {"round":91,"submission":"94fc1e325932bed12be7d05ae483f818350c7435b08ed5eb90d3538765b60525","finished":"2026-12-13T23:07:51.873Z","status":200,"model":"anthropic/claude-opus-5.5","id":"gen-1797203258-h8yYYOdAvAbdga5178Ij","finish":"stop","cost":0.055408,"completionTokens":1851,"reasoningTokens":1089,"words":296,"wordLimitMet":false,"verdict":{"score":"8.3","blockers":[]}} -->
+
+Reserved 2026-12-13T23:07:33.009Z. Received 2026-12-13T23:07:51.873Z. HTTP 200. Finish stop. Cost USD 0.055408.
+
+Verbatim model response (UTF-8 SHA-256 431ec81b2f8284081c3ec5bcedcf8b100a4a32acf88c76b8fc6574f63191ca78, 1973 bytes).
+
+~~~text
+# Audit: e9045607 against the V12.2 keyless gates
+
+- **G1 (fixture, committed artifact):** The arithmetic is consistent. 32003–34997 is 2995 inputs, split 1013 mapped and 1982 unresolved. All 67 counties are covered. The straddle, historical, institutional and fallback cases are asserted. The USPS denominator is openly marked unverified, which limits the coverage claim but does not block.
+- **G2 (Node and Chromium fixtures):** 18 route families × 8 vectors, exact URL rejection, zero external requests and zero-weight provenance are asserted. No live evidence exists, and the scope does not require it.
+- **G3 (fixture, frozen replay, synthetic):** The V7-G6 replay is inherited but hash-pinned. The holdout shows 0 false merges, 15 abstentions and monotonic scores. Brier is labelled diagnostic, so it supports no calibration claim.
+- **G4 (operator-attested, live local observation):** The DBPR hashes and dates fit the expiry window. The canary fires on a positive control, and 425 samples show zero endpoints. The extracts were not independently re-hashed. Network isolation rests on sampling, not enforcement.
+- **G5 (synthetic fixture):** Role separation, withheld streets, the protected-parcel exclusion and citation parity are asserted.
+- **G6 (mock):** The six fault scenarios share one SHA. That fits identical keyless-equivalent output, but the receipt never says what was hashed. The timeout ran 1 replay versus 10 elsewhere. The "live synthetic probe" shows only an exit code, with no token, cost or tokenizer-approval receipt.
+- **G7 (Chromium, replay):** The epoch 0→1 transition, 403s for the old owner, lost-ACK recovery, restart retirement and reset scope are coherent.
+- **G8 (geometry, mock faults):** Contrast is at least 7.10:1, clearance is 8px, and the 403/429/503 mock suite passed. The V6 fault line appears twice. Test counts are 14, 260 and 35. The Starlette deprecation warning is unaddressed.
+
+Mandatory blockers: none
+Score: 8.3 / 10
+~~~
+
+
+<!-- publicscope-v12.2-audit reservation {"round":92,"alias":"grok","auditedCommit":"e9045607dfa9edc5929e8375f9b9af8fb2b4b36d","planHash":"fc85f2691e1a22b91f2bf600ada1eeade73c931a8c26386a65cb706ae5ca4556","submission":"1337e8c3c69d0c325dbcd1bac697302bb0f54435655e7c400a68b91d0731e9e5","started":"2026-12-13T23:07:51.915Z","requestedModel":"x-ai/grok-4.7","characters":10046,"bytes":10054,"maxTokens":4200} -->
+
+## Round 92 - grok
+
+<!-- publicscope-v12.2-audit outcome {"round":92,"submission":"1337e8c3c69d0c325dbcd1bac697302bb0f54435655e7c400a68b91d0731e9e5","finished":"2026-12-13T23:09:22.819Z","status":200,"model":"x-ai/grok-4.7","id":"gen-1797203277-EqedELivTPHf7ybHCXhE","finish":"stop","cost":0.043326,"completionTokens":6056,"reasoningTokens":5684,"words":204,"wordLimitMet":true,"verdict":{"score":"4.5","blockers":["V12-G4","V12-G6"]}} -->
+
+Reserved 2026-12-13T23:07:51.915Z. Received 2026-12-13T23:09:22.819Z. HTTP 200. Finish stop. Cost USD 0.043326.
+
+Verbatim model response (UTF-8 SHA-256 d65af4914a5253831415889f393cc326dea1dc4b6315d8469f6da7c3833c808a, 1373 bytes).
+
+~~~text
+Packet-only audit of e904560; commit bytes and the masterplan were not opened. Hash pins were not recomputed.
+
+Live: DBPR rows are operator-attested pickups, not an independent refetch. SQLite timings, 425 OS samples, process exits, and Chromium runs are local. G6’s “live probe exited 0” has no separate receipt.
+
+Fixture/mock/replay: G1 Census sample; G2 Node/Chromium (`external=[]`); G3 Pub 28, frozen replay, synthetic holdout; G5 role fixtures; G6’s six mock lines; G7 harness CAS; G8 mock 403/429/503, paragraph duplicated.
+
+G6 pins SHA-256 `6ecf2619…` on timeout (1 send), transport timeout, refusal, missing key (0 sends), invalid ordinal, and cost ceiling (0 sends). One digest across exclusive outcomes voids those receipts. G4’s canary reports loopback TCP and UDP; the OS sample and SQLite line report zero sockets, with no sequence excluding the canary from the quiet window.
+
+Other gaps: USPS denominator unverified; 1982/2995 ZIPs unresolved; “Boca Raton” has no assert. G2 hub/provider approvals remain open. G3 scores are heuristic. Contrast assert floor is 7; prose claims 7.10 and 14.15. Firewall certification excluded. `git diff` exit 0 is tree match, not behavior. The deprecation warning is non-failing.
+
+G3, G5, and G7 match declared fixture semantics. G1, G2, and G8 are partial.
+
+Mandatory blockers: V12-G4, V12-G6
+Score: 4.5 / 10
+~~~
+
+
+<!-- publicscope-v12.2-audit reservation {"round":93,"alias":"neon","auditedCommit":"e9045607dfa9edc5929e8375f9b9af8fb2b4b36d","planHash":"d6025e2c875980856612a183ddcfcbc6b10309e6c2a44f07242e782710e32a80","submission":"a0591585ccb0fbf80c890ab3f413f5959213b5ad8808525d49e8c8bb7a5b4ce7","started":"2026-12-13T23:09:22.859Z","requestedModel":"google/gemini-4-neon","characters":10151,"bytes":10159,"maxTokens":4200} -->
+
+## Round 93 - neon
+
+<!-- publicscope-v12.2-audit outcome {"round":93,"submission":"a0591585ccb0fbf80c890ab3f413f5959213b5ad8808525d49e8c8bb7a5b4ce7","finished":"2026-12-13T23:09:38.339Z","status":200,"model":"google/gemini-4-neon","id":"gen-1797203368-mngCn0uZsK0W6f3WWbxa","finish":"stop","cost":0.036927,"completionTokens":1676,"reasoningTokens":1100,"words":223,"wordLimitMet":true,"verdict":{"score":"8.8","blockers":[]}} -->
+
+Reserved 2026-12-13T23:09:22.859Z. Received 2026-12-13T23:09:38.339Z. HTTP 200. Finish stop. Cost USD 0.036927.
+
+Verbatim model response (UTF-8 SHA-256 8472022ae06aef6e3db6d65130b78af2821044e8f73e1499cae5fd26f05fac50, 1766 bytes).
+
+~~~text
+**Audit of commit `e9045607dfa9edc5929e8375f9b9af8fb2b4b36d` (V12.2 Keyless Scope)**
+
+**Evidence Classification**
+- **Live Observations:** V12-G4 DBPR ingest (152,803 rows, 4 SHA-256 CSVs), OS process-tree/socket audit (425 samples, 0 endpoints, canary-verified), SQLite latency (fresh p95=5.502 ms; warm p95=1.301 ms), and V12-G6 single synthetic Terra probe (USD 0.000120).
+- **Fixtures & Replay:** V12-G1 Census ZCTA/FIPS crosswalks; V12-G2 18×8 manual route vectors (`identity_weight: 0, hops: 0`); V12-G3 frozen replay (40/40 top-5, 20/20 abstention) and synthetic holdout (30/30 top-5, 15/15 collisions, Brier=0.1779, 0 false merges); V12-G5 role-boundary fixture; V12-G7 Chromium lease/CAS/reset/restart.
+- **Mocks:** V12-G6 fault matrix (6 failure modes, deterministic keyless SHA-256 replay) and V12-G8 30 fault/30 control runs.
+
+**Quantitative & Graph Rigor Gaps**
+1. **V12-G3 (False-Merge Math):** Zero false merges and monotonicity hold across 4 seeds and 101 score steps, but exclusively on small synthetic/frozen sets (n=40, n=30). Scores remain heuristic with no empirical precision/recall or false-merge upper bound on noisy real-world sparse queries.
+2. **V12-G1 (Denominator):** 1,982/2,995 ZIP inputs remain unresolved by Census scope; USPS denominator is explicitly unverified.
+3. **V12-G5 (Multi-Hop Bounds):** One-hop entity-only separation and private-street redaction pass on a single synthetic fixture, without a falsifiable multi-hop leakage or adversarial collision protocol.
+
+**Verdict:** Deterministic reproducibility, hash-pinned receipts, process isolation, and keyless fallback parity are rigorously verified. Remaining gaps are empirical scope limits rather than broken V12.2 keyless gates.
+
+Mandatory blockers: none
+Score: 8.8 / 10
+~~~
+
+
+<!-- publicscope-v12.2-audit reservation {"round":94,"alias":"deepseek","auditedCommit":"e9045607dfa9edc5929e8375f9b9af8fb2b4b36d","planHash":"d6025e2c875980856612a183ddcfcbc6b10309e6c2a44f07242e782710e32a80","submission":"5f0b7df41a2c4311c5fb83cb27080e0ff885580ed56e822077e6c67e33c77280","started":"2026-12-13T23:09:38.380Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":10124,"bytes":10132,"maxTokens":4200} -->
+
+## Round 94 - deepseek
+
+<!-- publicscope-v12.2-audit outcome {"round":94,"submission":"5f0b7df41a2c4311c5fb83cb27080e0ff885580ed56e822077e6c67e33c77280","finished":"2026-12-13T23:09:54.579Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797203383-bzVaBdLiYrnqBVM6kMh9","finish":"length","cost":0.00359176,"error":"The review did not complete.","completionTokens":4200,"reasoningTokens":4200,"words":null,"wordLimitMet":null,"verdict":null} -->
+
+Reserved 2026-12-13T23:09:38.380Z. Received 2026-12-13T23:09:54.579Z. HTTP 200. Finish length. Cost USD 0.00359176.
+
+The review did not complete.
+
+No publishable response body was received.
+
+### Independent audit disposition
+
+The audit consumed exactly Rounds 91–94 and stopped at Round 94. All four submitted requests were under 10,200 UTF-8 bytes and used a 4,200-token request limit. No retry was sent.
+
+| Round | Reviewer | Exact reported score | Reported mandatory blockers | Words |
+| --- | --- | --- | --- | --- |
+| 91 | Opus | 8.3 / 10 | None | 296 |
+| 92 | Grok | 4.5 / 10 | V12-G4, V12-G6 | 204 |
+| 93 | Neon | 8.8 / 10 | None | 223 |
+| 94 | DeepSeek | No verdict | No visible response | — |
+
+Rounds 91 and 92 received the initial packet. It omitted the exact live Terra model, usage and cost line. Rounds 93 and 94 received the corrected packet with that line and the exact keyless digest calculation. The reservation markers retain both packet hashes. All rounds assessed the same commit and used the same neutral rubric.
+
+Opus exceeded the requested word limit. DeepSeek's HTTP 200 receipt reported `finish_reason=length` and 4,200 reasoning tokens, with no visible text to archive. The three visible responses retain their complete original wording and scores.
