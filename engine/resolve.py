@@ -1,8 +1,9 @@
 """Deterministic, explainable record ranking and conservative clustering."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from itertools import combinations
+import unicodedata
 from uuid import uuid4
 
 from .geography import Place
@@ -22,7 +23,13 @@ NICKNAMES = {
     }.items()
     for alias in (formal, *aliases)
 }
-SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+SUFFIX_ALIASES = {name: name for name in ("jr", "sr", "ii", "iii", "iv")} | {"junior": "jr", "senior": "sr"}
+SUFFIXES = set(SUFFIX_ALIASES)
+
+
+def conflict_name(value: str) -> str:
+    text = unicodedata.normalize("NFKC", value).casefold()
+    return " ".join("".join(char for char in text if not unicodedata.category(char).startswith("P")).split())
 
 
 def parts(name: str) -> tuple[str, str, str]:
@@ -148,11 +155,10 @@ def score(query: Search, record: Record, year: int) -> list[Factor]:
 
 def shared_context(left: Record, right: Record, year: int) -> str | None:
     first, last, _ = name_similarity(left.name, right.name)
-    middle_a, middle_b = parts(left.name)[1], parts(right.name)[1]
-    suffix_a, suffix_b = suffix(left.name), suffix(right.name)
-    if first < 0.9 or last < 0.94 or middle_conflicts(middle_a, middle_b):
-        return None
-    if suffix_a and suffix_b and suffix_a != suffix_b:
+    if first < 0.9 or last < 0.94 or identity_conflicts(
+        Observation(left, "", 1, left.key, authority=subject_authority(left)),
+        Observation(right, "", 1, right.key, authority=subject_authority(right)),
+    ):
         return None
     age_left, age_right = (ages(record, current_year=year) for record in (left, right))
     if age_left and age_right and not overlaps(age_left, age_right):
@@ -164,22 +170,8 @@ def shared_context(left: Record, right: Record, year: int) -> str | None:
         canonical = county_name if field == "county" else normalized
         if a and b and canonical(a) != canonical(b):
             return None
-    if left.source.provider == right.source.provider and left.stable_id and left.stable_id == right.stable_id:
+    if subject_authority(left) and subject_authority(left) == subject_authority(right):
         return "Stable registry identity"
-    same_full_middle = len(middle_a) > 1 and middle_a == middle_b
-    same_birth_year = left.birth_year is not None and left.birth_year == right.birth_year
-    corroborated = same_full_middle or same_birth_year
-    if corroborated and first == last == 1 and left.address and normalized(left.address) == normalized(right.address):
-        street = normalized(left.address).split()
-        if len(street) > 2 and street[0].isdigit() and left.address_kind != "parcel" and right.address_kind != "parcel":
-            if left.zip_code and left.zip_code == right.zip_code or (
-                left.city and normalized(left.city) == normalized(right.city) and left.state and left.state == right.state
-            ):
-                return "Shared street and locality with middle name or birth year"
-    common = {normalized(name) for name in left.co_officers} & {normalized(name) for name in right.co_officers}
-    same_locality = left.city and normalized(left.city) == normalized(right.city) and left.state and left.state == right.state
-    if common and same_locality and corroborated and first == last == 1:
-        return "Shared co-officer, middle name and locality"
     return None
 
 
@@ -282,21 +274,17 @@ def resolve(query: Search, records: list[Record], *, year: int | None = None) ->
     ranked = [(record, score(query, record, year)) for record in records]
     ranked = [(r, f) for r, f in ranked if f]
     ranked.sort(key=lambda item: (-sum(f.weight for f in item[1]), item[0].key))
-    groups: list[list[tuple[Record, list[Factor]]]] = []
-    for record, factors in ranked:
-        compatible = [g for g in groups if all(shared_context(record, r, year) for r, _ in g)]
-        if len(compatible) == 1:
-            compatible[0].append((record, factors))
-        else:
-            groups.append([(record, factors)])
+    positions = {record.key: (index, factors) for index, (record, factors) in enumerate(ranked)}
+    groups = [[(row.record, positions[row.record.key][1]) for row in sorted(
+        block, key=lambda row: positions[row.record.key][0])] for block in
+        paired_components([Observation(record, "publisher record", 1, record.key) for record, _ in ranked])]
     results = []
     for group in groups:
         anchor, anchor_factors = group[0]
         contexts = Counter(shared_context(a[0], b[0], year) for a, b in combinations(group, 2))
         factors = list(anchor_factors)
         publishers = {record.source.provider for record, _ in group}
-        if contexts and len(publishers) > 1:
-            label = contexts.most_common(1)[0][0]
+        if contexts and len(publishers) > 1 and (label := contexts.most_common(1)[0][0]):
             factors.append(Factor(label=f"{label} ({len(publishers)} sources)", weight=min(12, 4 * (len(publishers) - 1))))
         weights = [factor.weight for factor in factors]
         total = min(100, max(0, round(sum(weights))))
@@ -317,13 +305,18 @@ def resolve(query: Search, records: list[Record], *, year: int | None = None) ->
 def discovery_tokens(name: str) -> tuple[str, str, str, str]:
     """Read exact tokens without dropping accents or collapsing a middle initial into a full name."""
     ordered = [piece.strip() for piece in folded(name).split(",")]
-    if len(ordered) > 1 and ordered[1].strip(".") not in SUFFIXES:
+    if len(ordered) > 1 and conflict_name(ordered[1]) not in SUFFIXES:
         tail = ordered[1].split()
-        end = tail.pop().strip(".") if tail and tail[-1].strip(".") in SUFFIXES else ""
-        return (tail[0], " ".join(tail[1:]).rstrip("."), ordered[0], end) if tail else ("", "", "", "")
+        end = SUFFIX_ALIASES.get(conflict_name(ordered[2]), "") if len(ordered) > 2 else ""
+        if tail and (written := SUFFIX_ALIASES.get(conflict_name(tail[-1]))):
+            tail.pop()
+            end = end or written
+        return (tail[0], " ".join(tail[1:]), ordered[0], end) if tail else ("", "", "", "")
     words = " ".join(ordered).split()
-    end = words.pop().strip(".") if words and words[-1].strip(".") in SUFFIXES else ""
-    return (words[0], " ".join(words[1:-1]).rstrip("."), words[-1], end) if len(words) > 1 else ("", "", "", end)
+    end = SUFFIX_ALIASES.get(conflict_name(words[-1]), "") if words else ""
+    if end:
+        words.pop()
+    return (words[0], " ".join(words[1:-1]), words[-1], end) if len(words) > 1 else ("", "", "", end)
 
 
 def smart_criteria(query: SmartSearch, record: Record) -> bool:
@@ -365,67 +358,85 @@ def smart_criteria(query: SmartSearch, record: Record) -> bool:
     return True
 
 
+def subject_authority(record: Record) -> tuple[str, str] | None:
+    namespace = {"Florida DBPR": "dbpr", "CMS NPI Registry": "npi", "SEC EDGAR": "sec-reporting-owner",
+                 "ORCID": "orcid"}.get(record.source.provider)
+    return (namespace, record.stable_id) if namespace and record.stable_id and record.subject_kind == "person" else None
+
+
+def identity_fields(row: Observation):
+    record = row.record
+    _, middle, _, ending = discovery_tokens(record.name)
+    authority = row.authority or subject_authority(record)
+    return (record.subject_kind, conflict_name(middle), ending, record.birth_year,
+            (folded(authority[0]), authority[1].strip()) if authority and all(item.strip() for item in authority) else None)
+
+
+def field_conflicts(a, b):
+    return (
+        bool(a[0] and b[0] and a[0] != b[0]),
+        bool(a[1] and b[1] and a[1] != b[1]),
+        bool(a[2] and b[2] and a[2] != b[2]),
+        a[3] is not None and b[3] is not None and a[3] != b[3],
+        bool(a[4] and b[4] and a[4][0] == b[4][0] and a[4][1] != b[4][1]),
+    )
+
+
 def identity_conflicts(left: Observation, right: Observation) -> tuple[str, ...]:
-    a, b = left.record, right.record
-    an, bn = discovery_tokens(a.name), discovery_tokens(b.name)
-    aid, bid = left.authority, right.authority
-    return tuple(reason for reason, present in (
-        ("Published middle names conflict", middle_conflicts(an[1], bn[1])),
-        ("Published suffixes conflict", an[3] and bn[3] and an[3] != bn[3]),
-        ("Published birth years conflict", a.birth_year is not None and b.birth_year is not None and a.birth_year != b.birth_year),
-        ("Published IDs differ in the same authority", aid and bid and aid[0] == bid[0] and aid[1] != bid[1]),
-    ) if present)
+    names = ("Published subject types conflict", "Published middle names conflict", "Published suffixes conflict",
+             "Published birth years conflict", "Published IDs differ in the same authority")
+    return tuple(name for name, conflict in zip(names, field_conflicts(identity_fields(left), identity_fields(right)))
+                 if conflict)
 
 
 def identity_pair(left: Observation, right: Observation) -> bool:
-    a, b = left.record, right.record
-    an, bn = discovery_tokens(a.name), discovery_tokens(b.name)
-    if (not an[0] or not bn[0] or left.lineage == right.lineage or not left.lineage or not right.lineage
-            or identity_conflicts(left, right)):
+    a, b = identity_fields(left), identity_fields(right)
+    if (not left.lineage or not right.lineage or left.lineage == right.lineage or any(field_conflicts(a, b))):
         return False
-    aid, bid = left.authority, right.authority
-    if aid and bid and aid[0] == bid[0]:
-        return aid[1] == bid[1]
-    return a.key in right.references or b.key in left.references
+    return bool(a[4] and a[4] == b[4] or left.record.key in right.references or right.record.key in left.references)
 
 
 def paired_components(rows: list[Observation]) -> list[list[Observation]]:
-    """Connected blocks are only a search space. Every cross-pair must qualify for a union."""
-    by_key = {row.record.key: row for row in rows}
-    adjacency = {key: set() for key in by_key}
-    for a, b in combinations(sorted(by_key), 2):
-        if identity_pair(by_key[a], by_key[b]):
-            adjacency[a].add(b)
-            adjacency[b].add(a)
-    remaining = set(by_key)
+    """Only complete authority components join. Incomplete blocks abstain as a whole."""
+    ordered = sorted(rows, key=lambda row: (row.record.key, row.lineage, row.record.source.retrieved_at))
+    fields = [identity_fields(row) for row in ordered]
+    positions = {row.record.key: index for index, row in enumerate(ordered)}
+    buckets = defaultdict(list)
+    adjacency = [0] * len(ordered)
+    bits = [1 << index for index in range(len(ordered))]
+    for index, field in enumerate(fields):
+        if field[4]:
+            buckets[field[4]].append(index)
+    def connect(a, b):
+        if a == b or not ordered[a].lineage or not ordered[b].lineage or ordered[a].lineage == ordered[b].lineage:
+            return
+        if not any(field_conflicts(fields[a], fields[b])):
+            adjacency[a] |= bits[b]
+            adjacency[b] |= bits[a]
+    for bucket in buckets.values():
+        for a, b in combinations(bucket, 2):
+            connect(a, b)
+    for index, row in enumerate(ordered):
+        for reference in row.references:
+            if reference in positions:
+                connect(index, positions[reference])
+    remaining = (1 << len(ordered)) - 1
     result: list[list[Observation]] = []
     while remaining:
-        pending = [min(remaining)]
-        connected = set()
+        pending = remaining & -remaining
+        connected = 0
+        block = []
         while pending:
-            key = pending.pop()
-            if key not in connected:
-                connected.add(key)
-                pending.extend(adjacency[key] - connected)
-        remaining -= connected
-        groups = {key: {key} for key in connected}
-        def weight(a, b):
-            x, y = by_key[a], by_key[b]
-            left, right = discovery_tokens(x.record.name), discovery_tokens(y.record.name)
-            return 25 + 20 * (left[0] == right[0]) + 25 * (left[2] == right[2]) + 10 * (
-                len(left[1]) > 1 and left[1] == right[1]) + 15 * (
-                bool(x.record.city and x.record.state) and folded(x.record.city) == folded(y.record.city)
-                and x.record.state == y.record.state) + 5 * (bool(x.record.zip_code) and x.record.zip_code == y.record.zip_code)
-
-        edges = [(a, b) for a in connected for b in adjacency[a] if a < b]
-        for a, b in sorted(edges, key=lambda pair: (-weight(*pair), pair)):
-            left, right = groups[a], groups[b]
-            if left != right and all(y in adjacency[x] for x in left for y in right):
-                union = left | right
-                for member in union:
-                    groups[member] = union
-        result.extend([by_key[key] for key in sorted(group)] for group in
-                      sorted({tuple(sorted(group)) for group in groups.values()}))
+            bit = pending & -pending
+            index = bit.bit_length() - 1
+            connected |= bit
+            block.append(index)
+            pending = (pending | adjacency[index]) & ~connected
+        remaining &= ~connected
+        if all(adjacency[index].bit_count() == len(block) - 1 for index in block):
+            result.append([ordered[index] for index in sorted(block)])
+        else:
+            result.extend([ordered[index]] for index in sorted(block))
     return result
 
 
@@ -516,8 +527,9 @@ def discovery_facts(row: Observation, factors: list[Factor], duplicates=()) -> l
         if field.relation == "practice-location" and row.role != "practice":
             continue
         origin = record.field_sources.get(field.label, record.source)
-        if not origin.retrieval_url:
-            origin = origin.model_copy(update={"retrieval_url": origin.url})
+        if not origin.retrieval_url or not origin.record_id:
+            origin = origin.model_copy(update={"retrieval_url": origin.retrieval_url or origin.url,
+                                               "record_id": origin.record_id or record.key})
         locator = DISCOVERY_LOCATORS.get(origin.provider, {}).get(field.label, field.label) if status != "replay" else field.label
         result.append(Fact(**field.model_dump(), source=origin, record_key=record.key, factors=factors,
                            weight=min(100, sum(factor.weight for factor in factors)),

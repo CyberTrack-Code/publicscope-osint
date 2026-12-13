@@ -162,7 +162,7 @@ def test_clean_photo_removes_exif_and_applies_orientation(kind):
 def test_photo_upload_preview_and_export_use_candidate_id_only(tmp_path):
     with TestClient(create_app(tmp_path, TOKEN), base_url="http://127.0.0.1:4320", headers=HEADERS) as api:
         response = api.post("/search", json={"full_name": "Robert Valefinch", "city": "Boca Raton"})
-        candidate = response.json()["candidates"][0]
+        candidate = next(item for item in response.json()["candidates"] if item["handles"])
         header = {**HEADERS, "X-PublicScope-Entity": candidate["id"], "Content-Type": "image/png"}
         assert api.post("/photo", content=fixture_photo("JPEG"), headers=header).status_code == 422
         assert api.post("/photo", content=b"Oversize"*(1024*1024+1), headers=header).status_code == 413

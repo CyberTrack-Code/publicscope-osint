@@ -1,8 +1,8 @@
-# PublicScope-OSINT v5.0
+# PublicScope-OSINT v6.0
 
 A local-first Windows 11 research workstation for Florida and US public records. Enter a question, locality, name, public handle, company or license term in **Ask or Search Anything**. Review the interpreted query, inspect cited evidence on the Evidence Board, and export a chronological dossier.
 
-The previous qualification history is in the [v3 acceptance plan](PUBLICSCOPE_V3_MASTERPLAN.md) and the [debate log](DEBATE_LOG.md).
+The [v6 masterplan](PUBLICSCOPE_V6_MASTERPLAN.md) defines the release gates. The [debate log](DEBATE_LOG.md) records the review status and verification receipts.
 
 ## Start the workstation
 
@@ -20,15 +20,19 @@ The fixture sample replays a Florida case through three registry hops. A search 
 
 Live searches require confirmation of a preview. The command-bar workflow sweeps independent public sources concurrently and selects up to two cited follow-ups in each of Hops 2 and 3 when eligible leads are available. Provider and hop time limits let other sources continue after a slow endpoint. The summary strip counts provider hits as responses arrive. Review queued URLs under **Outbound requests** or select **Stop discovery** to keep the admitted results.
 
+`Vance Boca` offers Boca Raton and Boca Grande and waits for a locality selection before a live sweep. **Watch active search** opens read-only telemetry from another tab. The initiating tab can reconnect using its in-memory run credential and remains the only tab that can stop the run. A two-second grace period covers lost owner connections.
+
 The **AI Executive Intelligence Briefing** opens every observation in the provenance drawer. Follow-up questions retain their supporting record, and clicking one uses the same preview and search controls. The workstation builds factual statements from admitted records and preserves publisher roles, date precision and uncertainty.
 
 **Web presence** shows cited account observations and manual profile and search links for Instagram, TikTok, X, LinkedIn, Facebook, YouTube and Reddit. **Connect the Dots** opens the citations behind each graph edge. A shared address is a documented lead. Only a reporting source can establish a family or co-resident connection. A shared handle string cannot establish that two accounts have the same operator.
 
 **Evidence Board** pins records by publisher and labels each thread by evidence type. Select a pin, a string or its text control to open the provenance drawer. **Deductive case narrative** follows Observe, Hypothesize, Cross-Examine and Reconstruct. These local passes run after record admission and compare up to 48 record pairs per card. A case can show up to 12 threads and 24 dated events. The timeline keeps published year, month and day precision. **Investigative next moves** offers up to three cited actions. Live search pivots retain the confirmation step. The reference-photo pin opens the local attachment receipt.
 
-**Reference photo** accepts a single JPEG, PNG or WebP up to 8 MiB and 12 million pixels. The workstation stores a fresh PNG under `.runtime/photos/` after inspecting EXIF and stripping metadata. Compare it visually with a cited GitHub or Gravatar avatar loaded on request. The original photo and its metadata values never leave the workstation.
+**Reference photo** accepts a single JPEG, PNG or WebP up to 8 MiB and 16 million pixels. The workstation stores a fresh PNG under `.runtime/photos/` after inspecting EXIF and stripping metadata. The **Saved evidence and photo drafts** panel can sanitize and open an image before a candidate exists. Compare visually with a cited GitHub or Gravatar avatar loaded on request.
 
 SQLite research data lives in `.runtime/publicscope.db`. Dossiers are stored there and written to `.runtime/dossiers/` when exported. Dossiers include match factors, provenance, AI analysis and pivots, coverage, and sanitized photo metadata. Other images and local photo bytes stay out of dossier exports.
+
+**Search saved evidence** runs literal searches against a local SQLite FTS5 index. Use a Python runtime bundled with SQLite 3.42 or later and FTS5 enabled. The index follows evidence retention and serves discovery without adding identity authority.
 
 PublicScope reapplies retention and policy when reopening a snapshot or exporting it. **Local data → Clear all local data** removes saved searches, the cache, local dossier copies and attached reference photos. Provider cooldowns persist so a purge cannot reset quotas.
 
@@ -39,14 +43,14 @@ PublicScope reapplies retention and policy when reopening a snapshot or exportin
 | Corporations | [SEC EDGAR](https://www.sec.gov/about/developer-resources) | Set `PUBLICSCOPE_SEC_CONTACT` to a monitored email. Exact issuer name or ticker returns recent filing metadata. A person plus issuer can return bounded Forms 3, 4 or 5 with explicit reporting owners and officer roles. [Florida Sunbiz](https://dos.fl.gov/sunbiz/search/guides/corporation-records) opens on operator action. |
 | Property | [Florida DOR county-supplied roll](https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0), [Palm Beach PAPA](https://gis.pbcgov.org/hosting/rest/services/Parcels/PARCELS_DETAILS/MapServer/14), [Orange](https://vgispublic.ocpafl.org/server/rest/services/Nearby_Amenities_MIL1/MapServer/14), [Miami-Dade](https://gisweb.miamidade.gov/arcgis/rest/services/MD_LandInformation/MapServer/24), [Polk](https://gis.polkfl.gov/hosting/rest/services/Accela/APO_Layer_Map/MapServer/7), [Pinellas](https://egisportal.pinellas.gov/portalagsfed/rest/services/Accela/AccelaMobile/MapServer/2) | DOR covers 67 county codes, including Broward. The [Broward County property appraiser](https://bcpa.net/) is an operator-opened lookup. Palm Beach PAPA searches published parcel and owner fields. Its separate situs layer supplies postal evidence when available. County roll ownership, parcel situs and owner mailing location retain distinct roles. |
 | Licenses | [CMS NPI](https://npiregistry.cms.hhs.gov/api-page), [Florida DBPR public extracts](https://www2.myfloridalicense.com/real-estate-commission/public-records/) | DBPR filters selected regional real-estate license records and the auctioneer and electrical extracts by name, supported license number or keyword. NPI accepts supported sparse name and practice locality filters. [FAA Airmen](https://aircraft.faa.gov/airmeninquiry/), [FAA Aircraft](https://registry.faa.gov/aircraftinquiry/Search/NNumberInquiry), and [FCC ULS](https://www.fcc.gov/wireless/universal-licensing-system) are operator-opened live lookups with separate offline replay coverage. |
-| Campaign finance | [OpenFEC Schedule A](https://api.open.fec.gov/developers/) | Uses `DEMO_KEY` or optional `OPENFEC_API_KEY` in the request header. Denied robots routes link to official manual lookup. Contributor records remain local and are excluded from pivots and dossiers. [FEC contributor-use restrictions](https://www.fec.gov/updates/sale-or-use-contributor-information/) |
+| Campaign finance | [OpenFEC Schedule A](https://api.open.fec.gov/developers/) | Set `PUBLICSCOPE_FEC_EVALUATION=1` only for eligible noncommercial, non-solicitation research. Uses `DEMO_KEY` or optional `OPENFEC_API_KEY`. Contributor records stay local and outside the index, model inputs, pivots and dossiers. [FEC contributor-use restrictions](https://www.fec.gov/updates/sale-or-use-contributor-information/) |
 | Open indexes | [GitHub](https://docs.github.com/en/rest/users/users), [Gravatar](https://docs.gravatar.com/sdk/profiles/), [DEV Community](https://developers.forem.com/api/v1), [Wikipedia and Wikidata](https://www.mediawiki.org/wiki/API:Query), [ORCID](https://info.orcid.org/documentation/api-tutorials/api-tutorial-searching-the-orcid-registry/), and [CourtListener RECAP](https://wiki.free.law/c/courtlistener/help/api/rest/v4/search) | Public requests are anonymous and honor robots and service rules. Gravatar and DEV require a handle. ORCID accepts a name or exact ORCID iD. Docket leads require a matching name in a civil caption. |
 
 A live search is bounded per source. No matches, direct lookup, automated access blocked, service unavailable, and skipped each have separate coverage badges. Historical or county records can have different publication dates and field meanings. Co-ownership and co-officer links describe a particular filing. A shared address does not establish a residence, household or family relationship.
 
 ## Match estimates
 
-Sparse discovery keeps unknown and conflicting pairs separate. Each pair in a merged card must share a namespaced authoritative person ID or an explicit source-bound subject reference. Shared addresses, co-filing and equal handle strings can provide leads. The 0–100 scores are uncalibrated. A corroborated card describes the linked records. The unified browser search applies these rules to every input combination.
+Each pair in a merged card must share a namespaced authoritative person ID or an explicit source-bound subject reference. Conflicting known identity fields veto an otherwise authorized pair. When a connected block lacks a qualifying cross-pair, the resolver keeps the whole block disjoint. The 0–100 match scores are heuristic and shared addresses, co-filing and equal handles remain comparison leads.
 
 ## AI Analyst Mode
 

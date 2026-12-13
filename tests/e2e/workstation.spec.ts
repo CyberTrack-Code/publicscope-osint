@@ -202,11 +202,13 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
 
 test("live coverage renders during the SSE stream and Stop yields a partial snapshot", async ({ page }) => {
   const id = "f".repeat(32);
+  const owner = "d".repeat(64);
   await page.route("**/api/smart-plan", route => route.fulfill({ json: { id, variants: ["Bob", "Robert"], city: "Boca Raton",
+    owner_token: owner,
     state: "FL", county: "Palm Beach", county_fips: "12099", zip_code: "33432",
     recipients: [{ provider: "Florida DBPR", fields: "H1 public CSV" }] } }));
   await page.route("**/api/discovery-stop", route => {
-    expect(route.request().postDataJSON()).toEqual({ run_id: id });
+    expect(route.request().postDataJSON()).toEqual({ run_id: id, owner_token: owner });
     return route.fulfill({ json: { stopped: true } });
   });
   await page.addInitScript(runId => {

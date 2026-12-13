@@ -61,7 +61,7 @@ def test_edgar_custom_agent_on_policy_index_submissions_and_archives(monkeypatch
         </ownershipDocument>""")
 
     record, = run_with_transport(edgar, handler, QUERY.model_copy(update={"keyword": "HERON"}))
-    assert len(trace) == 5 and {user_agent for _, _, user_agent in trace} == {"PublicScope-OSINT/5.0 (research@example.invalid)"}
+    assert len(trace) == 5 and {user_agent for _, _, user_agent in trace} == {"PublicScope-OSINT/6.0 (research@example.invalid)"}
     assert record.name == "Valefinch, Robert Miles"
     assert record.reported_name == "Valefinch Robert Miles"
     assert record.source.url.endswith("/form4.xml") and record.source.response_sha256
@@ -118,7 +118,7 @@ def test_fec_credential_header_and_source_urls(monkeypatch, configured, key):
     (orcid, "ORCID", "Disallow: /"),
     (courtlistener, "CourtListener", "Disallow: /api/"),
 ])
-def test_blocked_robots_are_not_retried_and_no_fixtures_mix_into_live(tmp_path, adapter, display, policy):
+def test_blocked_robots_are_not_retried_and_no_fixtures_mix_into_live(tmp_path, adapter, display, policy, monkeypatch):
     requested = []
 
     def handler(request):
@@ -128,13 +128,24 @@ def test_blocked_robots_are_not_retried_and_no_fixtures_mix_into_live(tmp_path, 
         return httpx.Response(200, text=f"User-agent: *\n{policy}")
 
     async def lookup(client, query):
+        if adapter is open_fec:
+            from engine.geography import locality
+            from engine.models import SmartSearch
+            from engine.registries import smart_fec
+            monkeypatch.setenv("PUBLICSCOPE_FEC_EVALUATION", "1")
+            spec = SmartSearch(full_name=query.full_name, city="Boca Raton", mode="live")
+            with pytest.raises(UpstreamBlocked, match="robots.txt"):
+                await smart_fec(client, spec, locality(spec))
+            return None
         registries = Registries(client, Storage(tmp_path), FIXTURE)
         provider = next(provider for provider in PROVIDERS if provider.search is adapter)
         return await registries._lookup_provider(provider, query)
 
-    data, status = run_with_transport(lookup, handler)
-    assert data == [] and status.provider == display and status.status == "blocked"
-    assert status.url.startswith("https://") and "robots.txt" in status.detail
+    result = run_with_transport(lookup, handler)
+    if adapter is not open_fec:
+        data, status = result
+        assert data == [] and status.provider == display and status.status == "blocked"
+        assert status.url.startswith("https://") and "robots.txt" in status.detail
     assert requested == ["/robots.txt"]
 
 

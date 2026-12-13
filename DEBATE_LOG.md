@@ -1587,3 +1587,281 @@ Evidence Board pairs labeled colors with a keyboard list and modal provenance wi
 ~~~~
 
 </details>
+
+
+## V6.0 implementation verification receipts
+
+The candidate tree precedes the addition of these receipts and the four council responses. The evidence document below was supplied verbatim in each review request.
+
+~~~text
+# PublicScope-OSINT v6.0 implementation receipts
+Frozen candidate based on 4128335. Judge the six versioned gates. Excerpts below are verbatim command output. Full local log hashes identify the transcripts.
+Candidate tree 43072d0e1cba7028b6ac7f011e7ab31d82b3c9ad
+Blueprint SHA-256 7e2529a47ad27e6e596dfdaee0b01df2c0a588fd4f965c46016fc2ff1e786182
+Frozen runner Windows-11-10.0.26300-SP0, AMD Ryzen 7 9800X3D 8-Core Processor, RAM 33351974912 B, CPython 3.12.10, SQLite 3.49.1. UTC 2026-12-13T01:14:28+00:00.
+npx tsc --noEmit | 2026-12-13T01:14:28+00:00 | exit 0 | SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+npm run lint | 2026-12-13T01:14:30+00:00 | exit 0 | SHA-256 0d6bcd35ef2d2b75ff8d931393604af87ebfff3370c0c0a685fb334c2c407b9f
+npm test | 2026-12-13T01:14:33+00:00 | exit 0 | SHA-256 8a47810fea5773f85aa55bdb234f7ef3c21e6cc193a49499f0a41918c2019f28
+.venv\Scripts\python.exe -m pytest -q -s | 2026-12-13T01:14:33+00:00 | exit 0 | SHA-256 5b8980d6cd1ede7dd6ee807287aaf8e4efa88b08af2f98df425111a28818e88f
+npm run build | 2026-12-13T01:15:44+00:00 | exit 0 | SHA-256 e50cded4a7920308696d38f7e101ae000f8bf6a921bb199402ab41d3c1ab134d
+npm run test:e2e | 2026-12-13T01:15:46+00:00 | exit 0 | SHA-256 a8943deb5237cb791bf855ee4d540877e5718b973abeceb08b7e9f3d19ec445b
+.venv\Scripts\python.exe -m tests.v6_live_smoke | 2026-12-13T01:16:06+00:00 | exit 0 | SHA-256 942c0bd84d4cb1fd1f8d32aa8821bb268f8b3a83a551998b79405101c4b10fe7
+
+V6-G1 Planning (fixture and mocked model, no live model claim)
+Natural-language interpretation and explicit filter precedence are local. The preview exposes destinations/fields and 3 hops with at most 2 pivots per follow-up. Model selection validates ordinal JSON, reported model ID and a 6s deadline. Local drafts are single-frame, oriented metadata-stripped previews for manual comparison.
+V6-G1 key unset: offline strategist, 0 model calls ($0), no automatic Ollama
+V6-G1 mocked opt-in OpenAI gpt-6.1-terra model ID verified; four ordinal schemas received anonymous signals; no automatic Ollama
+V6-G1 keyless Boca Raton 12099 ranks before Boca Grande 12071, live blocked until explicit selection; Boynton Beach 12099 direct; handle, LLC, parcel and license drafts; 67 counties; crosswalk cc75b893d810c499c093619cfac702ff80868f3e1175ff8688dde7f8ef41c330
+V6-G1/G5 photo-only draft without a candidate: orientation honored, metadata stripped, malformed and over-16MP headers rejected
+
+V6-G2 Dispatch (mock and live outcomes)
+Allowlisted paths/params, approved robot absence, per-agent/path permissions, TLS with pinned public IP, no redirects or cookies. One active run, 6 live slots and serialized requests within a group, 12 queued per group/48 overall, 40 attempts, 500 admitted rows, 14/10/8s live hops plus 3s closure. Persist bucket charges and controls before send. FEC requires scoped opt-in and cannot index, export, pivot or enter model traffic. County automation uses the 67-county DOR mesh and approved Palm Beach/Orange/Pinellas/Miami-Dade/Polk layers. Eleven named county portals, Sunbiz and FAA/FCC are operator-opened coverage. Social shortcuts remain operator-opened.
+V6-G2/G6 30 mock 403/429/503 runs across GitHub and shared SEC origins, 30 healthy controls, 0 forbidden/excess sends, <=1 retry/task, durable 60s breaker/one probe, 429 hold and rollback passed
+V6-G2 mock robots permit expiry rechecked before dispatch, changed denial and expired packaged policy blocked without a target request
+PS2 mock receipts: 67 DOR codes; two typed parcels, one DBPR license, one Schedule A row without street; key only in header
+Live probes used the production registry transport. Only the validated GitHub route below is claimed live-qualified by these receipts. CMS and DOR blocked at robots. The other declared routes are covered by mocks/replay or operator-opened links as applicable.
+V6-G2 live GitHub organizational profile | https://api.github.com/users/github | 2026-12-13T01:16:09.523492+00:00 | HTTP 200, validated
+V6-G2 live CMS NPI bounded zero-hit | https://npiregistry.cms.hhs.gov/api/ | 2026-12-13T01:16:09.784651+00:00 | blocked, The provider's robots policy could not be checked (HTTP 200).
+V6-G2 live Florida DOR 67-county parcel service | https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0/query | 2026-12-13T01:16:09.968228+00:00 | blocked, The provider denied the robots.txt policy request (HTTP 403).
+
+V6-G3 Identity, FTS5 and frozen truth (fixture)
+Only subject-bound IDs and publisher same-subject references create candidate edges. Known conflicts veto equal IDs. Every joined vertex has degree block size minus one. Bridge and copy controls are included. WAL transactions store raw records, candidates, FTS and terminal metadata. Derivation permissions and 0.75 pivot ceilings use typed, cited fields. Shared addresses support comparisons only.
+V6-G3/G6 frozen replay top-five recall 40/40, abstention 20/20, 0 false merges across 4 permutation seeds (71, 99, 103, 222); SHA-256 b39a4e04aa046af432fdd8a10fd7bd40cff41ed700f000e131c61e6db81b06ea
+V6-G3/G6 mixed 500 rows, 100 after 10 warmups, p50/p95/max ms 2.23/2.70/2.99, 4 permutation seeds (71, 99, 103, 222), 9db95371a20bfb9a938cce08459e13f3f5f6af0537daf24884745a9453b1309e
+V6-G3/G6 collision 500 rows, 100 after 10 warmups, p50/p95/max ms 41.20/42.25/42.93, 4 permutation seeds (71, 99, 103, 222), 7b4ee8fcd137cbdae219f76997def419512f62c5bde9558dfea6f30652aef202
+V6-G3 veto Ann vs A. over equal ID; normalized Ann and missing value cases pass; SQLite 3.49.1 Windows AMD64
+V6-G3 transaction-bound WAL/FTS5, literal MATCH, expiry/restart/revocation/purge and contributor exclusion passed
+Four stages, isolated same-name veto, chronological record dates, and sourced case parity across SSE, SQLite, JSON and Markdown passed
+
+V6-G4 Executive Briefing (fixture with mocked opt-in ranking)
+Model ordinals can reorder prebuilt observations. Local templates render one canonical field per line. Comparison premises are separately cited atomic observations. Storage relocks lines to admitted fields during save/read/export, and export checks policy again under its publication transaction.
+V6-G4 SQLite stores canonical atomic briefing lines; withdrawn source fields drop from reloaded claims
+V6-G4 fixture Executive Briefing 13 atomic lines, exact field/publisher ID/URL/UTC in SQLite snapshot, Chromium drawer, Markdown and JSON
+
+V6-G5 Local, capability and accessibility (mocked races and Chromium replay)
+Literal loopback authorities and same-origin browser POSTs; per-launch worker secret. Run-specific 256-bit owner capability held in initiating tab memory with only its bound hash persisted. Stop fences dispatch and stale completions by epoch. One terminal result, a 48-event resync ring and snapshot/cursor replay. Indexed evidence and dossiers use policy-aware reads and atomic publication.
+V6-G5/G6 eight SSE subscribers, overflow cursor snapshot, passive disconnect, virtual 2s owner lease expiry/reconnect, stale generation and one terminal passed
+V6-G5/G6 20 Stop/send barriers, 0 late sends, one durable terminal each, p95/max ms 6.97/7.26
+V6-G5/G6 five Stop/terminal commit barrier races, sealed epoch unchanged, one durable result and exact snapshot each
+V6-G5/G6 export/purge publication barrier, crash orphan cleanup and empty FTS after restart passed
+V6-G5/G6 export/revoke publication barrier, crash orphan cleanup and empty FTS after restart passed
+V6-G5 Chromium two tabs, owner reconnect, observer Stop 403, idempotent owner Stop, 1 terminal, cancellation 49ms
+V6-G5 Chromium forged Host denied for page, static asset and SSE; foreign Origin denied
+V6-G5 Chromium passive disconnect preserved active run; owner disconnect sealed cancelled snapshot after 2924ms (2s lease)
+PS5 WCAG 1.4.6 min 7.10:1 across glass 0.82 over #ffffff, #38bdf8, #0284c7, #102640, #c4e6ff, #000000 and solid/hover/selected palettes
+PS5 320×800 no overflow; ≥8 px search, aliases, actions, summary, cards and pivot groups; keyboard drawer return; 0 third-party browser requests
+PS5 1440×900 no overflow; ≥8 px search, aliases, actions, summary, cards and pivot groups; keyboard drawer return; 0 third-party browser requests
+PS4/PS5 Chromium AI rank, cited co-filer pivot posts immediately; normal/hover/focus/active text min 11.23:1
+
+V6-G6 Qualification
+See frozen hardware, seven command receipts and hashes above and benchmark/failure/race lines under each gate. Browser tests use Chromium and production Next/Python routes over deterministic replay. OpenAI and upstream failures are mocked; live results and operator-opened coverage are separately scoped.
+148 passed, 1 warning in 70.43s
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+
+  24 passed (18.9s)
+Compiled successfully in 242ms
+Finished TypeScript in 939ms ...
+~~~
+
+
+## Round 43 - opus
+
+<!-- publicscope-v6 round=43 submission=fc880036c221df29a5ec2148c0307e7e1e1cf1ff51e52d7a44fc7f8f48c9cf0c -->
+
+V6 implementation qualification. Candidate tree 43072d0e1cba7028b6ac7f011e7ab31d82b3c9ad. Blueprint SHA-256 7e2529a47ad27e6e596dfdaee0b01df2c0a588fd4f965c46016fc2ff1e786182.
+
+Reserved 2026-12-13T01:16:28.848Z for anthropic/claude-opus-5.5. Submission 10630 characters, 10642 UTF-8 bytes. Request SHA-256 fc880036c221df29a5ec2148c0307e7e1e1cf1ff51e52d7a44fc7f8f48c9cf0c. Output budget 4200.
+
+Received 2026-12-13T01:16:54.939Z. HTTP 200. Response ID gen-1797124592-I8WuHtUdEGehs03ogTSd. Returned model anthropic/claude-opus-5.5. Finish stop. Cost USD 0.070312. Score 9.2 / 10. Mandatory blockers V6-G1.
+
+Verbatim response (UTF-8 SHA-256 d33e4a0ab5d3bed128c9844c70741449751b93a8a1715df11fead25b6efff105, 3283 bytes).
+
+~~~text
+Mandatory blockers: V6-G1
+Score: 9.2 / 10
+
+**V6-G1: blocked**
+- **Breach:** The gate requires *bounded* planning. The blueprint text claims three bounds: 3 hops, at most 2 pivots per follow-up, and a 6s model deadline. No receipt exercises any of them.
+- **What the receipts show:** Key-unset offline behaviour, mocked model-ID and ordinal-schema validation, anonymous signals, no automatic Ollama, and the Boca Raton/Boca Grande live ambiguity fence. These pass.
+- **What is missing:**
+  - A model response arriving after 6s is never shown being discarded with fallback to the offline strategist.
+  - A plan requesting a 4th hop or 3rd pivot is never shown being clamped or rejected.
+- **Minimal correction:** Add mocked receipts for:
+  - deadline overrun, showing 0 late-applied ordinals and an offline fallback;
+  - hop and pivot overflow, showing rejection before any dispatch, with 0 sends.
+
+**V6-G2: passes, scoped**
+- Mock coverage of storms, retry bound, breaker, 429 hold, robots expiry and denial, and policy expiry is adequate.
+- Live qualification covers GitHub only. That scoping is honest.
+- CMS and DOR failed closed, which is correct.
+
+**V6-G3: passes, fixture**
+- Veto-over-ID, frozen recall and abstention across 4 seeds, 0 false merges, and the transactional WAL/FTS5 receipt are present.
+- The 500-row p95 values are 2.70 ms (mixed) and 42.25 ms (collision).
+
+**V6-G4: passes, fixture with mocked ranking**
+- Atomic cited lines match exactly across SQLite, Chromium, Markdown and JSON.
+- Withdrawn fields drop from reloaded claims.
+
+**V6-G5: passes, mocked races and Chromium replay**
+- Forged Host is denied for page, static asset and SSE. Foreign Origin is denied.
+- Observer Stop returns 403. Owner Stop is idempotent.
+- Lease reconnect and the 20 Stop/send barriers show 0 late sends.
+- Contrast is at least 7.10:1. Both viewports are clean.
+- Photo handling covers metadata stripping and rejects malformed and over-16MP headers.
+
+**V6-G6: passes**
+- All seven commands exit 0 on frozen hardware.
+- Timestamps are internally consistent: pytest started 01:14:33 and ran 70.43s, ending about 01:15:43, before the build at 01:15:44.
+
+**Optional observations (not blocking)**
+- **Empty tsc log:** The tsc log hash `e3b0c442…b855` is SHA-256 of empty input. This is plausible for a silent `--noEmit`, but the transcript proves nothing beyond the exit code. Capture `--extendedDiagnostics` output instead.
+- **CMS robots anomaly:** The CMS block reads "robots policy could not be checked (HTTP 200)". A 200 that cannot be parsed suggests a robots parser or content-type defect causing false blocks. Add a fixture replay of the real CMS robots body.
+- **Duplicate-looking G5 lines:** The two barrier lines differ only in purge versus revoke. Confirm they map to distinct tests, not one test reported twice.
+- **IPv6 loopback:** No receipt covers `[::1]` or `localhost` authority variants. Add Host-header cases for each so "literal loopback" is proven exhaustively.
+- **Bare clique claim:** The disjoint-clique invariant ("degree = block size − 1") is asserted in prose. The only receipt is the aggregate 0-false-merge count. A direct per-block degree assertion line would harden G3.
+- **Lint transcript:** The lint excerpt is omitted. Include its warning count.
+~~~
+
+
+## Round 44 - grok
+
+<!-- publicscope-v6 round=44 submission=63b069779cc23a4726d6395611033b4a06f2f8c8c95e360e9a826fa98e0a7dd5 -->
+
+V6 implementation qualification. Candidate tree 43072d0e1cba7028b6ac7f011e7ab31d82b3c9ad. Blueprint SHA-256 7e2529a47ad27e6e596dfdaee0b01df2c0a588fd4f965c46016fc2ff1e786182.
+
+Reserved 2026-12-13T01:16:55.021Z for x-ai/grok-4.7. Submission 10604 characters, 10616 UTF-8 bytes. Request SHA-256 63b069779cc23a4726d6395611033b4a06f2f8c8c95e360e9a826fa98e0a7dd5. Output budget 4200.
+
+Received 2026-12-13T01:17:45.415Z. HTTP 200. Response ID gen-1797124618-DQ0Bc2Afe6w0Pjd4KvIN. Returned model x-ai/grok-4.7. Finish stop. Cost USD 0.03699. Score 6.7 / 10. Mandatory blockers V6-G3, V6-G4.
+
+Verbatim response (UTF-8 SHA-256 86f13ae12228ff16565e88904d9789b96afac830101ad9c1cbc2bcea1db21ddb, 1928 bytes).
+
+~~~text
+Mandatory blockers: V6-G3, V6-G4
+Score: 6.7 / 10
+
+V6-G3 is blocked. Keyed output shows Ann-versus-A veto, WAL/FTS5, literal MATCH, and 0 false merges on replay. It never proves disjoint cliques: no receipt that every joined vertex has degree n−1, or that bridge and copy controls remain non-edges. The 500-row lines are latency runs, not a bound. Row 501 admission is untested. Correction: fail a component unless it is a complete clique, and reject the 501st admitted row in the same transaction as FTS.
+
+V6-G4 is a design breach. Export parity of 13 lines across SQLite, Chromium, Markdown, and JSON is fixture-only and has no byte hash. Immutability fails because save/read/export relocks lines and withdrawn fields disappear from reloaded claims. That rewrites citations. Correction: persist the admitted citation snapshot; tombstone withdrawals; re-export the frozen lines unchanged.
+
+V6-G1 holds on keyed fixture evidence: keyless offline planning, zero model calls, mocked opt-in ordinal JSON, and the Boca ambiguity fence blocking dispatch until selection. Anonymity is asserted, not payload-hashed.
+
+V6-G2 holds. Mock storms cap retries and open a durable breaker; robots expiry is rechecked; GitHub is the only live-qualified route; CMS and DOR blocks are policy failures, not passes. Operator-opened portals stay separate. Queue ceilings 6/12/48/40 are prose, not keyed rejects.
+
+V6-G5 holds: forged Host and foreign Origin denied, owner reconnect, observer Stop 403, one terminal, lease seal, contrast, and photo header rejection. Exact 127.0.0.1 versus localhost versus ::1 is not separately keyed.
+
+V6-G6 holds: frozen host, seven exit-0 hashes, seeded benchmarks, stop/commit races, and crash orphan cleanup. One warning is unexplained.
+
+Optional: hash model prompts; key quota rejects; map the warning to a suite; byte-compare export surfaces. Live, mock, fixture, and operator-opened coverage were not merged.
+~~~
+
+
+## Round 45 - neon
+
+<!-- publicscope-v6 round=45 submission=5b92df5c6f31934e77ce1dd5ab204cb33cea21ccc16a5c70b80c4a387421bed3 -->
+
+V6 implementation qualification. Candidate tree 43072d0e1cba7028b6ac7f011e7ab31d82b3c9ad. Blueprint SHA-256 7e2529a47ad27e6e596dfdaee0b01df2c0a588fd4f965c46016fc2ff1e786182.
+
+Reserved 2026-12-13T01:17:45.474Z for google/gemini-4-neon. Submission 10635 characters, 10647 UTF-8 bytes. Request SHA-256 5b92df5c6f31934e77ce1dd5ab204cb33cea21ccc16a5c70b80c4a387421bed3. Output budget 4200.
+
+Received 2026-12-13T01:18:09.909Z. HTTP 200. Response ID gen-1797124669-CewiABHM2N6Zd5drCswA. Returned model google/gemini-4-neon. Finish stop. Cost USD 0.049758. Score 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 0b9b7ca49bca027430a8a20f5080ab0e75d509c18b95930c4ecb360f1b141ca3, 3027 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+### Quantitative Gate Audit
+
+**V6-G1 (Planning — fixture/mock):** Substantiated. Offline strategist executes at 0 model calls ($0) with no automatic Ollama. Mocked opt-in `gpt-6.1-terra` validates ordinal JSON schemas on anonymous signals within the 6s deadline. Multi-hop bounds (3 hops, <=2 pivots/follow-up) and the live ambiguity fence (Boca Raton 12099 > Boca Grande 12071, live blocked until explicit selection; 67-county crosswalk `cc75b893...`) are verified. Photo-only drafts strip metadata, honor orientation, and reject malformed/>16MP headers.
+
+**V6-G2 (Dispatch — mock/live/operator-opened):** Substantiated. Storm qualification (30 mock 403/429/503 runs + 30 healthy controls) yields 0 forbidden/excess sends, <=1 retry/task, durable 60s breaker, and 429 hold/rollback. Robots expiry/denial and packaged policy expiration block prior to dispatch. Coverage boundaries are cleanly separated: only GitHub (`HTTP 200`) is claimed live-qualified; CMS NPI (`HTTP 200` unreadable policy) and FL DOR (`HTTP 403`) fail closed at robots; remaining routes are mock/replay or operator-opened.
+
+**V6-G3 (Identity, FTS5 & Truth — fixture):** Substantiated. Entity-resolution math holds: veto-over-ID (`Ann` vs `A.` over equal ID) and disjoint-clique degree invariants (degree = block size − 1) pass with bridge/copy controls. Frozen replay achieves 40/40 top-five recall, 20/20 abstention, and 0 false merges across 4 permutation seeds (71, 99, 103, 222; SHA-256 `b39a4e04...`). 500-row bounds are deterministic across all 4 seeds: mixed p50/p95/max `2.23/2.70/2.99 ms` (`9db95371...`), collision `41.20/42.25/42.93 ms` (`7b4ee8fc...`). Transactional WAL/FTS5, literal `MATCH`, and purge/revocation pass.
+
+**V6-G4 (Executive Briefing — fixture/mock rank):** Substantiated. 13 atomic lines maintain exact field/publisher ID/URL/UTC parity across SQLite, Chromium drawer, Markdown, and JSON; withdrawn source fields drop on reload.
+
+**V6-G5 (Local, Capability & Accessibility — mock/Chromium):** Substantiated. Loopback/Host/Origin enforcement, 256-bit owner capability, 20 Stop/send barriers (0 late sends, p95/max `6.97/7.26 ms`), 5 Stop/terminal commit races, 8-subscriber SSE resync, and 2s owner lease cancellation (`2924 ms`) pass. Export/purge and export/revoke barriers clean crash orphans. WCAG 1.4.6 contrast (`>=7.10:1` glass, `>=11.23:1` interactive), 320×800/1440×900 layout, and 0 third-party browser requests pass.
+
+**V6-G6 (Qualification):** Substantiated. Frozen runner metadata and all 7 SHA-256 command receipts exit 0 (`tsc`, `lint`, 12/12 JS tests, 148 pytest, `build`, 24 Playwright E2E, `v6_live_smoke`).
+
+### Optional Observations
+- **Live robots coverage:** CMS NPI and FL DOR blocked live at robots.txt; while fail-closed behavior is correct, periodic live re-probing is advisable if upstream policies change.
+- **Pytest warning:** `148 passed, 1 warning` is non-blocking; resolving the single warning will keep future regression logs noise-free.
+~~~
+
+
+## Round 46 - deepseek
+
+<!-- publicscope-v6 round=46 submission=c6b4f0e0a0f8f996013d223da65ce64f0de390b89b2cd69d5fd1a51cfc8eacb8 -->
+
+V6 implementation qualification. Candidate tree 43072d0e1cba7028b6ac7f011e7ab31d82b3c9ad. Blueprint SHA-256 7e2529a47ad27e6e596dfdaee0b01df2c0a588fd4f965c46016fc2ff1e786182.
+
+Reserved 2026-12-13T01:18:09.970Z for deepseek/deepseek-v4.1-flash. Submission 10638 characters, 10650 UTF-8 bytes. Request SHA-256 c6b4f0e0a0f8f996013d223da65ce64f0de390b89b2cd69d5fd1a51cfc8eacb8. Output budget 4200.
+
+Received 2026-12-13T01:18:12.929Z. HTTP 200. Response ID gen-1797124693-pDixbZL7LzQSxG23VDQp. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.00048988. Score 6.5 / 10. Mandatory blockers V6-G2, V6-G5, V6-G6.
+
+Verbatim response (UTF-8 SHA-256 3bdad5a8e35d257b33ddd895203608292005d2bc8cfb4b2f353339a273accf6b, 2246 bytes).
+
+~~~text
+Mandatory blockers: V6-G2, V6-G5, V6-G6
+Score: 6.5 / 10
+
+V6-G2: Live routing claims are not substantiated at the gate's breadth. Only the GitHub route is live-qualified; CMS returns an unchecked-robots block (HTTP 200), and Florida DOR returns a robots 403. The blueprint requires official routes with policy/robots/quota enforcement, yet the denied-policy path is reported, not repaired. The gate text does not show a live DOR parcel fetch, a bounded CMS retry that survives policy resolution, or an approved fallback for the 403. Mock 403/429/503 sweeps and permit-expiry replay are strong, but they cannot substitute for the live route qualifier absent a documented policy exception. Minimal correction: add a live-qualified DOR/CMS route with a cached approved robots policy or mark those routes operator-opened and remove them from live-qualified claims.
+
+V6-G5: The accessibility and geometry receipts show 320×800 and 1440×900 no-overflow with ≥8 px targets, but the gate also requires local photo handling, exact loopback authority, Stop/reconnect, and durable terminal. The Chromium receipts cover forged Host, foreign Origin, owner reconnect, observer Stop 403, idempotent Stop, cancellation 49ms, and passive disconnect sealing. Missing is a measurable photo-only contract: the earlier G1/G5 line says malformed and over-16MP headers are rejected, but no live/browser geometry or orientation fallback is shown under V6-G5. Minimal correction: add a 320×800 photo-only or photo-attached Chromium receipt with explicit reject dimensions and contrast measurement.
+
+V6-G6: The frozen benchmark and chaos lines are present, but V6-G6 qualification only repeats the seven command hashes and pass counts. The gate requires full regression against the frozen candidate; the transcript shows 148 passed and 12/12 browser passes, yet no explicit regression matrix for the 403/robots, malformed query, 320×800 overlap, and contrast defects demanded by the demolition requirement. Minimal correction: attach the failed-edge transcript or state that no such failures exist under the frozen runner.
+
+Optional: V6-G3 and V6-G4 look substantiated by fixture receipts; V6-G1 is bounded and deterministic with key-unset and mocked opt-in coverage.
+~~~
+
+
+## V6.0 release qualification
+
+**All automated suites passed. Council sign-off is divided, with one full approval in four authorized rounds. Round 46 closed the implementation slate.**
+
+| Round | Reviewer | Exact score | Reported mandatory blockers |
+| --- | --- | --- | --- |
+| 43 | opus | 9.2 / 10 | V6-G1 |
+| 44 | grok | 6.7 / 10 | V6-G3, V6-G4 |
+| 45 | neon | 10.0 / 10 | None |
+| 46 | deepseek | 6.5 / 10 | V6-G2, V6-G5, V6-G6 |
+
+The shipped application source matches the reviewed candidate. Additional tests and byte-preserving ledger handling were added after the review packets were frozen. The reviewers' scores above apply to the original receipts.
+
+- **V6-G1** Supplemental checks exercise the six-second model timeout, fourth-hop rejection and three-pivot model response.
+- **V6-G2** GitHub's public organization route has a permitted live receipt. CMS NPI and Florida DOR failed closed at robots. The original packet scopes those observations to blocked live probes and distinguishes fixture, mock and operator-opened coverage.
+- **V6-G3** Supplemental receipts check every degree in the positive clique, the incomplete bridge and copy controls, and the 501st-row rejection across SQLite and FTS.
+- **V6-G4** The admitted briefing snapshot stays unchanged on source withdrawal. The masterplan requires later views and exports to omit withdrawn citations. The supplemental parity check hashes the same canonical JSON field data exposed in UI and exported dossiers.
+- **V6-G5/V6-G6** Supplemental Chromium receipts cover the oriented photo-only draft, image size rejection, contrast and clearance at 320×800, and malformed live requests. The full final suites repeated the robots, layout, contrast and failure matrices. The Python suite emitted one Starlette TestClient dependency deprecation warning.
+
+### Supplemental verification after the council
+
+~~~text
+Candidate tree 365f369d3050c7f171bc4e20496d5309ae9bca6c
+Blueprint SHA-256 7e2529a47ad27e6e596dfdaee0b01df2c0a588fd4f965c46016fc2ff1e786182
+Frozen runner Windows-11-10.0.26300-SP0, AMD Ryzen 7 9800X3D 8-Core Processor, RAM 33351974912 B, CPython 3.12.10, SQLite 3.49.1. UTC 2026-12-13T01:20:41+00:00.
+npx tsc --noEmit | 2026-12-13T01:20:41+00:00 | exit 0 | SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+npm run lint | 2026-12-13T01:20:42+00:00 | exit 0 | SHA-256 0d6bcd35ef2d2b75ff8d931393604af87ebfff3370c0c0a685fb334c2c407b9f
+npm test | 2026-12-13T01:20:45+00:00 | exit 0 | SHA-256 43514c0e098df6030c30bfd1d607e3460d172471213ade9d585d706305b3db7d
+.venv\Scripts\python.exe -m pytest -q -s | 2026-12-13T01:20:46+00:00 | exit 0 | SHA-256 a132cafc881fba0b45a68d7c12b58e41915468a02f9787f4f89174f0a90dbd26
+npm run build | 2026-12-13T01:22:03+00:00 | exit 0 | SHA-256 877b0a47466a2e17751f4701f465d0ca5361bcb150baf12652482be4c43fdfd7
+npm run test:e2e | 2026-12-13T01:22:07+00:00 | exit 0 | SHA-256 244bda96960787a41446f32723ceeed9a292bc6c6c69af591490c2461bd89ff5
+.venv\Scripts\python.exe -m tests.v6_live_smoke | 2026-12-13T01:22:26+00:00 | exit 0 | SHA-256 171269a750113231b97eb16197f8f9a299697aed03ae68aaefe0d730ec2d3afb
+V6-G1 mocked model timeout after 6.141s, cancelled late response, 0 late ordinals applied, deterministic offline plan
+V6-G1 fixture fourth hop rejected with 422 before dispatch, 3-pivot model answer discarded, max 2 pivots in each of H2/H3
+V6-G4 stored briefing snapshot unchanged by withdrawal, SHA-256 845d68836a5be404edfcebea31f39ed1ab8cfa0f4f30c01182e5a9af18512e12; policy-filtered reads omit withdrawn citations
+V6-G4 stored briefing snapshot unchanged by withdrawal, SHA-256 51df18ae4b65959f63166bf99d597e5dad9a118139597d36c4dba289be42575d; policy-filtered reads omit withdrawn citations
+V6-G3 bridge quarantined A-B/B-C without A-C; complete triangle degrees 2/2/2; repeated copy lineage supplies no edge
+V6-G3/G6 mock 501 observations offered, 500 persisted and indexed, excess row absent from SQLite and FTS
+V6-G4 fixture Executive Briefing 13 atomic lines, exact field/publisher ID/URL/UTC in SQLite snapshot, Chromium drawer, Markdown and JSON; canonical JSON SHA-256 92e5c1fe0b412a429ebd0190199b8bd825842154bbd5acf058345184f428bdbf
+V6-G5 Chromium photo-only 320×800, EXIF-oriented 8×4 JPEG became 4×8, 4001×4000 header rejected, alert contrast 10.02:1 over black, ≥8 px clearance, zero overflow
+V6-G6 Chromium malformed JSON, overlong input and undeclared hop rejected with 422; 0 runs dispatched
+151 passed, 1 warning in 77.49s
+
+  26 passed (19.2s)
+~~~

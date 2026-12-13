@@ -1,7 +1,6 @@
 import asyncio
 import hashlib
 import hmac
-import json
 import logging
 import os
 import sqlite3
@@ -22,6 +21,7 @@ from .models import ALIASES, ResearchRequest, Search, SearchResult, SmartSearch,
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
 from .registries import Registries
 from .resolve import resolve
+from .run_stream import RunStream, event_frame, owns_run
 from .storage import ROOT, Storage
 from .transport import RegistryClient, UpstreamError
 
@@ -47,6 +47,19 @@ class AvatarRequest(EntityRequest):
 class DiscoveryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     run_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class OwnerRequest(DiscoveryRequest):
+    owner_token: str | None = None
+
+
+class StreamRequest(OwnerRequest):
+    cursor: int = Field(default=0, ge=0, le=10_000, strict=True)
+
+
+class LocalIndexRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=280)
 
 
 class PurgeRequest(BaseModel):
@@ -96,6 +109,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
                                             live=os.getenv("PUBLICSCOPE_SPARSE_LIVE") == "1",
                                             classic=app.state.registries.fixture)
             app.state.live = asyncio.Lock()
+            app.state.streams = {}
             yield
         finally:
             await client.close()
@@ -107,7 +121,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         if request.headers.getlist("host") != [worker_host]:
             return JSONResponse({"detail": "Invalid loopback host."}, status_code=403)
         supplied = request.headers.getlist("x-publicscope-internal")
-        if (request.headers.get("origin") is not None or request.headers.get("x-forwarded-host") is not None
+        if (request.headers.get("origin") is not None or any(
+                name in request.headers for name in ("forwarded", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-port"))
                 or len(supplied) != 1 or not supplied[0].isascii() or not 32 <= len(supplied[0]) <= 128
                 or not hmac.compare_digest(hashlib.sha256(supplied[0].encode("ascii")).digest(),
                                            request.app.state.token_digest)):
@@ -125,7 +140,12 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "4.0.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "6.0.0", "ready": True}
+
+    @app.post("/local-index")
+    async def local_index(request: Request):
+        spec = await parse_request(request, LocalIndexRequest)
+        return await asyncio.to_thread(app.state.store.full_text, spec.text)
 
     @app.post("/search", response_model=SearchResult)
     async def search(request: Request):
@@ -160,8 +180,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
                     raise RunBusy()
                 async with app.state.live:
                     parsed, place, plan = await plan_research(query)
-                    return app.state.discovery.prepare(parsed, place=place, research=plan)
-            return app.state.discovery.prepare(query)
+                    return issue_plan(app.state.discovery.prepare(parsed, place=place, research=plan))
+            return issue_plan(app.state.discovery.prepare(query))
         except LocalityError as error:
             return JSONResponse({"detail": str(error), "localities": error.options}, status_code=422)
         except ValidationError:
@@ -171,14 +191,34 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         except RunBusy:
             raise HTTPException(409, "Stop or wait for the active discovery run.") from None
 
+    def issue_plan(plan):
+        run_id = plan["id"]
+        channel, secret = RunStream.issue(run_id, lambda: app.state.discovery.stop(run_id))
+        streams = app.state.streams
+        streams[run_id] = channel
+        known = app.state.discovery.plans
+        for key, other in tuple(streams.items()):
+            if key not in known and (not other.task or other.task.done()):
+                del streams[key]
+        return {**plan, "owner_token": secret}
+
+    def check_owner(spec):
+        channel = app.state.streams.get(spec.run_id)
+        if not channel or not channel.owns(spec.owner_token):
+            raise HTTPException(403, "Only the run owner can perform this action.")
+        return channel
+
     @app.post("/discovery-run", response_model=SearchResult)
     async def discovery_run(request: Request):
-        spec = await parse_request(request, DiscoveryRequest)
+        spec = await parse_request(request, OwnerRequest)
+        channel = check_owner(spec)
         if app.state.live.locked():
             raise HTTPException(409, "A registry operation is already active.")
         try:
             async with app.state.live:
-                return await app.state.discovery.run(spec.run_id)
+                result = await app.state.discovery.run(spec.run_id, terminal=lambda epoch: (1, channel.digest, epoch))
+                channel.publish("result", None)
+                return result
         except RunBusy:
             raise HTTPException(409, "A discovery run is already active.") from None
         except PlanMissing:
@@ -186,50 +226,66 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.post("/search-stream")
     async def search_stream(request: Request):
-        spec = await parse_request(request, DiscoveryRequest)
+        spec = await parse_request(request, StreamRequest)
+        channel = app.state.streams.get(spec.run_id)
+        async def read():
+            return await asyncio.to_thread(app.state.store.read_discovery, spec.run_id)
+        if channel is None:
+            row = await asyncio.to_thread(app.state.store.terminal, spec.run_id)
+            if row is None:
+                raise HTTPException(404, "Prepare the search again to refresh its preview.")
+            if spec.owner_token is not None and not owns_run(spec.run_id, row[1], spec.owner_token):
+                raise HTTPException(403, "The run owner token is invalid.")
+            if spec.cursor >= row[0]:
+                return Response(status_code=204)
+            result = await read()
+            if result is None:
+                raise HTTPException(404, "This snapshot is unavailable under current policy.")
+            return Response(event_frame(row[0], "result", result), media_type="text/event-stream")
+        if spec.owner_token is not None and not channel.owns(spec.owner_token):
+            raise HTTPException(403, "The run owner token is invalid.")
+        owner = channel.owns(spec.owner_token)
+        if spec.cursor > channel.sequence:
+            raise HTTPException(409, "The event cursor is ahead of this run.")
         plan = app.state.discovery.plans.get(spec.run_id)
-        if not plan or not isinstance(plan.query, SmartSearch):
-            raise HTTPException(404, "Prepare the search again to refresh its preview.")
-        if app.state.live.locked():
-            raise HTTPException(409, "A registry operation is already active.")
-        await app.state.live.acquire()
-
-        def frame(event, data):
-            if hasattr(data, "model_dump_json"):
-                payload = data.model_dump_json()
-            else:
-                payload = json.dumps(data, separators=(",", ":"), default=lambda value: value.model_dump(mode="json"))
-            return f"event: {event}\ndata: {payload}\n\n"
-
-        pending = asyncio.Queue()
-        def emit(event, data):
-            pending.put_nowait(frame(event, data))
-
         async def execute():
             try:
-                result = await app.state.discovery.run(spec.run_id, emit=emit, analyze=analyze)
-                emit("result", result)
+                await app.state.discovery.run(spec.run_id, emit=channel.publish, analyze=analyze,
+                    terminal=lambda epoch: (channel.sequence + 1, channel.digest, epoch))
+                channel.publish("result", None)
             except PlanMissing:
-                emit("error", {"detail": "Prepare the search again to refresh its preview."})
+                channel.publish("error", {"detail": "Prepare the search again to refresh its preview."})
             except (RunBusy, sqlite3.Error):
-                emit("error", {"detail": "The local workspace could not complete the search."})
+                channel.publish("error", {"detail": "The local workspace could not complete the search."})
             except Exception as error:
                 LOGGER.error("Search stream failed (%s).", type(error).__name__)
-                emit("error", {"detail": "The engine could not complete the search."})
+                channel.publish("error", {"detail": "The engine could not complete the search."})
             finally:
                 app.state.live.release()
-                pending.put_nowait(None)
+        if not channel.task and channel.terminal is None:
+            if not owner:
+                raise HTTPException(403, "Only the run owner can start discovery.")
+            if not plan or not isinstance(plan.query, SmartSearch):
+                raise HTTPException(404, "Prepare the search again to refresh its preview.")
+            if plan.query.mode == "live" and plan.research and plan.research.live_blocked:
+                raise HTTPException(422, "Choose or clarify the locality before live discovery.")
+            if app.state.live.locked():
+                raise HTTPException(409, "A registry operation is already active.")
+            await app.state.live.acquire()
+            channel.task = asyncio.create_task(execute())
+        if channel.terminal is not None and spec.cursor >= channel.sequence:
+            return Response(status_code=204)
+        generation = channel.connect(owner)
+        if generation is None:
+            raise HTTPException(429, "This run already has eight stream subscribers.")
+        return StreamingResponse(channel.frames(spec.cursor, generation, read), media_type="text/event-stream",
+                                 headers={"X-Accel-Buffering": "no"})
 
-        task = asyncio.create_task(execute())
-        async def events():
-            try:
-                while (message := await pending.get()) is not None:
-                    yield message
-                await task
-            finally:
-                app.state.discovery.stop(spec.run_id)
-
-        return StreamingResponse(events(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
+    @app.post("/active-discovery")
+    async def active_discovery(request: Request):
+        await parse_request(request, EmptyRequest)
+        run = app.state.discovery.active
+        return {"run_id": run.id if run and run.id in app.state.streams else None}
 
     @app.post("/discovery-status")
     async def discovery_status(request: Request):
@@ -238,8 +294,17 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.post("/discovery-stop")
     async def discovery_stop(request: Request):
-        spec = await parse_request(request, DiscoveryRequest)
-        return {"stopped": app.state.discovery.stop(spec.run_id)}
+        spec = await parse_request(request, OwnerRequest)
+        channel = app.state.streams.get(spec.run_id)
+        if channel is None:
+            row = await asyncio.to_thread(app.state.store.terminal, spec.run_id)
+            if not row or not owns_run(spec.run_id, row[1], spec.owner_token):
+                raise HTTPException(403, "Only the run owner can perform this action.")
+            return {"stopped": True, "terminal": True}
+        check_owner(spec)
+        terminal = channel.terminal is not None
+        stopped = terminal or app.state.discovery.stop(spec.run_id)
+        return {"stopped": stopped, "terminal": terminal}
 
     @app.post("/discovery-read", response_model=SearchResult)
     async def discovery_read(request: Request):
@@ -257,6 +322,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             raise HTTPException(409, "Stop the active operation before purging local evidence.")
         async with app.state.live:
             app.state.discovery.plans.clear()
+            app.state.streams.clear()
             await asyncio.to_thread(app.state.store.purge)
         return {"purged": True}
 
@@ -288,6 +354,18 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         if not attached:
             raise HTTPException(404, "This candidate could not be found.")
         return attached
+
+    @app.post("/photo-draft")
+    async def photo_draft(request: Request):
+        kind = request.headers.get("content-type", "").split(";")[0].lower().strip()
+        if kind not in FORMATS.values():
+            raise HTTPException(415, "Choose a JPEG, PNG or WebP file.")
+        body = await bounded_body(request, PHOTO_LIMIT)
+        try:
+            contents, _ = await asyncio.to_thread(clean_image, body, kind)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        return Response(contents, media_type="image/png")
 
     @app.post("/photo-preview")
     async def photo_preview(request: Request):

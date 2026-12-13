@@ -24,8 +24,8 @@ from httpcore._backends.auto import AutoBackend
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/5.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
-SEC_USER_AGENT = AGENT + "/5.0"
+USER_AGENT = AGENT + "/6.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+SEC_USER_AGENT = AGENT + "/6.0"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
 HOSTS = frozenset({
     *SEC_HOSTS, "services9.arcgis.com",
@@ -57,10 +57,39 @@ ROUTES = {
     **{host: r"/avatar/(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{64})" for host in
        ("gravatar.com", "www.gravatar.com", "secure.gravatar.com")},
 }
+GIS_PARAMETERS = frozenset({"where", "outFields", "orderByFields", "resultRecordCount", "resultOffset",
+                            "returnGeometry", "returnCountOnly", "f"})
+QUERY_PARAMETERS = {
+    **{host: GIS_PARAMETERS for host in (
+        "services9.arcgis.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov",
+        "egisportal.pinellas.gov", "gis.pbcgov.org",
+    )},
+    "npiregistry.cms.hhs.gov": frozenset({"version", "number", "enumeration_type", "first_name", "last_name",
+                                        "use_first_name_alias", "state", "city", "postal_code", "limit"}),
+    "api.open.fec.gov": frozenset({"contributor_name", "contributor_state", "contributor_city", "contributor_zip",
+                                  "per_page", "is_individual"}),
+    "api.github.com": frozenset({"q", "per_page"}),
+    "pub.orcid.org": frozenset({"q", "rows"}),
+    "www.courtlistener.com": frozenset({"type", "case_name", "page_size"}),
+    "dev.to": frozenset({"url"}),
+    **{host: frozenset({"action", "list", "ususers", "usprop", "titles", "prop", "inprop", "format",
+                        "formatversion", "search", "language", "limit", "utf8"})
+       for host in ("en.wikipedia.org", "www.wikidata.org")},
+    "avatars.githubusercontent.com": frozenset({"s"}),
+    **{host: frozenset({"s", "d"}) for host in ("gravatar.com", "www.gravatar.com", "secure.gravatar.com")},
+    "api.search.brave.com": frozenset({"q", "count", "result_filter"}),
+}
 DISPATCH = ContextVar("publicscope_dispatch", default=None)
+DISPATCH_RETRY = ContextVar("publicscope_dispatch_retry", default=False)
 QUEUE = ContextVar("publicscope_queue", default=None)
 ROBOTS_TTL = 1800
 RESPONSE_LIMIT = 2_000_000
+# The packaged allowlist must be reviewed again before this release policy expires.
+ROUTE_POLICY_EXPIRES = datetime(2027, 12, 1, tzinfo=timezone.utc).timestamp()
+# These are declared public API/registry origins. The Brave permit is additionally
+# checked by its adapter before each request. A missing robots resource is not a
+# substitute for source admission.
+ABSENT_ROBOTS = frozenset(ROUTES)
 
 
 class UpstreamError(Exception):
@@ -81,6 +110,12 @@ class UpstreamRateLimited(UpstreamBlocked):
 
 class UpstreamCapped(UpstreamError):
     """The run's dispatch budget prevented dispatch."""
+
+
+class TransientFailure(UpstreamError):
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class RejectCookies(DefaultCookiePolicy):
@@ -110,13 +145,13 @@ def public_address(address: str) -> bool:
     return ip.is_global and not (ip.is_multicast or ip.is_reserved or ip.is_unspecified)
 
 
-def retry_delay(value: str, minimum: int) -> float:
+def retry_delay(value: str, minimum: int, now: float | None = None) -> float:
     if value.isascii() and value.isdecimal() and len(value) < 8:
         return max(minimum, int(value))
     try:
         resume = parsedate_to_datetime(value)
         if resume.tzinfo is not None:
-            return max(minimum, (resume - datetime.now(timezone.utc)).total_seconds())
+            return max(minimum, resume.timestamp() - (time.time() if now is None else now))
     except (ValueError, TypeError, OverflowError):
         pass
     return minimum
@@ -145,21 +180,27 @@ class Page:
 
 
 class RegistryClient:
-    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None, quota=None):
+    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None, quota=None,
+                 wall=time.time, steady=time.monotonic, sleep=asyncio.sleep):
         if transport is None:
-            transport = httpx.AsyncHTTPTransport(trust_env=False, retries=0, limits=httpx.Limits(max_connections=10))
+            transport = httpx.AsyncHTTPTransport(trust_env=False, retries=0, limits=httpx.Limits(max_connections=6))
             # httpx 0.28 delegates TCP connections to the pinned httpcore pool.
             transport._pool._network_backend = PublicNetwork()
         self.http = httpx.AsyncClient(
-            timeout=httpx.Timeout(15, connect=5), follow_redirects=False, trust_env=False,
+            timeout=httpx.Timeout(6, connect=5), follow_redirects=False, trust_env=False,
             headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"},
-            limits=httpx.Limits(max_connections=10), transport=transport, cookies=CookieJar(policy=RejectCookies()),
+            limits=httpx.Limits(max_connections=6), transport=transport, cookies=CookieJar(policy=RejectCookies()),
         )
         self.quota = quota
+        self.wall, self.steady, self.sleep = wall, steady, sleep
+        self._slots = asyncio.Semaphore(6)
         self._locks: dict[str, asyncio.Lock] = {}
         self._next: dict[str, float] = {}
         self._cooldowns: dict[str, tuple[float, type[UpstreamError]]] = {}
         self._rules: dict[tuple[str, str], tuple[float, Protego]] = {}
+        self._blocked = set()
+        self._failures = {}
+        self._breaker_until = {}
 
     async def close(self):
         await self.http.aclose()
@@ -179,70 +220,112 @@ class RegistryClient:
 
     def _cooldown(self, host, seconds, reason):
         group = self.group(host)
-        self._cooldowns[group] = (time.monotonic() + seconds, reason)
+        self._cooldowns[group] = (self.steady() + seconds, reason)
         if self.quota:
-            self.quota.defer(group, time.time() + seconds, reason is UpstreamRateLimited)
+            self.quota.defer(group, self.wall() + seconds, reason is UpstreamRateLimited)
 
-    async def _request(self, host: str, url: httpx.URL, *, headers=None, delay=1.0) -> Page:
+    async def _blocked_route(self, route, *, mark=False):
+        if mark:
+            self._blocked.add(route)
+        return route in self._blocked and not mark or bool(
+            self.quota and await asyncio.to_thread(self.quota.route_blocked, route, self.wall() if mark else None))
+
+    async def _outcome(self, group, transient, probe=0):
+        if self.quota:
+            return await asyncio.to_thread(self.quota.breaker_outcome, group, self.wall(), transient, probe)
+        now = self.steady()
+        if not transient:
+            if group in self._breaker_until:
+                self._failures.pop(group, None)
+                self._breaker_until.pop(group, None)
+            return False
+        failures = [at for at in self._failures.get(group, ()) if now - at < 30]
+        failures.append(now)
+        self._failures[group] = failures
+        if len(failures) >= 3 or group in self._breaker_until:
+            self._breaker_until[group] = now + 60
+            return True
+        return False
+
+    async def _request(self, host: str, url: httpx.URL, *, headers=None, delay=1.0, permit=None, jitter=0) -> Page:
         group = self.group(host)
         if queued := QUEUE.get():
             queued(str(url))
-        await asyncio.sleep(max(0, self._next.get(group, 0) - time.monotonic()))
+        await self.sleep(max(0, self._next.get(group, 0) - self.steady()))
         request_headers = httpx.Headers(headers)
         request_headers["User-Agent"] = self.agent(host)
         dispatch = DISPATCH.get()
         if self.quota:
-            cooldown, limited, available = await asyncio.to_thread(self.quota.next_dispatch, group, time.time(), delay)
+            cooldown, limited, available = await asyncio.to_thread(self.quota.next_dispatch, group, self.wall(), delay)
             if cooldown:
                 error = UpstreamRateLimited if limited else UpstreamError
                 raise error("The provider is in a persisted quota or cooldown period.")
-            if available > time.time():
-                await asyncio.sleep(available - time.time())
-            allowed, limited = await asyncio.to_thread(self.quota.take, group, time.time(), delay,
+            if available > self.wall():
+                await self.sleep(available - self.wall())
+        if jitter:
+            await self.sleep(jitter)
+        if self.quota:
+            allowed, limited = await asyncio.to_thread(self.quota.take, group, self.wall(), delay,
                                                        request_headers.get("X-Api-Key") == "DEMO_KEY")
             if not allowed:
                 error = UpstreamRateLimited if limited else UpstreamError
                 raise error("The provider is in a persisted quota or cooldown period.")
-        if dispatch:
-            dispatch(str(url), url.path == "/robots.txt")
         try:
-            async with asyncio.timeout(18), self.http.stream("GET", url, headers=request_headers) as response:
-                if response.status_code == 429:
-                    self._cooldown(host, retry_delay(response.headers.get("Retry-After", ""), 60), UpstreamRateLimited)
-                    raise UpstreamRateLimited("The provider rate-limited this workstation. Try again later.")
-                if response.headers.get("cf-mitigated", "").casefold() == "challenge":
-                    raise UpstreamBlocked("The provider requires an interactive browser challenge.")
-                if response.status_code >= 500:
-                    self._cooldown(host, retry_delay(response.headers.get("Retry-After", ""), 15), UpstreamError)
-                    raise UpstreamError(f"The provider returned HTTP {response.status_code}.")
-                if response.headers.get("x-ratelimit-remaining") == "0" or response.headers.get("ratelimit-remaining") == "0":
-                    reset = response.headers.get("x-ratelimit-reset", "")
-                    seconds = max(60, float(reset) - time.time()) if reset.isdecimal() and len(reset) < 12 else 60
-                    self._cooldown(host, max(seconds, retry_delay(response.headers.get("Retry-After", ""), 60)), UpstreamRateLimited)
-                if response.headers.get("Content-Encoding", "identity").lower() not in {"identity", "gzip", "deflate", "br", "zstd"}:
-                    raise UpstreamError("The provider used an unsupported response encoding.")
-                body = bytearray()
-                limit = 512_000 if url.path == "/robots.txt" else RESPONSE_LIMIT
-                if host == "www2.myfloridalicense.com" and url.path.endswith(".csv"):
-                    limit = 30_000_000 if "/RE_rgn" in url.path else 6_000_000
-                if url.path == "/Archives/edgar/cik-lookup-data.txt":
-                    limit = 20_000_000
-                async for chunk in response.aiter_bytes(16_384):
-                    body.extend(chunk)
-                    if len(body) > limit:
-                        raise UpstreamError("The provider response exceeded the size limit.")
-                return Page(str(response.url), datetime.now(timezone.utc), bytes(body), response.status_code,
-                            response.headers.get("content-type", ""))
+            async with self._slots, asyncio.timeout(6):
+                if self.wall() >= ROUTE_POLICY_EXPIRES or (permit and not permit()):
+                    raise UpstreamBlocked("The robots or authorization permit expired before dispatch.")
+                if dispatch:
+                    dispatch(str(url), url.path == "/robots.txt")
+                return await self._receive(host, url, request_headers)
         except (httpx.HTTPError, TimeoutError, ValueError, OSError):
-            raise UpstreamError("The provider connection failed or timed out.") from None
+            raise TransientFailure("The provider connection failed or timed out.") from None
         finally:
-            self._next[group] = max(self._next.get(group, 0), time.monotonic() + delay)
+            self._next[group] = max(self._next.get(group, 0), self.steady() + delay)
 
-    async def _robots(self, host: str) -> Protego:
+    async def _receive(self, host, url, request_headers):
+        async with self.http.stream("GET", url, headers=request_headers) as response:
+            if response.headers.get("cf-mitigated", "").casefold() == "challenge":
+                await self._blocked_route(host + url.path, mark=True)
+                raise UpstreamBlocked("The provider requires an interactive browser challenge.")
+            if response.status_code in {401, 403}:
+                await self._blocked_route(host + url.path, mark=True)
+                target = "the robots.txt policy request" if url.path == "/robots.txt" else "the API request"
+                raise UpstreamBlocked(f"The provider denied {target} (HTTP {response.status_code}).")
+            if response.status_code == 429:
+                delay = retry_delay(response.headers.get("Retry-After", ""), 60, self.wall())
+                self._cooldown(host, delay, UpstreamRateLimited)
+                raise UpstreamRateLimited("The provider rate-limited this workstation. Try again later.")
+            if response.status_code >= 500:
+                if seconds := response.headers.get("Retry-After"):
+                    self._cooldown(host, retry_delay(seconds, 1, self.wall()), UpstreamError)
+                raise TransientFailure(f"The provider returned HTTP {response.status_code}.", response.status_code)
+            if response.headers.get("x-ratelimit-remaining") == "0" or response.headers.get("ratelimit-remaining") == "0":
+                reset = response.headers.get("x-ratelimit-reset", "")
+                seconds = max(60, float(reset) - self.wall()) if reset.isdecimal() and len(reset) < 12 else 60
+                delay = retry_delay(response.headers.get("Retry-After", ""), 60, self.wall())
+                self._cooldown(host, max(seconds, delay), UpstreamRateLimited)
+            if response.headers.get("Content-Encoding", "identity").lower() not in {"identity", "gzip", "deflate", "br", "zstd"}:
+                raise UpstreamError("The provider used an unsupported response encoding.")
+            body = bytearray()
+            limit = 512_000 if url.path == "/robots.txt" else RESPONSE_LIMIT
+            if host == "www2.myfloridalicense.com" and url.path.endswith(".csv"):
+                limit = 30_000_000 if "/RE_rgn" in url.path else 6_000_000
+            if url.path == "/Archives/edgar/cik-lookup-data.txt":
+                limit = 20_000_000
+            async for chunk in response.aiter_bytes(16_384):
+                body.extend(chunk)
+                if len(body) > limit:
+                    raise UpstreamError("The provider response exceeded the size limit.")
+            return Page(str(response.url), datetime.now(timezone.utc), bytes(body), response.status_code,
+                        response.headers.get("content-type", ""))
+
+    async def _robots(self, host: str) -> tuple[float, Protego]:
         key = (host, self.agent(host))
         cached = self._rules.get(key)
-        if cached and cached[0] > time.monotonic():
-            return cached[1]
+        if cached and cached[0] > self.steady():
+            return cached
+        if await self._blocked_route(host + "/robots.txt"):
+            raise UpstreamBlocked("The provider's robots route is closed pending review.")
         page = await self._request(host, httpx.URL(f"https://{host}/robots.txt"))
         if page.status == 200 and page.content_type.casefold().startswith("text/plain"):
             try:
@@ -253,14 +336,28 @@ class RegistryClient:
                     r"^\s*(?:user-agent|sitemap)\s*:", text, re.I | re.M):
                 raise UpstreamBlocked("The provider's robots policy does not have a recognized layout.")
             rules = Protego.parse(text)
-        elif page.status in {404, 410}:
+        elif page.status in {404, 410} and host in ABSENT_ROBOTS:
             rules = Protego.parse("")
         else:
             raise UpstreamBlocked(f"The provider's robots policy could not be checked (HTTP {page.status}).")
-        self._rules[key] = (time.monotonic() + ROBOTS_TTL, rules)
-        return rules
+        self._rules[key] = (self.steady() + ROBOTS_TTL, rules)
+        return self._rules[key]
 
-    async def get(self, url: str, *, params=None, headers=None) -> Page:
+    async def cached_allowed(self, url):
+        parsed = urlsplit(url)
+        host = parsed.hostname
+        if (self.wall() >= ROUTE_POLICY_EXPIRES or host not in ROUTES or parsed.scheme != "https"
+                or parsed.netloc != host or not re.fullmatch(ROUTES[host], parsed.path)):
+            return False
+        agent = self.agent(host)
+        permit = self._rules.get((host, agent))
+        return bool(permit and permit[0] > self.steady() and permit[1].can_fetch(url, agent)
+                    and not await self._blocked_route(host + parsed.path)
+                    and not await self._blocked_route(host + "/robots.txt"))
+
+    async def get(self, url: str, *, params=None, headers=None, permit=None) -> Page:
+        if self.wall() >= ROUTE_POLICY_EXPIRES:
+            raise UpstreamBlocked("The packaged public route review has expired.")
         parsed = urlsplit(url)
         host = parsed.hostname
         if (parsed.scheme != "https" or host not in HOSTS or parsed.netloc != host or parsed.fragment
@@ -277,25 +374,56 @@ class RegistryClient:
         if host in SEC_HOSTS and self.agent(host) == SEC_USER_AGENT:
             raise UpstreamBlocked("Set a monitored SEC contact address to enable EDGAR automation.")
         target = httpx.URL(url) if params is None else httpx.URL(url, params=params)
+        if len(str(target)) > 4500 or not set(target.params).issubset(QUERY_PARAMETERS.get(host, ())):
+            raise UpstreamError("Provider parameters are outside the request manifest.")
         group = self.group(host)
         lock = self._locks.setdefault(group, asyncio.Lock())
         async with lock:
             cooldown = self._cooldowns.get(group)
-            if cooldown and cooldown[0] > time.monotonic():
+            if cooldown and cooldown[0] > self.steady():
                 raise cooldown[1]("The provider is in its cooldown period.")
-            rules = await self._robots(host)
-            agent = self.agent(host)
-            if not rules.can_fetch(str(target), agent):
-                raise UpstreamBlocked("The provider disallows automated access to this path in robots.txt.")
-            delay = max(1.0, rules.crawl_delay(agent) or 0)
-            rate = rules.request_rate(agent)
-            if rate and rate.requests:
-                delay = max(delay, rate.seconds / rate.requests)
-            page = await self._request(host, target, headers=headers, delay=delay)
-            if page.status in {401, 403}:
-                raise UpstreamBlocked(f"The provider denied the API request (HTTP {page.status}).")
-            if page.status == 404:
-                raise UpstreamNotFound("The public identifier was not found.")
-            if not 200 <= page.status < 300:
-                raise UpstreamError(f"The provider returned HTTP {page.status}.")
-            return page
+            route = host + parsed.path
+            if await self._blocked_route(route):
+                raise UpstreamBlocked("This provider route is closed pending review.")
+            probe = await asyncio.to_thread(self.quota.breaker_permit, group, self.wall()) if self.quota else 0
+            if probe is None or self._breaker_until.get(group, 0) > self.steady():
+                raise UpstreamError("The provider circuit breaker is open.")
+            try:
+                try:
+                    expiry, rules = await self._robots(host)
+                except TransientFailure:
+                    await self._outcome(group, True, probe)
+                    raise
+                agent = self.agent(host)
+                if not rules.can_fetch(str(target), agent):
+                    raise UpstreamBlocked("The provider disallows automated access to this path in robots.txt.")
+                delay = max(1.0, rules.crawl_delay(agent) or 0)
+                rate = rules.request_rate(agent)
+                if rate and rate.requests:
+                    delay = max(delay, rate.seconds / rate.requests)
+                allowed = lambda: (self.steady() < expiry and self.wall() < ROUTE_POLICY_EXPIRES
+                                   and self.agent(host) == agent and (permit is None or permit()))
+                try:
+                    page = await self._request(host, target, headers=headers, delay=delay, permit=allowed)
+                except TransientFailure as error:
+                    opened = await self._outcome(group, True, probe)
+                    if opened or error.status != 503 or group in self._cooldowns and self._cooldowns[group][0] > self.steady():
+                        raise
+                    jitter = int.from_bytes(hashlib.sha256(str(target).encode()).digest()[:1]) / 1000
+                    retry = DISPATCH_RETRY.set(True)
+                    try:
+                        page = await self._request(host, target, headers=headers, delay=delay, permit=allowed, jitter=jitter)
+                    except TransientFailure:
+                        await self._outcome(group, True)
+                        raise
+                    finally:
+                        DISPATCH_RETRY.reset(retry)
+                await self._outcome(group, False, probe)
+                if page.status == 404:
+                    raise UpstreamNotFound("The public identifier was not found.")
+                if not 200 <= page.status < 300:
+                    raise UpstreamError(f"The provider returned HTTP {page.status}.")
+                return page
+            finally:
+                if probe:
+                    await asyncio.to_thread(self.quota.breaker_release, group, probe)

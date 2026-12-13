@@ -4,6 +4,8 @@ import io
 import json
 from dataclasses import replace
 from datetime import timezone
+from hashlib import sha256
+from time import monotonic
 
 import httpx
 import pytest
@@ -46,6 +48,63 @@ def test_casual_queries_have_bounded_vectors(command, city, kind, subject):
         assert set(plan.zip_hints) >= {"33424", "33425", "33426", "33435", "33436", "33437"}
     if command == "Alex in Mystery Township":
         assert plan.location_hint == "Mystery Township" and plan.note
+
+
+def test_research_plan_timeout_discards_late_model_order(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "mock-openai-key")
+    monkeypatch.delenv("PUBLICSCOPE_OPENAI_MODEL", raising=False)
+    original = httpx.AsyncClient
+    interrupted = []
+
+    async def late(request):
+        assert request.url.host == "api.openai.com"
+        choices = json.loads(json.loads(request.content)["messages"][-1]["content"])
+        try:
+            await asyncio.sleep(6.5)
+        except asyncio.CancelledError:
+            interrupted.append(True)
+            raise
+        return httpx.Response(200, json={"model": "gpt-6.1-terra", "choices": [
+            {"finish_reason": "stop", "message": {"content": json.dumps({"order": list(reversed(range(len(choices))))})}}
+        ]})
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **options:
+                        original(**{**options, "transport": httpx.MockTransport(late)}))
+    request = ResearchRequest(query="Alex in Boynton")
+    _, _, fallback = deterministic_plan(request)
+    start = monotonic()
+    _, _, result = asyncio.run(plan_research(request))
+    elapsed = monotonic() - start
+    assert 5.8 <= elapsed < 6.5 and interrupted == [True]
+    assert result == fallback and not result.model_id
+    print(f"V6-G1 mocked model timeout after {elapsed:.3f}s, cancelled late response, 0 late ordinals applied, deterministic offline plan")
+
+
+def test_research_rejects_extra_hop_and_model_pivot_overflow(tmp_path, monkeypatch):
+    from engine import ai_strategist
+
+    monkeypatch.setenv("OPENAI_API_KEY", "mock-openai-key")
+    attempts = []
+    async def propose_three(_provider, task, _instruction, _signals, _properties):
+        if task == "publicscope_follow_up":
+            attempts.append(task)
+        return {"order": [2, 1, 0]}
+    monkeypatch.setattr(ai_strategist, "model_json", propose_three)
+    query, place, plan = deterministic_plan(ResearchRequest(query="Alex in Boynton"))
+    store = Storage(tmp_path)
+    discovery = Discovery(None, store, DISCOVERY_FIXTURE)
+    run = asyncio.run(discovery.run(discovery.prepare(query, place=place, research=plan)["id"]))
+    assert attempts and run.pivots
+    assert max(pivot.hop for pivot in run.pivots) <= 3
+    assert all(sum(pivot.hop == hop for pivot in run.pivots) <= 2 for hop in (2, 3))
+
+    token = "k" * 64
+    with TestClient(create_app(tmp_path, token, worker_host="testserver"),
+                    headers={"X-PublicScope-Internal": token}) as browser:
+        response = browser.post("/research-plan", json={"query": "Alex in Boynton", "mode": "live", "hops": 4})
+        assert response.status_code == 422
+        assert browser.post("/active-discovery", json={}).json() == {"run_id": None}
+    print("V6-G1 fixture fourth hop rejected with 422 before dispatch, 3-pivot model answer discarded, max 2 pivots in each of H2/H3")
 
 
 def csv_receipt():
@@ -130,7 +189,8 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
             selected["evidence"] = [0] * len(categories)
         serialized = json.dumps(categories)
         assert not any(value in serialized for value in ("Boynton", "Alex", "Fenford", "12099", "SYNTH", "https://", "Example Fern"))
-        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(selected)}}]})
+        return httpx.Response(200, json={"model": body["model"], "choices": [
+            {"finish_reason": "stop", "message": {"content": json.dumps(selected)}}]})
 
     def client(**options):
         assert not options["follow_redirects"] and not options["trust_env"]
@@ -164,9 +224,22 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
     snapshot = store.read_discovery(result.id)
     assert snapshot.briefing == result.briefing
     with store.connect() as db:
+        saved, = db.execute("SELECT summary FROM discovery_snapshots WHERE query_id=?", (result.id,)).fetchone()
+        assert json.loads(saved)["briefing"] == result.briefing.model_dump(mode="json")
+        assert all(len(line.evidence) == 1 for line in result.briefing.lines)
         db.execute("DELETE FROM entity_attributes WHERE record_key = ?", ("BB-PAPA-001",))
     snapshot = store.read_discovery(result.id)
     assert all(fact.record_key != "BB-PAPA-001" for entry in snapshot.briefing.lines for fact in entry.evidence)
+    with store.connect() as db:
+        assert db.execute("SELECT summary FROM discovery_snapshots WHERE query_id=?", (result.id,)).fetchone() == (saved,)
+    digest = sha256(saved.encode("utf-8")).hexdigest()
+    if api_key:
+        assert result.briefing.model_id == "gpt-6.1-terra"
+        print("V6-G1 mocked opt-in OpenAI gpt-6.1-terra model ID verified; four ordinal schemas received anonymous signals; no automatic Ollama")
+    else:
+        print("V6-G1 key unset: offline strategist, 0 model calls ($0), no automatic Ollama")
+    print("V6-G4 SQLite stores canonical atomic briefing lines; withdrawn source fields drop from reloaded claims")
+    print(f"V6-G4 stored briefing snapshot unchanged by withdrawal, SHA-256 {digest}; policy-filtered reads omit withdrawn citations")
 
 
 @pytest.mark.parametrize("response", ["valid", "invalid", "rate-limited"])
@@ -182,7 +255,8 @@ def test_openai_model_override_and_safe_plan_fallback(monkeypatch, response):
             return httpx.Response(429)
         angles = json.loads(data["messages"][-1]["content"])
         indices = list(reversed(range(len(angles)))) if response == "valid" else [9, 9]
-        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"order": indices})}}]})
+        return httpx.Response(200, json={"model": data["model"], "choices": [
+            {"message": {"content": json.dumps({"order": indices})}}]})
 
     monkeypatch.setattr(httpx, "AsyncClient", lambda **options:
         original(**{**options, "transport": httpx.MockTransport(provider)}))
@@ -232,6 +306,6 @@ def test_worker_command_route_can_plan_city_without_any_person(tmp_path, monkeyp
         assert not browser.post("/discovery-options", json={}, headers=headers).json()["openai_configured"]
         plan = browser.post("/research-plan", json={"query": "Boynton"}, headers=headers).json()
         assert (plan["city"], plan["county"], plan["county_fips"]) == ("Boynton Beach", "Palm Beach", "12099")
-        stream = browser.post("/search-stream", json={"run_id": plan["id"]}, headers=headers).text
+        stream = browser.post("/search-stream", json={"run_id": plan["id"], "owner_token": plan["owner_token"]}, headers=headers).text
         result = json.loads(stream.split("event: result\ndata: ", 1)[1])
         assert result["candidates"] and result["research"]["strategist"] == "offline"

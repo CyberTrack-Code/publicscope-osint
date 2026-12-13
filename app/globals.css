@@ -1,7 +1,7 @@
 :root {
   color-scheme: light;
   --ink: #102640;
-  --muted: #294359;
+  --muted: #20394f;
   --accent: #0284c7;
   --sky: #38bdf8;
   --line: #94b3c8;
@@ -65,6 +65,8 @@ h1 { margin: 5px 0 5px; font-size: clamp(2rem, 4.2vw, 3.85rem); line-height: 1.1
 .briefing-follow { display: grid; gap: 8px; }
 .briefing-pivot { display: flex; flex-wrap: wrap; gap: 8px; }
 .briefing-pivot .button { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
+.local-library .search-actions { align-items: end; }
+.local-library img { display: block; max-width: 100%; object-fit: contain; object-position: left; }
 fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
 .search-primary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .field { display: grid; min-width: 0; gap: 5px; font-size: .86rem; font-weight: 700; }
@@ -75,7 +77,7 @@ fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
 .command-field input { min-height: 58px; font-size: 1rem; }
 input::placeholder { opacity: 1; color: #243d54; }
 .advanced { margin: 10px 0 12px; }
-.advanced summary { min-height: 38px; padding: 8px 2px; width: fit-content; font-size: .86rem; font-weight: 700; color: #174567; }
+.advanced summary { min-height: 38px; padding: 8px 2px; width: fit-content; font-size: .86rem; font-weight: 700; color: #103b5a; }
 .advanced-fields { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 12px; padding: 8px 0 2px; }
 .search-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; padding-top: 15px; border-top: 1px solid #b0c9dc; }
 .mode-picker legend { padding: 0; margin-bottom: 5px; font-size: .83rem; font-weight: 700; }

@@ -253,6 +253,9 @@ class ResearchPlan(BaseModel):
     alternate_surname: str = ""
     location_hint: str = ""
     note: str = ""
+    locality_choices: tuple[tuple[str, str, str], ...] = ()
+    live_blocked: bool = False
+    model_id: str = ""
     zip_hints: tuple[str, ...] = ()
     angles: tuple[str, ...]
     strategist: Literal["offline", "openai", "ollama", "openrouter"] = "offline"
@@ -338,6 +341,7 @@ class Observation:
     export: bool = True
     cached: bool = False
     standalone: bool = False
+    pivot_ceiling: int = 100
 
 
 class Coverage(BaseModel):
@@ -486,6 +490,7 @@ class AnalystReport(BaseModel):
     requested: AnalystMode
     used: AnalystMode = "offline"
     fallback: bool = False
+    model_id: str = ""
 
 
 class ResearchPivot(BaseModel):
@@ -493,15 +498,30 @@ class ResearchPivot(BaseModel):
     label: str
     query: dict[str, str]
     evidence: Fact
+    score: int = Field(default=0, ge=0, le=100)
 
 
 class BriefingLine(BaseModel):
     text: str
-    evidence: Annotated[list[Fact], Field(min_length=1, max_length=4)]
+    evidence: Annotated[list[Fact], Field(min_length=1, max_length=1)]
+
+    @classmethod
+    def from_fact(cls, fact: Fact) -> BriefingLine:
+        publisher = fact.source.provider
+        text = (f"{publisher} lists {fact.value}." if fact.label == "Name as reported"
+                else f"{publisher} reports {fact.label.lower()} as {fact.value}.")
+        return cls(text=text, evidence=[fact])
+
+    @model_validator(mode="after")
+    def cited_claim(self) -> BriefingLine:
+        if not self.evidence[0].source.record_id:
+            raise ValueError("An atomic claim needs a publisher record ID.")
+        return self
 
 
 class ExecutiveBriefing(BaseModel):
     strategist: Literal["offline", "openai", "ollama", "openrouter"] = "offline"
+    model_id: str = ""
     lines: list[BriefingLine]
     follow_ups: list[ResearchPivot]
 

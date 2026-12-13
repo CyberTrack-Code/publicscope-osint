@@ -14,9 +14,11 @@ export async function readSearchStream(response, onEvent) {
         const frame = buffer.slice(0, end);
         buffer = buffer.slice(end + 2);
         const lines = frame.split("\n");
-        const name = lines[0]?.match(/^event: (progress|coverage|result|error)$/)?.[1];
+        const cursor = lines[0]?.match(/^id: (\d+)$/)?.[1];
+        if (cursor !== undefined) lines.shift();
+        const name = lines[0]?.match(/^event: (progress|coverage|snapshot|result|error)$/)?.[1];
         if (!name || lines.length !== 2 || !lines[1].startsWith("data: ")) throw new Error("Invalid search event.");
-        onEvent(name, JSON.parse(lines[1].slice(6)));
+        onEvent(name, JSON.parse(lines[1].slice(6)), cursor === undefined ? undefined : Number(cursor));
         if (name === "result") return;
       }
       if (buffer.length > 64_000_000) throw new Error("Search event exceeded its size limit.");

@@ -6,6 +6,7 @@ import { DossierTools } from "./dossier-tools";
 import { Briefing, CasePanels } from "./evidence-board";
 import { indexShortcuts } from "./social-links.mjs";
 import { readSearchStream } from "./search-stream.mjs";
+import { LocalEvidence } from "./local-evidence";
 import type { AnalystMode, AnalystPivot, Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
   Fact, IndexLead, Mode, SearchResult, Section } from "./types";
 
@@ -279,6 +280,7 @@ export default function Workstation() {
   const [plan, setPlan] = useState<DiscoveryPlan>();
   const [interpretation, setInterpretation] = useState<DiscoveryPlan>();
   const [active, setActive] = useState<string>();
+  const [watching, setWatching] = useState(false);
   const [progress, setProgress] = useState<DiscoveryProgress>();
   const [scopeNote, setScopeNote] = useState("");
   const [streamCoverage, setStreamCoverage] = useState<Coverage[]>([]);
@@ -296,6 +298,8 @@ export default function Workstation() {
   const form = useRef<HTMLFormElement>(null);
   const owner = useRef<HTMLElement | SVGElement>(null);
   const running = useRef(false);
+  const runOwner = useRef<string | undefined>(undefined);
+  const submitted = useRef<Record<string, string>>({});
   const aliasName = (given || (full.includes(",") ? full.split(",")[1]?.trim() : full.trim())?.split(/\s+/)[0] || "")
     .normalize("NFKC").trim().toLowerCase();
 
@@ -362,8 +366,10 @@ export default function Workstation() {
     setMode("offline");
   }
 
-  async function runDiscovery(prepared: DiscoveryPlan) {
+  async function runDiscovery(prepared: Pick<DiscoveryPlan, "id"> & Partial<Pick<DiscoveryPlan, "owner_token">>) {
     setActive(prepared.id);
+    runOwner.current = prepared.owner_token;
+    setWatching(!prepared.owner_token);
     setPlan(undefined);
     setProgress(undefined);
     setStreamCoverage([]);
@@ -372,17 +378,41 @@ export default function Workstation() {
     setPending(true);
     setError("");
     try {
-      const response = await post("search-stream", { run_id: prepared.id });
-      if (!response.ok) throw new Error(await requestError(response));
-      await readSearchStream(response, (event: string, data: unknown) => {
+      let cursor = 0;
+      let terminal = false;
+      function onEvent(event: string, data: unknown, sequence?: number) {
+        cursor = Math.max(cursor, sequence ?? 0);
         if (event === "progress") {
           const update = data as DiscoveryProgress;
           setProgress(update);
-          if (update.leads.length) setLeads(update.leads);
+          setLeads(update.leads);
+        } else if (event === "snapshot") {
+          const update = data as { progress: DiscoveryProgress; coverage: Coverage[] };
+          setProgress(update.progress);
+          setStreamCoverage(update.coverage);
+          setLeads([]);
         } else if (event === "coverage") setStreamCoverage(rows => [...rows, data as Coverage]);
-        else if (event === "result") setResult(data as SearchResult);
-        else if (event === "error") throw new Error((data as { detail: string }).detail);
-      });
+        else if (event === "result") { terminal = true; setResult(data as SearchResult); setLeads([]); }
+        else if (event === "error") { terminal = true; throw new Error((data as { detail: string }).detail); }
+      }
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const response = await post("search-stream", {
+          run_id: prepared.id, owner_token: prepared.owner_token, cursor,
+        });
+        if (response.status === 204) {
+          const snapshot = await post("discovery-read", { run_id: prepared.id });
+          if (!snapshot.ok) throw new Error(await requestError(snapshot));
+          setResult(await snapshot.json() as SearchResult);
+          break;
+        }
+        if (!response.ok) throw new Error(await requestError(response));
+        try {
+          await readSearchStream(response, onEvent);
+          break;
+        } catch (failure) {
+          if (terminal || attempt === 2) throw failure;
+        }
+      }
     } catch (error) {
       setError(error instanceof Error ? error.message : "Discovery failed.");
     } finally {
@@ -390,19 +420,39 @@ export default function Workstation() {
       setProgress(undefined);
       setPending(false);
       setStopping(false);
+      setWatching(false);
+      runOwner.current = undefined;
       running.current = false;
     }
   }
 
   async function stopDiscovery() {
-    if (!active) return;
+    if (!active || !runOwner.current) return;
     setStopping(true);
     try {
-      const response = await post("discovery-stop", { run_id: active });
+      const response = await post("discovery-stop", { run_id: active, owner_token: runOwner.current });
       if (!response.ok) throw new Error(await requestError(response));
     } catch (error) {
       setStopping(false);
       setError(error instanceof Error ? error.message : "The local Stop request failed.");
+    }
+  }
+
+  async function watchDiscovery() {
+    if (running.current) return;
+    running.current = true;
+    setError("");
+    try {
+      const response = await post("active-discovery", {});
+      if (!response.ok) throw new Error(await requestError(response));
+      const { run_id } = await response.json() as { run_id: string | null };
+      if (!run_id) throw new Error("There is no active discovery to watch.");
+      setResult(undefined);
+      await runDiscovery({ id: run_id });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not watch this run.");
+    } finally {
+      running.current = false;
     }
   }
 
@@ -427,6 +477,7 @@ export default function Workstation() {
   async function submit(criteria: Record<string, string>, deselected: string[] = [], forceResearch = false) {
     if (running.current || purgePending) return;
     running.current = true;
+    submitted.current = criteria;
     setPending(true);
     setPlan(undefined);
     setInterpretation(undefined);
@@ -559,6 +610,13 @@ export default function Workstation() {
               {interpretation.research.alternate_surname && <li>Surname search for {interpretation.research.alternate_surname}</li>}
             </ul>
             {interpretation.research.note && <p>{interpretation.research.note}</p>}
+            {!!interpretation.research.locality_choices?.length && <div className="discovery-actions">
+              {interpretation.research.locality_choices.map(([city, county, label]) =>
+                <button type="button" className="button secondary" key={county}
+                  onClick={() => void submit({ ...submitted.current, locality: "", city, county }, excluded, true)}>
+                  Use {city}, {label} County
+                </button>)}
+            </div>}
             <details>
               <summary>Research plan</summary>
               <ol>{interpretation.research.angles.map(angle => <li key={angle}>{angle}</li>)}</ol>
@@ -614,6 +672,7 @@ export default function Workstation() {
           {analystMode === "openrouter" && <p className="live-note">OpenRouter receives anonymous signal categories for this search. Record links, names and photos stay on this workstation.</p>}
         </fieldset>
       </form>
+      <LocalEvidence inspect={inspect} revision={`${result?.id ?? ""}|${purgePending}|${purgeMessage}`} />
 
       {plan && <section className="surface discovery-panel" aria-label="Live query preview">
         <h2>Live query preview</h2>
@@ -622,9 +681,12 @@ export default function Workstation() {
           plan.county ? plan.county + " County" + (plan.county_fips ? " (" + plan.county_fips + ")" : "") : "",
           plan.state, plan.zip_code].filter(Boolean).join(" · ")}</p>
         <ul>{plan.recipients.map(item => <li key={item.provider}><strong>{item.provider}</strong> · {item.fields}</li>)}</ul>
+        {plan.preview_bounds && <p>Up to {plan.preview_bounds.hops} hops and {plan.preview_bounds.requests} requests.
+          Follow-up hops can use up to {plan.preview_bounds.pivots_per_followup} cited pivots each.</p>}
         <div className="discovery-actions">
           <button type="button" className="button subtle" onClick={() => setPlan(undefined)}>Back to search</button>
-          <button type="button" className="button primary" onClick={() => { if (!running.current) { running.current = true; void runDiscovery(plan); } }}>Start live discovery</button>
+          <button type="button" className="button primary" disabled={plan.research?.live_blocked}
+            onClick={() => { if (!running.current) { running.current = true; void runDiscovery(plan); } }}>Start live discovery</button>
         </div>
       </section>}
 
@@ -632,6 +694,9 @@ export default function Workstation() {
         <div className="section-header">
           <h2 id="results-title">Candidates {result && <span>{result.candidates.length}</span>}</h2>
           {result && <span className="mode-label">{result.mode === "offline" ? "Synthetic fixtures" : "Live public records"}</span>}
+          {!pending && !result && <button type="button" className="button subtle" onClick={() => void watchDiscovery()}>
+            Watch active search
+          </button>}
         </div>
         {error && <div className="empty surface" role="alert"><h3>Search could not complete</h3><p>{error}</p>
           {localities.length > 0 && <ul className="localities">{localities.map(place => <li key={place}>{place}</li>)}</ul>}</div>}
@@ -640,7 +705,8 @@ export default function Workstation() {
           <h3>Searching {mode === "offline" ? "local fixtures" : "public registries"}…</h3>
           {progress && <p>{progress.stage}</p>}
           {streamCoverage.length > 0 && <p>{streamCoverage.at(-1)?.provider} · {streamCoverage.at(-1)?.count} hits · {streamCoverage.at(-1)?.status}</p>}
-          {active && <button className="button secondary" type="button" disabled={stopping} onClick={() => void stopDiscovery()}>
+          {watching && <p>Read-only view</p>}
+          {active && !watching && <button className="button secondary" type="button" disabled={stopping} onClick={() => void stopDiscovery()}>
             {stopping ? "Stopping…" : "Stop discovery"}</button>}
         </div>}
         {pending && progress && progress.outgoing.length > 0 &&

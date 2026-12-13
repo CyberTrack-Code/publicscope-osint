@@ -14,7 +14,7 @@ export default defineConfig({
   use: { baseURL: "http://127.0.0.1:4319", browserName: "chromium", trace: "retain-on-failure" },
   webServer: [
     {
-      command: `${python} -m uvicorn engine.main:app --host 127.0.0.1 --port 4320 --no-access-log --no-proxy-headers`,
+      command: `${python} tests/e2e/replay_worker.py`,
       wait: { stderr: /Uvicorn running on http:\/\/127\.0\.0\.1:4320/ },
       env: {
         PUBLICSCOPE_WORKER_TOKEN: token,

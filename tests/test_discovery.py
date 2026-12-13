@@ -2,6 +2,8 @@ import asyncio
 import json
 import time
 from datetime import datetime, timezone
+from hashlib import sha256
+from random import Random
 
 import httpx
 import pytest
@@ -30,6 +32,8 @@ def canonical(result):
 
 
 def test_frozen_40_plus_20_benchmark_and_permutations(tmp_path):
+    digest = sha256(DISCOVERY_FIXTURE.read_bytes()).hexdigest()
+    assert digest == "b39a4e04aa046af432fdd8a10fd7bd40cff41ed700f000e131c61e6db81b06ea"
     discovery = engine(tmp_path)
 
     async def run():
@@ -53,12 +57,17 @@ def test_frozen_40_plus_20_benchmark_and_permutations(tmp_path):
                     assert case["id"] == "discoverable-00" and links == {"T00", "Filing-A10"}
                 if any(f.provenance.hop == 3 for f in card.facts):
                     assert case["id"] == "discoverable-00" and card.status == "corroborated"
-            reversed_case = {**case, **{key: list(reversed(case.get(key, []))) for key in ("seed", "corroborate", "expand")}}
-            repeat = await discovery.run(discovery.prepare(query)["id"], fixture_case=reversed_case)
-            assert canonical(repeat) == canonical(result), case["id"]
+            for seed in (71, 99, 103, 222):
+                rng = Random(seed)
+                shuffled = {**case}
+                for key in ("seed", "corroborate", "expand"):
+                    shuffled[key] = list(case.get(key, []))
+                    rng.shuffle(shuffled[key])
+                repeat = await discovery.run(discovery.prepare(query)["id"], fixture_case=shuffled)
+                assert canonical(repeat) == canonical(result), (case["id"], seed)
         assert (positives, negatives, false_merges) == (40, 20, 0)
         assert recalled >= 36
-        print(f"PS4 top-five recall {recalled}/40, abstention {negatives}/20, {false_merges} false merges")
+        print(f"V6-G3/G6 frozen replay top-five recall {recalled}/40, abstention {negatives}/20, {false_merges} false merges across 4 permutation seeds (71, 99, 103, 222); SHA-256 {digest}")
 
     asyncio.run(run())
 
@@ -67,7 +76,7 @@ def test_alias_collisions_exclusions_and_locality_roles(tmp_path):
     assert SparseSearch(first_name=" Ａｌｅｘ  ", city="Orlando").variants() == ("Alex", "Alexander", "Alexandra")
     assert SparseSearch(first_name="Alex", city="Orlando", excluded_aliases=["Alexander"]).variants() == ("Alex", "Alexandra")
     assert locality(SparseSearch(first_name="Ana", city="Ft. Lauderdale")).fips == "12011"
-    assert len(DATA["counties"]) == 67 and len(DATA["places"]) == 955
+    assert len(DATA["counties"]) == 67 and len(DATA["places"]) == 956
     discovery = engine(tmp_path)
     # Find a real spanning ZIP and a constituent place without baking a deliverability claim into the fixture.
     choices = [(name, z) for _, name, counties, zips in DATA["places"] for z in zips
@@ -88,11 +97,13 @@ def test_pair_vetoes_and_no_transitive_identity(tmp_path):
     template = discovery.replay.cases[0]["seed"][0]
     def row(key, name="Robert J. Valefinch", **changes):
         return discovery.replay.observation({**template, "id": key, "name": name, **changes}, 1)
-    a = row("a", authority=None)
+    a = row("a", "Robert James Valefinch", authority=None)
     b = row("b", "Robert James Valefinch", authority=None, references=["a"])
     c = row("c", "Robert James Valefinch", authority=None, references=["b"])
     assert identity_pair(a, b) and identity_pair(b, c) and not identity_pair(a, c)
-    assert max(map(len, paired_components([c, a, b]))) == 2
+    assert max(map(len, paired_components([c, a, b]))) == 1
+    assert not identity_pair(row("initial", authority=["dbpr", "1"]),
+                             row("full", "Robert James Valefinch", authority=["dbpr", "1"]))
     for conflict in ("Robert K. Valefinch", "Robert John Valefinch"):
         assert not identity_pair(b, row("m", conflict, references=["b"]))
     assert not identity_pair(row("s1", "Robert James Valefinch Jr"), row("s2", "Robert James Valefinch Sr"))
@@ -229,11 +240,11 @@ def test_worker_consent_origin_and_invalid_city_dispatch_zero(tmp_path, monkeypa
         assert client.post(plan, json={**BOCA.model_dump(), "first_name": "Alex site:x.com"}, headers=headers).status_code == 422
         assert client.post(plan, json={**BOCA.model_dump(), "city": "Invalid"}, headers=headers).status_code == 422
         assert client.post(plan, json={**BOCA.model_dump(), "mode": "live"}, headers=headers).status_code == 403
-        assert client.post("/discovery-run", json={"run_id": "a" * 32}, headers=headers).status_code == 404
+        assert client.post("/discovery-run", json={"run_id": "a" * 32}, headers=headers).status_code == 403
         response = client.post(plan, json=BOCA.model_dump(), headers=headers)
         assert response.status_code == 200
-        request = {"run_id": response.json()["id"]}
-        assert client.post("/discovery-stop", json=request, headers=headers).json() == {"stopped": True}
+        request = {"run_id": response.json()["id"], "owner_token": response.json()["owner_token"]}
+        assert client.post("/discovery-stop", json=request, headers=headers).json() == {"stopped": True, "terminal": False}
         assert client.post("/discovery-run", json=request, headers=headers).json()["partial"] == "cancelled"
 
 

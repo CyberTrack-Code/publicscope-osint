@@ -46,10 +46,15 @@ export type ResearchPlan = {
   query: string; subject: string; intent: "person" | "handle" | "keyword" | "locality";
   alternate_surname: string; location_hint: string; note: string; zip_hints: string[]; angles: string[];
   strategist: Exclude<AnalystMode, "auto">;
+  locality_choices?: [string, string, string][];
+  live_blocked?: boolean;
+  model_id?: string;
 };
 export type DiscoveryPlan = {
   id: string; variants: string[]; city: string; county: string; county_fips: string; zip_code: string; state: string;
+  owner_token: string;
   geography: string; recipients: { provider: string; fields: string }[];
+  preview_bounds?: { hops: number; pivots_per_followup: number; requests: number };
   neighborhood?: string;
   research?: ResearchPlan | null;
 };
@@ -71,7 +76,7 @@ export type AnalystPivot = { label: string; query: Record<string, string>; citat
 export type ResearchPivot = { hop: 2 | 3; label: string; query: Record<string, string>; evidence: Fact };
 export type ExecutiveBriefing = {
   strategist: Exclude<AnalystMode, "auto">;
-  lines: { text: string; evidence: Fact[] }[];
+  lines: { text: string; evidence: [Fact] }[];
   follow_ups: ResearchPivot[];
 };
 export type InvestigativeMove = { label: string; query: Record<string, string>; url?: string | null; fact: Fact };

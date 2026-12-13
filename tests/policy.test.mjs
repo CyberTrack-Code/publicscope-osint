@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { declaredGates, lastAuthorizedRound, lifetimeCap, packet, qualificationOf, releaseRoundPlan, roundPlan,
-  scoreOf } from "../scripts/council-policy.mjs";
+  scoreOf, v6Council, v6Packet, v6QualificationOf, v6RoundPlan } from "../scripts/council-policy.mjs";
 import { indexShortcuts, socialLinks } from "../components/social-links.mjs";
 import { readSearchStream } from "../components/search-stream.mjs";
 
@@ -41,6 +41,19 @@ test("exactly six implementation council slots retain order and stop at 25", () 
   assert.deepEqual([20, 21, 22, 23, 24, 25].map(round => roundPlan(round).alias),
     ["sonnet", "neon", "deepseek", "sonnet", "neon", "deepseek"]);
   for (const value of [0, 12, 13, 14, 19, 26, 20.1, NaN, Infinity]) assert.throws(() => roundPlan(value), RangeError);
+});
+
+test("the V6 implementation council consumes only its four exact rounds", () => {
+  assert.deepEqual(v6Council, { firstRound: 43, lifetimeCap: 46, maxTokens: 4200, packetLimit: 10_999 });
+  assert.deepEqual([43, 44, 45, 46].map(round => v6RoundPlan(round).alias), ["opus", "grok", "neon", "deepseek"]);
+  for (const round of [13, 35, 42, 43.5, 47]) assert.throws(() => v6RoundPlan(round), RangeError);
+  const masterplan = readFileSync(new URL("../PUBLICSCOPE_V6_MASTERPLAN.md", import.meta.url), "utf8");
+  const agents = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
+  const evidence = Array.from({ length: 6 }, (_, i) => `V6-G${i + 1}`).join(" ");
+  assert.match(v6Packet(43, masterplan, agents, evidence)[1].content, /Ruthless Security/);
+  assert.throws(() => v6Packet(43, masterplan, agents, evidence + "界".repeat(4000)));
+  assert.equal(v6QualificationOf("Mandatory blockers: V6-G2\nScore: 10.0 / 10"), null);
+  assert.deepEqual(v6QualificationOf("Mandatory blockers: none\nScore: 10.0 / 10"), { score: "10.0", blockers: [] });
 });
 
 test("public-index shortcuts are manually opened with fixed sites and quoted preview terms", () => {
@@ -136,13 +149,13 @@ test("text palettes clear 7:1 against glass, accents and solid surfaces", () => 
   const token = name => css.match(new RegExp(`--${name}:\\s*(#[a-f\\d]{6})`, "i"))?.[1];
   assert.match(css, /--glass:\s*rgba\(255,255,255,0\.82\)/);
   assert.match(css, /prefers-reduced-transparency: reduce/);
-  const glassBases = ["#ffffff", "#38bdf8", "#0284c7", token("ink"), "#c4e6ff"];
+  const glassBases = ["#ffffff", "#38bdf8", "#0284c7", token("ink"), "#c4e6ff", "#000000"];
   assert.equal(token("sky"), glassBases[1]);
   assert.equal(token("accent"), glassBases[2]);
   const composites = glassBases.map(surface =>
     rgb(surface).map(channel => 255 * 0.82 + channel * 0.18));
   const ratios = [];
-  for (const ink of [token("ink"), token("muted"), "#1e405b", "#243d54", "#073e65", "#174567"]) {
+  for (const ink of [token("ink"), token("muted"), "#1e405b", "#243d54", "#073e65", "#103b5a"]) {
     for (const backdrop of [...composites, ...["#ffffff", "#d4efff", "#f4faff", "#c4e6ff", "#e4f4ff", "#e0f3ff"].map(rgb)]) {
       const ratio = contrast(rgb(ink), backdrop);
       ratios.push(ratio);
@@ -165,7 +178,7 @@ test("evidence board text clears 7:1 and all thread colors have distinct labels"
   assert.equal(styles.length, 5);
   assert.equal(new Set(styles.map(match => match[2])).size, 5);
   for (const [, kind] of styles) assert.match(view, new RegExp(`\\b${kind}: "[^"]+"`));
-  for (const fg of ["#102640", "#294359", "#073e65"]) {
+  for (const fg of ["#102640", "#20394f", "#073e65"]) {
     for (const bg of ["#ffffff", "#eef7ff", "#d4efff", "#f4faff"]) {
       assert.ok(contrast(rgb(fg), rgb(bg)) >= 7);
     }

@@ -5,7 +5,7 @@ const MAX_BODY = 4096;
 const PHOTO_BODY = 8 * 1024 * 1024;
 const OPERATIONS = new Set(["search", "dossier", "photo", "photo-preview", "photo-evidence", "avatar", "discovery-options",
   "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge", "smart-plan",
-  "research-plan", "search-stream"]);
+  "research-plan", "search-stream", "active-discovery", "local-index", "photo-draft"]);
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
@@ -40,13 +40,13 @@ export async function POST(request: Request, context: { params: Promise<{ operat
   if (request.headers.get("host") !== "127.0.0.1:4319" || request.headers.get("origin") !== ORIGIN) {
     return error("PublicScope requires a same-origin loopback request.", 403);
   }
-  const upload = operation === "photo";
+  const upload = operation === "photo" || operation === "photo-draft";
   const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() || "";
   if (upload ? !PHOTO_TYPES.has(type) : type !== "application/json") {
     return error(upload ? "Choose a JPEG, PNG or WebP file." : "Submit JSON.", 415);
   }
   const entity = request.headers.get("x-publicscope-entity") || "";
-  if (upload && !/^[a-f0-9]{32}$/.test(entity)) return error("Supply a valid candidate ID.", 422);
+  if (operation === "photo" && !/^[a-f0-9]{32}$/.test(entity)) return error("Supply a valid candidate ID.", 422);
   const token = process.env.PUBLICSCOPE_WORKER_TOKEN;
   if (!token || token.length < 32) return error("Start the workstation with launch-publicscope.ps1.", 503);
   try {

@@ -18,7 +18,7 @@ from engine.transport import RegistryClient
 def sse(response):
     assert response.headers["content-type"].startswith("text/event-stream")
     return [(header.removeprefix("event: "), json.loads(data.removeprefix("data: ")))
-            for header, data in (frame.splitlines() for frame in response.text.strip().split("\n\n"))]
+            for header, data in (frame.splitlines()[-2:] for frame in response.text.strip().split("\n\n"))]
 
 
 def test_frozen_smart_cases_and_duplicate_lineage_round_trip(tmp_path):
@@ -71,12 +71,13 @@ def test_smart_stream_receipts_and_grounded_offline_analyst(tmp_path, label, ter
             assert prepared.json()["county"] == "Palm Beach" and prepared.json()["county_fips"] == "12099"
         if "zip_code" in terms:
             assert prepared.json()["zip_code"] == "33432" and prepared.json()["county_fips"] == "12099"
-        events = sse(browser.post("/search-stream", headers=auth, json={"run_id": run_id}))
+        events = sse(browser.post("/search-stream", headers=auth,
+                                  json={"run_id": run_id, "owner_token": prepared.json()["owner_token"]}))
         assert any(name == "coverage" for name, _ in events[:-1])
         assert events[-1][0] == "result"
         result = events[-1][1]
         assert result["candidates"], terms
-        assert result["analyst"] == {"requested": "offline", "used": "offline", "fallback": False}
+        assert result["analyst"] == {"requested": "offline", "used": "offline", "fallback": False, "model_id": ""}
         assert [card["ai_rank"] for card in result["candidates"]] == list(range(1, len(result["candidates"]) + 1))
         for card in result["candidates"]:
             facts = {(fact["record_key"], fact["label"], fact["source"]["url"]) for fact in card["facts"]}
@@ -97,7 +98,8 @@ def test_alias_selection_and_analyst_citation_parity(tmp_path):
             preview = workstation.post("/smart-plan", headers=headers, json={
                 "first_name": "Bob", "city": "Boca Raton", "zip_code": "33432", "excluded_aliases": excluded,
             }).json()
-            result = sse(workstation.post("/search-stream", headers=headers, json={"run_id": preview["id"]}))[-1][1]
+            result = sse(workstation.post("/search-stream", headers=headers,
+                                          json={"run_id": preview["id"], "owner_token": preview["owner_token"]}))[-1][1]
             return preview, result
 
         preview, excluded = lookup(["Robert"])
@@ -227,7 +229,8 @@ def test_model_http_routes_and_zero_price_opt_in(monkeypatch):
     print("PS1 mocked analyst transport: loopback Ollama; opt-in OpenRouter HTTPS, zero model price, no collection and no redirects")
 
 
-def test_live_adapter_shapes_typed_fields_and_no_secret_in_urls():
+def test_live_adapter_shapes_typed_fields_and_no_secret_in_urls(monkeypatch):
+    monkeypatch.setenv("PUBLICSCOPE_FEC_EVALUATION", "1")
     requests = []
     name = SmartSearch(last_name="Valefinch", locality="Fort Lauderdale, FL", mode="live")
     place = locality(name)

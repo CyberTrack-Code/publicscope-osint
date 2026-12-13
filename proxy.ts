@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
-  if (request.headers.get("host") !== "127.0.0.1:4319") {
+  const origin = request.headers.get("origin");
+  if (request.headers.get("host") !== "127.0.0.1:4319" ||
+      (origin !== null && origin !== "http://127.0.0.1:4319")) {
     return new NextResponse("Use the PublicScope loopback address.", { status: 403 });
   }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -29,4 +31,4 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };
+export const config = { matcher: ["/:path*"] };

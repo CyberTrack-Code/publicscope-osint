@@ -36,9 +36,9 @@ export function Briefing({ briefing, inspect, follow }: {
   briefing: ExecutiveBriefing; inspect: Inspect; follow: (pivot: ResearchPivot) => void;
 }) {
   function line(item: ExecutiveBriefing["lines"][number], index: number) {
-    const [first, ...related] = item.evidence;
+    const [fact] = item.evidence;
     return <li key={index}><button type="button" className="briefing-claim"
-      onClick={event => inspect(first, event.currentTarget, related)}>{item.text}</button></li>;
+      onClick={event => inspect(fact, event.currentTarget)}>{item.text}</button></li>;
   }
   return <section className="surface discovery-panel briefing" aria-labelledby="briefing-title">
     <h2 id="briefing-title">AI Executive Intelligence Briefing</h2>

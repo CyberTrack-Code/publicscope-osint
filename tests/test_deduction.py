@@ -21,10 +21,11 @@ def search(workstation, terms):
     preview = workstation.post("/smart-plan", headers=HEADERS, json=terms)
     assert preview.status_code == 200, preview.text
     run_id = preview.json()["id"]
-    response = workstation.post("/search-stream", headers=HEADERS, json={"run_id": run_id})
+    response = workstation.post("/search-stream", headers=HEADERS,
+                                json={"run_id": run_id, "owner_token": preview.json()["owner_token"]})
     assert response.status_code == 200
     events = [(lines[0].removeprefix("event: "), json.loads(lines[1].removeprefix("data: ")))
-              for frame in response.text.strip().split("\n\n") if (lines := frame.splitlines())]
+              for frame in response.text.strip().split("\n\n") if (lines := frame.splitlines()[-2:])]
     assert events[-1][0] == "result", events[-1]
     return events[-1][1], events
 

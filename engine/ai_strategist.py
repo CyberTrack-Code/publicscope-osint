@@ -8,11 +8,11 @@ from urllib.parse import urlsplit
 from pydantic import ValidationError
 
 from .ai_ranker import permitted
-from .geography import BOYNTON_POSTAL_HINTS, LocalityError, Place, locality, research_places
-from .model_provider import MODEL_FAILURES, ORDINAL_ARRAY, model_json, selected_provider
+from .geography import BOYNTON_POSTAL_HINTS, DATA, LocalityError, Place, alias_choices, locality, research_places
+from .model_provider import MODEL_FAILURES, ORDINAL_ARRAY, VERIFIED_MODEL, model_json, selected_provider
 from .models import (STATES, BriefingLine, ExecutiveBriefing, Observation, ResearchPivot, ResearchPlan, ResearchRequest,
                      SmartSearch, folded)
-from .resolve import discovery_facts, discovery_tokens
+from .resolve import discovery_facts, discovery_tokens, sparse_factors
 
 PROPERTY = "Property records"
 LICENSES = "Professional licenses"
@@ -30,6 +30,7 @@ ZIP = re.compile(r"(?<![\d-])\d{5}$")
 KEYWORDS = re.compile(r"\b(?:llc|inc|corp(?:oration)?|company|pllc|llp|ltd|trust|foundation|association|"
                       r"real estate|realty|license|licence|parcel|property|properties|street|road|avenue|"
                       r"contractor|services|holdings|technologies|group|management|district)\b", re.I)
+COMPANY_SUFFIX = re.compile(r"\b(?:llc|inc|corp(?:oration)?|company|pllc|llp|ltd)\.?$", re.I)
 EXPLICIT_PLACE = re.compile(r"\s+(?:in|near|around|from)\s+", re.I)
 
 
@@ -43,6 +44,10 @@ def extract_place(text):
     state = ""
     zip_code = ""
     if match := ZIP.search(text):
+        if match[0] in DATA["counties"] and (match.start() == 0 or re.search(r"(?:\bfips|\bcounty)\s+$", text[:match.start()], re.I)):
+            return re.sub(r"\b(?:fips|county)\s*$", "", text[:match.start()], flags=re.I).strip(), {"county": match[0]}, match[0]
+        if re.match(r"^(?:parcel|license|licence|NPI)\s+", text, re.I):
+            return re.sub(r"^(?:parcel|license|licence|NPI)\s+", "", text, flags=re.I), {}, ""
         zip_code = match[0]
         text = text[:match.start()].rstrip(" ,")
     if match := re.search(r"(?:,\s*|\s+)([A-Z]{2}|Florida)$", text):
@@ -55,7 +60,7 @@ def extract_place(text):
         separator = re.search(r"\s+(?:in|near|around|from)$", before, re.I)
         # A place-shaped middle token inside a company/name is simply part of the subject.
         strong = (not before and not after) or bool(separator) or (not after and start > 0)
-        if not before and after and KEYWORDS.search(after):
+        if not before and after and KEYWORDS.search(after) and not (COMPANY_SUFFIX.fullmatch(after) or explicit):
             strong = True
         if not strong or (state and state != "FL"):
             continue
@@ -81,6 +86,9 @@ def deterministic_plan(request: ResearchRequest):
     text = LEAD_IN.sub("", request.query).strip(" ,?!")
     subject, filters, area = extract_place(text)
     filters = {key: value for key, value in filters.items() if value}
+    subject = re.sub(r"^(?:parcel|license|licence|npi)\s+(?=[\w-]*\d)", "", subject, flags=re.I)
+    choices = alias_choices(area or explicit.get("city", ""), explicit.get("county", ""),
+                            explicit.get("zip_code", filters.get("zip_code", "")), explicit.get("state", ""))
     handle = HANDLE.search(subject)
     if handle:
         filters["handle"] = handle[0]
@@ -94,7 +102,7 @@ def deterministic_plan(request: ResearchRequest):
         name_like = all(re.fullmatch(r"[^\W\d_]+(?:[.'’-][^\W\d_]+)*\.?", word) for word in words)
         if name_like and not KEYWORDS.search(subject) and 2 <= len(words) <= 4 and not handle:
             filters["full_name"] = subject
-        elif name_like and len(words) == 1 and len(subject) <= 40 and area and not handle:
+        elif name_like and not KEYWORDS.search(subject) and len(words) == 1 and len(subject) <= 40 and area and not handle:
             filters["first_name"] = subject
         elif not handle:
             filters["keyword"] = subject
@@ -109,14 +117,21 @@ def deterministic_plan(request: ResearchRequest):
             filters.pop("city", None)
             filters.pop("county", None)
     data = {**filters, **explicit, "analyst_mode": request.analyst_mode}
+    if choices and not explicit.get("locality") and (not explicit.get("city") or folded(explicit["city"]) == "boca"):
+        data["city"] = choices[0][0]
+        if len(choices) == 1:
+            data["county"] = choices[0][1]
+    elif explicit.get("city") or explicit.get("locality"):
+        choices = ()
     if not any(data.get(key) for key in ("full_name", "first_name", "last_name", "handle", "keyword",
                                          "city", "county", "state", "zip_code", "locality")):
         # Punctuation alone has no provider-facing term.
         data["keyword"] = clean(request.query, 100).strip(" ,.?!") or "public records"
     query = SmartSearch.model_validate(data)
+    ambiguous = len(choices) > 1
     try:
         place = locality(query)
-        note = ""
+        note = "Choose a locality before live discovery." if ambiguous else ""
     except LocalityError as error:
         if not request.query:
             raise
@@ -124,6 +139,7 @@ def deterministic_plan(request: ResearchRequest):
         area = area or query.city or query.locality or query.county or query.zip_code
         place = Place("", "", "", "", (), query.state)
         note = f"Place filter needs clarification. {error}"
+        ambiguous = True
     intent = "handle" if query.handle else "person" if query.given or query.surname else "keyword" if query.keyword else "locality"
     subject = query.person or query.given or query.surname or ("@" + query.handle if query.handle else "") or query.keyword
     postal = tuple(dict.fromkeys((*BOYNTON_POSTAL_HINTS, *place.zctas))) if place.name == "Boynton Beach" else place.zctas
@@ -135,6 +151,7 @@ def deterministic_plan(request: ResearchRequest):
         "keyword": (BUSINESS, LICENSES, PROPERTY, PROFILES, DOCKETS, WEB),
     }[intent]
     plan = ResearchPlan(query=request.query, intent=intent, subject=subject, location_hint=area, note=note,
+                        locality_choices=choices if len(choices) > 1 else (), live_blocked=ambiguous,
                         zip_hints=postal, alternate_surname=alternate, angles=angles)
     return query, place, plan
 
@@ -165,7 +182,9 @@ async def plan_research(request: ResearchRequest):
                 "sparse_name": bool(query.given and not query.surname)} for angle in plan.angles]
     order, provider = await order_options(query.analyst_mode, "publicscope_search_plan",
         "Prioritize research angles for the supplied anonymous intent. Preserve all offered angles.", signals)
-    return query, place, plan.model_copy(update={"angles": tuple(plan.angles[index] for index in order), "strategist": provider})
+    model = VERIFIED_MODEL.get() if provider == "openai" else ""
+    return query, place, plan.model_copy(update={"angles": tuple(plan.angles[index] for index in order),
+                                                "strategist": provider, "model_id": model})
 
 
 @dataclass(frozen=True)
@@ -195,7 +214,9 @@ def pivot_options(query, place: Place, rows, hop, seen=(), *, dispatched=()):
         record = row.record
         name = record.name
         published = PROFILE_PROVIDERS.get(record.source.provider, "")
-        facts = {fact.label: fact for fact in discovery_facts(row, [])}
+        factors = sparse_factors(query, place, row, row, False)
+        parent_score = min(row.pivot_ceiling, int(sum(factor.weight for factor in factors)))
+        facts = {fact.label: fact for fact in discovery_facts(row, factors)}
         identifier = facts.get("ORCID iD") if published == "orcid" else facts.get("Public handle")
         handle = record.handle or (str(identifier.value) if identifier and published == "orcid" else "")
         # A GitHub name lookup already fetches the exact handle's API receipt.
@@ -226,8 +247,10 @@ def pivot_options(query, place: Place, rows, hop, seen=(), *, dispatched=()):
                 continue
             label = {"name": f"What other records mention {target}?", "parcel": f"What does the roll publish for parcel {target}?",
                      "handle": f"What does {record.source.provider} publish for @{target}?"}[kind]
-            option = PivotOption(kind, target, publisher, row,
-                                 ResearchPivot(hop=hop, label=label, query=criteria, evidence=facts[field]), priority)
+            precision = {"name": 30, "parcel": 65, "handle": 65}[kind]
+            score = min(parent_score * 3 // 4, precision)
+            option = PivotOption(kind, target, publisher, row, ResearchPivot(
+                hop=hop, label=label, query=criteria, evidence=facts[field], score=score), priority)
             if option.signature not in seen:
                 current = offers.get(option.signature)
                 if current is None or option.parent.record.key < current.parent.record.key:
@@ -247,37 +270,34 @@ async def choose_pivots(query, options):
 async def brief(query, cards, options, *, allow_provider=True):
     lines = []
     categories = []
-    overlaps = set()
+    seen = set()
+
+    def add(fact, category):
+        key = (fact.record_key, fact.label, fact.value, fact.source.url, fact.source.retrieved_at)
+        if key not in seen and fact.source.record_id and permitted(fact):
+            seen.add(key)
+            lines.append(BriefingLine.from_fact(fact))
+            categories.append(category)
+
     for candidate, _ in cards:
         facts = [fact for fact in candidate.facts if permitted(fact)]
         if not facts:
             continue
         name = next((fact for label in ("Name as reported", "Owner on tax roll", "Issuer", "Public handle",
                                        "DBPR license number", "Parcel ID") for fact in facts if label == fact.label), facts[0])
-        if name.label == "Name as reported":
-            text = f"{name.source.provider} lists {name.value}."
-        else:
-            text = f"{name.source.provider} reports {name.label.lower()} as {name.value}."
-        lines.append(BriefingLine(text=text, evidence=[name]))
-        categories.append("reported candidate")
+        add(name, "reported candidate")
         if candidate.deduction:
             for event in candidate.deduction.timeline[:3]:
-                if all(map(permitted, event.evidence)):
-                    publisher = event.evidence[0].source.provider
-                    lines.append(BriefingLine(text=f"{publisher} records {event.label.lower()} as {event.date}.",
-                                              evidence=event.evidence))
-                    categories.append("dated observation")
+                for fact in event.evidence:
+                    add(fact, "dated observation")
             for thread in candidate.deduction.threads[:3]:
-                pair = (*sorted((thread.left, thread.right)), thread.kind)
-                if pair not in overlaps and all(map(permitted, thread.evidence)):
-                    overlaps.add(pair)
-                    lines.append(BriefingLine(text=thread.explanation, evidence=thread.evidence))
-                    categories.append(thread.kind + " comparison")
+                for fact in thread.evidence:
+                    add(fact, thread.kind + " comparison premise")
     # Rank opening highlights while keeping the remaining cited candidate and timeline entries available.
     order, provider = await order_options(query.analyst_mode if allow_provider else "offline", "publicscope_briefing",
         "Choose the strongest opening highlights of an executive briefing. Include candidate, timeline and comparison signals.",
         [{"type": category, "citations": len(line.evidence)} for line, category in zip(lines[:24], categories[:24])], limit=6)
     front = set(order)
-    return ExecutiveBriefing(strategist=provider,
+    return ExecutiveBriefing(strategist=provider, model_id=VERIFIED_MODEL.get() if provider == "openai" else "",
         lines=[*(lines[index] for index in order), *(line for index, line in enumerate(lines) if index not in front)],
         follow_ups=[option.pivot for option in options[:4]])

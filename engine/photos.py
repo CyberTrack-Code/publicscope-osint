@@ -21,8 +21,8 @@ def clean_image(body: bytes, declared: str = "") -> tuple[bytes, dict]:
             original = image.format
             if original not in FORMATS or declared and FORMATS[original] != declared:
                 raise ValueError("Choose a JPEG, PNG or WebP with a matching file type.")
-            if image.width * image.height > 12_000_000:
-                raise ValueError("The photo exceeds 12 million pixels.")
+            if image.width * image.height > 16_000_000:
+                raise ValueError("The photo exceeds 16 million pixels.")
             if getattr(image, "is_animated", False):
                 raise ValueError("Choose a single-frame photo.")
             exif_present = bool(image.getexif())

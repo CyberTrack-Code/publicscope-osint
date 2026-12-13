@@ -8,7 +8,7 @@ import re
 from pydantic import ValidationError
 
 from .models import AnalystCitation, AnalystPivot, SmartSearch
-from .model_provider import MODEL_FAILURES, ORDINAL_ARRAY, model_json, selected_provider
+from .model_provider import MODEL_FAILURES, ORDINAL_ARRAY, VERIFIED_MODEL, model_json, selected_provider
 
 LIMIT = 16
 LOCATION_FIELDS = {"Reported city", "Reported county", "Reported state", "Reported ZIP"}
@@ -164,4 +164,5 @@ async def analyze(query, place, cards, status, *, allow_provider=True, choose=pr
         candidate.next_best_pivots = pivots(query, place, facts) if all(map(permitted, facts)) else []
     unranked = len(cards) + 1
     cards.sort(key=lambda pair: pair[0].ai_rank or unranked)
-    return {"requested": requested, "used": mode, "fallback": (provider or ("openai" if requested == "openai" else "offline")) != mode}
+    return {"requested": requested, "used": mode, "model_id": VERIFIED_MODEL.get() if mode == "openai" else "",
+            "fallback": (provider or ("openai" if requested == "openai" else "offline")) != mode}

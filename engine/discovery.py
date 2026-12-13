@@ -29,12 +29,14 @@ from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, Disco
                          sparse_brave, sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
 from .resolve import discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
 from .storage import Storage
-from .transport import DISPATCH, QUEUE, RegistryClient, UpstreamBlocked, UpstreamCapped, UpstreamError, UpstreamNotFound, UpstreamRateLimited
+from .transport import (DISPATCH, DISPATCH_RETRY, QUEUE, RegistryClient, UpstreamBlocked, UpstreamCapped,
+                        UpstreamError, UpstreamNotFound, UpstreamRateLimited)
 
 CAPS = {1: 12, 2: 8, 3: 4}
-SMART_CAPS = {1: 24, 2: 16, 3: 4}
+SMART_CAPS = {1: 24, 2: 16, 3: 8}
 STAGES = {1: "Seed", 2: "Corroborate", 3: "Expand"}
-PHASE_SECONDS = {1: 14, 2: 8, 3: 6}
+PHASE_SECONDS = {1: 14, 2: 10, 3: 8}
+MAX_ROWS = 500
 H2 = ("sec", "github", "orcid", "court")
 
 
@@ -67,9 +69,14 @@ class Run:
     calls: Counter = field(default_factory=Counter)
     pages: Counter = field(default_factory=Counter)
     seen: set[tuple[str, str]] = field(default_factory=set)
+    retried: set[tuple[str, str]] = field(default_factory=set)
     stage: str = "Validate"
     partial: Literal["cancelled", "deadline"] | None = None
     deadline: float = 0
+    network_deadline: float = 0
+    epoch: int = 0
+    sealed: bool = False
+    admitted: int = 0
     emit: Callable[[str, object], None] | None = None
     duplicates: dict[str, list[Observation]] = field(default_factory=dict)
     research: ResearchPlan | None = None
@@ -86,12 +93,13 @@ class Run:
             self.progress_event()
 
     def charge(self, hop: int, provider: str, url: str, robots: bool, *, replay=False):
-        if self.stop.is_set() or time.monotonic() >= self.deadline:
+        if self.stop.is_set() or time.monotonic() >= min(self.deadline, self.network_deadline or self.deadline):
             raise UpstreamCapped("Dispatch closed by Stop or deadline.")
         key = (provider, url)
-        if key in self.seen:
+        retry = DISPATCH_RETRY.get()
+        if key in self.seen and (not retry or key in self.retried):
             raise UpstreamCapped("Identical request already attempted; it will not be repeated.")
-        if self.calls[hop] >= (SMART_CAPS if isinstance(self.query, SmartSearch) else CAPS)[hop]:
+        if sum(self.calls.values()) >= 40 or self.calls[hop] >= (SMART_CAPS if isinstance(self.query, SmartSearch) else CAPS)[hop]:
             raise UpstreamCapped(f"Hop {hop} dispatch budget exhausted.")
         path = urlsplit(url).path
         # Exact SEC filing and person submissions are bounded direct lookups, not listing pages.
@@ -104,6 +112,8 @@ class Run:
                 raise UpstreamCapped(f"Hop {hop} provider page budget exhausted.")
             self.pages[page_key] += 1
         self.calls[hop] += 1
+        if retry:
+            self.retried.add(key)
         self.seen.add(key)
         if not replay:
             for entry in self.outgoing:
@@ -240,13 +250,16 @@ class Discovery:
                 "county_fips": place.fips, "zip_code": place.zip_code, "geography": GEOGRAPHY_VERSION,
                 "neighborhood": place.neighborhood,
                 "nicknames": NICKNAME_VERSION, "policy": DISCOVERY_POLICY, "research": research,
+                "preview_bounds": {"hops": 3, "pivots_per_followup": 2, "requests": 40},
                 "recipients": [{"provider": DISCOVERY_SOURCES[key][0], "fields": value}
                                for key, value in permissions.items()] if query.mode == "live" else []}
 
     def stop(self, run_id: str) -> bool:
         for run in (self.active, self.plans.get(run_id)):
             if run and run.id == run_id:
-                run.stop.set()
+                if not run.stop.is_set() and not run.sealed:
+                    run.epoch += 1
+                    run.stop.set()
                 return True
         return False
 
@@ -283,14 +296,22 @@ class Discovery:
             QUEUE.reset(queued)
             DISPATCH.reset(policy)
 
-    async def _phase(self, run: Run, hop: int, jobs: list[Job]):
+    async def _phase(self, run: Run, hop: int, jobs: list[Job], *, until=None):
         run.stage = STAGES[hop]
         run.progress_event()
-        queue = deque(jobs)
+        queue = deque()
+        counts = Counter()
+        for job in jobs:
+            if len(queue) < 48 and counts[job.provider] < 12:
+                queue.append(job)
+                counts[job.provider] += 1
+            else:
+                self._coverage_event(run, job.provider, "capped", "Provider queue capacity reached.")
         accepted = []
         pending = {}
-        phase_deadline = (min(run.deadline, time.monotonic() + PHASE_SECONDS[hop])
-                          if run.research and run.query.mode == "live" else run.deadline)
+        phase_deadline = (min(run.network_deadline, until or time.monotonic() + PHASE_SECONDS[hop])
+                          if run.query.mode == "live" and run.network_deadline else run.deadline)
+        epoch = run.epoch
         phase_capped = False
         stopper = asyncio.create_task(run.stop.wait())
         try:
@@ -300,7 +321,7 @@ class Discovery:
                     break
                 busy = {job.provider for job in pending.values()}
                 for job in tuple(queue):
-                    if len(pending) == (5 if run.research else 2):
+                    if len(pending) == (6 if run.research else 2):
                         break
                     if job.provider in busy:
                         continue
@@ -309,7 +330,7 @@ class Discovery:
                     pending[asyncio.create_task(self._job(run, hop, job))] = job
                 done, _ = await asyncio.wait(set(pending) | {stopper}, timeout=max(0, phase_deadline - time.monotonic()),
                                              return_when=asyncio.FIRST_COMPLETED)
-                if not done or stopper in done and not run.research:
+                if not done or stopper in done or run.epoch != epoch:
                     phase_capped = self._phase_timeout(run, phase_deadline)
                     break
                 for task in tuple(pending):
@@ -318,7 +339,8 @@ class Discovery:
                     job = pending.pop(task)
                     result = task.result()
                     rows = [row for row in result.observations if (row.record.source.kind == "synthetic fixture") ==
-                            (run.query.mode == "offline")]
+                            (run.query.mode == "offline")][:MAX_ROWS - run.admitted]
+                    run.admitted += len(rows)
                     accepted.extend(rows)
                     run.leads.extend(result.leads)
                     self._coverage_event(run, job.provider, result.status, f"Hop {hop}. {result.detail}".strip(),
@@ -442,17 +464,19 @@ class Discovery:
             async def lookup():
                 batch = await job.execute()
                 return replace(batch, observations=tuple(replace(row, hop=hop, parent=option.parent.record.key,
-                                                                 standalone=True) for row in batch.observations))
+                                                                 standalone=True, pivot_ceiling=option.pivot.score)
+                                                         for row in batch.observations))
             return Job(job.provider, lookup, option.parent.record.key)
         return [routed(job) for job in base]
 
-    async def _model_step(self, run, execute, fallback):
-        if run.stop.is_set() or time.monotonic() >= run.deadline:
+    async def _model_step(self, run, execute, fallback, *, until=None):
+        deadline = min(run.deadline, until if until is not None else run.deadline)
+        if run.stop.is_set() or time.monotonic() >= deadline:
             return await fallback()
         choice = asyncio.create_task(execute())
         stop = asyncio.create_task(run.stop.wait())
         try:
-            done, _ = await asyncio.wait({choice, stop}, timeout=max(0, run.deadline - time.monotonic()),
+            done, _ = await asyncio.wait({choice, stop}, timeout=max(0, deadline - time.monotonic()),
                                          return_when=asyncio.FIRST_COMPLETED)
             return choice.result() if choice in done else await fallback()
         finally:
@@ -466,8 +490,9 @@ class Discovery:
         seen = set()
         current = seeds
         for hop in (2, 3):
-            if run.stop.is_set() or time.monotonic() >= run.deadline:
+            if run.stop.is_set() or time.monotonic() >= run.network_deadline:
                 break
+            until = min(run.network_deadline, time.monotonic() + PHASE_SECONDS[hop])
             run.stage = f"Plan follow-ups for hop {hop}"
             run.progress_event()
             offered = strategist.pivot_options(run.query, run.place, current, hop, seen, dispatched=run.seen)
@@ -477,8 +502,8 @@ class Discovery:
             offered = [option for option in offered if option.kind != "name" or option.parent.record.key not in blocked]
             offline_query = run.query.model_copy(update={"analyst_mode": "offline"})
             chosen = await self._model_step(run, lambda: strategist.choose_pivots(run.query, offered),
-                                            lambda: strategist.choose_pivots(offline_query, offered))
-            if run.stop.is_set() or time.monotonic() >= run.deadline:
+                                            lambda: strategist.choose_pivots(offline_query, offered), until=until)
+            if run.stop.is_set() or time.monotonic() >= until:
                 break
             options.extend(chosen)
             seen.update(option.signature for option in chosen)
@@ -486,7 +511,13 @@ class Discovery:
             run.progress_event()
             jobs = (self.replay.jobs(run, fixture, hop, {option.parent.record.key for option in chosen})
                     if run.query.mode == "offline" else [job for option in chosen for job in self._pivot_jobs(option, hop)])
-            rows = await self._phase(run, hop, jobs)
+            rows = await self._phase(run, hop, jobs, until=until)
+            if run.query.mode == "offline":
+                caps = {}
+                for option in chosen:
+                    key = option.parent.record.key
+                    caps[key] = min(caps.get(key, 100), option.pivot.score)
+                rows = [replace(row, pivot_ceiling=caps.get(row.parent, 0)) for row in rows]
             before = set(candidates)
             self._admit(candidates, rows)
             # A parallel source may be capped or return the seed again. Untried admitted
@@ -634,19 +665,22 @@ class Discovery:
         if len(eligible) > 5 and eligible[4][0][0] == eligible[5][0][0]:
             tied = eligible[4][0][0]
             blocked = {row.record.key for key, row in eligible if key[0] == tied}
-        candidates = [row for _, row in ranked][:200]
+        candidates = [row for _, row in ranked][:MAX_ROWS]
         branches = [row for _, row in eligible[:5] if row.record.key not in blocked]
         return candidates, branches, blocked
 
-    async def run(self, run_id, *, fixture_case=None, seconds=30, emit=None, analyze=None) -> SearchResult:
+    async def run(self, run_id, *, fixture_case=None, seconds=35, emit=None, analyze=None, terminal=None) -> SearchResult:
         if self.active:
             raise RunBusy()
         run = self.plans.pop(run_id, None)
         if not run or run.id != run_id or time.monotonic() - run.created > 120:
             raise PlanMissing()
+        if run.query.mode == "live" and run.research and run.research.live_blocked:
+            raise PlanMissing()
         self.active = run
         run.emit = emit
         run.deadline = time.monotonic() + seconds
+        run.network_deadline = run.deadline - min(3, seconds / 4) if run.query.mode == "live" else run.deadline
         try:
             await asyncio.to_thread(self.store.purge, expired_only=True)
             offline = run.query.mode == "offline"
@@ -681,7 +715,7 @@ class Discovery:
                         direct_jobs = [self._direct_job(run.query, provider) for provider in direct]
                         explicit = await self._phase(run, 2, direct_jobs)
                         for row in explicit:
-                            if len(candidates) < 200 and self._smart_match(run.query, run.place, row):
+                            if len(candidates) < MAX_ROWS and self._smart_match(run.query, run.place, row):
                                 candidates.setdefault(row.record.key, row)
                 if not offline and (frontier or smart):
                     if brave_policy(run.as_of) == "ok":
@@ -709,6 +743,8 @@ class Discovery:
             if smart:
                 if run.place.fips in COUNTY_PORTALS:
                     self._coverage_event(run, f"county-{run.place.fips}", "manual", "Official county property portal.")
+                elif run.place.fips:
+                    self._coverage_event(run, "county-directory", "manual", "Use the official directory for this county's appraiser.")
                 for provider, hint in (("faa-airmen", "Name or certificate number"), ("faa-aircraft", "Aircraft N-number"),
                                        ("fcc", "Licensee name or call sign")):
                     if not any(item.provider == DISCOVERY_SOURCES[provider][0] for item in run.coverage):
@@ -725,10 +761,13 @@ class Discovery:
                     lambda: analyze(run.query, run.place, cards, status, allow_provider=not run.partial),
                     lambda: analyze(run.query, run.place, cards, status, allow_provider=False))
             if smart:
+                loop = asyncio.get_running_loop()
                 def stage(name):
-                    run.stage = name
-                    run.progress_event()
-                reconstruct(run.query, run.place, cards, list(candidates.values()), status, stage=stage)
+                    def report():
+                        run.stage = name
+                        run.progress_event()
+                    loop.call_soon_threadsafe(report)
+                await asyncio.to_thread(reconstruct, run.query, run.place, cards, list(candidates.values()), status, stage=stage)
             if smart:
                 run.stage = "Build executive briefing"
                 run.progress_event()
@@ -744,10 +783,12 @@ class Discovery:
                 summary["partial"] = "cancelled" if run.stop.is_set() else "deadline"
             run.stage = "Commit"
             run.progress_event()
+            run.sealed = True
             records = {row.record.key: row.record for row in candidates.values()}
             records.update((row.record.key, row.record) for rows in run.duplicates.values() for row in rows)
             return await asyncio.to_thread(self.store.save_search, run.query, list(records.values()),
-                                           cards, run.coverage, run_id=run.id, summary=summary, policy=DISCOVERY_POLICY)
+                                           cards, run.coverage, run_id=run.id, summary=summary, policy=DISCOVERY_POLICY,
+                                           terminal=terminal(run.epoch) if terminal else None)
         finally:
             self.active = None
 
@@ -771,7 +812,7 @@ class Discovery:
     @staticmethod
     def _admit(candidates, rows):
         for row in sorted(rows, key=lambda item: (item.parent or "", item.record.source.provider, item.record.key)):
-            if len(candidates) < 200 and (parent := candidates.get(row.parent)):
+            if len(candidates) < MAX_ROWS and (parent := candidates.get(row.parent)):
                 # Destination permission is intersected with the entire derivation path.
                 if parent.egress and (parent.export or not row.export):
                     candidates.setdefault(row.record.key, row)

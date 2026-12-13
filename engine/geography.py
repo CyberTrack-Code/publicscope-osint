@@ -1,5 +1,6 @@
 """Pinned Florida Census geographies and search aliases."""
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, replace
@@ -9,6 +10,14 @@ from .models import STATES, Record, SmartSearch, SparseSearch, folded
 
 DATA = json.loads(Path(__file__).with_name("florida_geography.json").read_text(encoding="utf-8"))
 VERSION = DATA["version"]
+CROSSWALK_SHA256 = "cc75b893d810c499c093619cfac702ff80868f3e1175ff8688dde7f8ef41c330"
+if hashlib.sha256(json.dumps(DATA, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != CROSSWALK_SHA256:
+    raise RuntimeError("The pinned Florida crosswalk did not match its release digest.")
+# Boca Grande is a Lee County postal locality, not a Census municipality in the pinned place layer.
+# https://www.leegov.com/parks/Documents/CompleteLeeCoParksMapbook2013.pdf
+DATA["places"].append(("lee-postal-33921", "Boca Grande", ["12071"], ["33921"]))
+DATA["postal_counties"].setdefault("33921", ["12071"])
+AMBIGUOUS_ALIASES = {"boca": ("Boca Raton", "Boca Grande")}
 ALIASES = {"ft lauderdale": "fort lauderdale", "ft myers": "fort myers", "st petersburg": "st. petersburg",
            "saint petersburg": "st. petersburg", "st augustine": "st. augustine", "saint augustine": "st. augustine",
            "st cloud": "st. cloud", "ft pierce": "fort pierce", "saint cloud": "st. cloud",
@@ -37,6 +46,15 @@ NEIGHBORHOODS = {
 }
 
 BOYNTON_POSTAL_HINTS = ("33424", "33425", "33426", "33435", "33436", "33437")
+
+def alias_choices(value, county="", zip_code="", state=""):
+    if state and state != "FL":
+        return ()
+    preferred = AMBIGUOUS_ALIASES.get(folded(value), ())
+    return tuple((name, code, DATA["counties"][code]) for selected in preferred
+                 for _, name, codes, zips in DATA["places"] if name == selected
+                 for code in codes if county_matches(county, code, DATA["counties"][code])
+                 and (not zip_code or zip_code in zips))
 
 
 def place_key(value: str) -> str:
@@ -191,6 +209,12 @@ def smart_locality(query: SmartSearch) -> Place:
     if not (city or county or zip_code):
         return Place("", "", "", "", (), state)
     if city:
+        choices = alias_choices(city, county, zip_code, state)
+        if len(choices) > 1:
+            raise LocalityError("Choose a county or enter the full locality.",
+                                tuple(f"{name}, {label} County, FL ({code})" for name, code, label in choices))
+        if choices:
+            city, county, _ = choices[0]
         parent = NEIGHBORHOODS.get(folded(city))
         if place_key(parent or city) == "boynton beach" and zip_code in BOYNTON_POSTAL_HINTS:
             result = locality(SparseSearch(first_name="Lookup", city=parent or city, county=county, state="FL"))

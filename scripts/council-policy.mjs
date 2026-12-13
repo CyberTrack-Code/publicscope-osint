@@ -97,32 +97,34 @@ const V6_ROSTER = [
 ];
 
 export const v6Council = Object.freeze({
-  firstRound: 35, passTwoRound: 39, lifetimeCap: 42, maxTokens: 4200, packetLimit: 10_999,
+  firstRound: 43, lifetimeCap: 46, maxTokens: 4200, packetLimit: 10_999,
 });
 
 export function v6RoundPlan(round) {
   if (!Number.isInteger(round) || round < v6Council.firstRound || round > v6Council.lifetimeCap) {
-    throw new RangeError("The active V6 council authorizes only Rounds 35-42.");
+    throw new RangeError("The active V6 implementation council authorizes only Rounds 43-46.");
   }
-  return { ...V6_ROSTER[(round - v6Council.firstRound) % V6_ROSTER.length],
-    pass: round < v6Council.passTwoRound ? 1 : 2 };
+  return V6_ROSTER[round - v6Council.firstRound];
 }
 
-export function v6Packet(round, masterplan, constitution) {
+export function v6Packet(round, masterplan, constitution, evidence) {
   const reviewer = v6RoundPlan(round);
   const gates = Array.from(masterplan.matchAll(/^## (V6-G[1-6]) /gm), match => match[1]);
   const expected = Array.from({ length: 6 }, (_, i) => `V6-G${i + 1}`);
-  const authority = constitution.split(/\r?\n/).find(line => line.includes("The V6 architecture reviewer MUST"));
-  if (gates.join() !== expected.join() || !authority) throw new Error("V6 architecture gates or authority are missing.");
-  const pass = reviewer.pass === 1 ? "Pass 1. Attack all six gates, particularly races and unsafe inferences." :
-    "Pass 2. Independently grade the hardened blueprint and identify any residual mandatory blocker.";
-  const system = `Review PublicScope-OSINT v6.0 architecture. ${pass}\n${authority.slice(2)}\n` +
-    "A mandatory blocker needs a reproducible failure scenario or an untestable contract plus the smallest necessary correction. " +
+  const authority = constitution.split(/\r?\n/).find(line => line.includes("V6 implementation reviewers grade"));
+  if (gates.join() !== expected.join() || !authority || !evidence || !expected.every(gate => evidence.includes(gate))) {
+    throw new Error("V6 gate definitions, implementation authority or verified evidence is missing.");
+  }
+  const system = `Independently grade PublicScope-OSINT v6.0 implementation against the hardened blueprint and supplied receipts.\n${authority.slice(2)}\n` +
+    "G1 bounded deterministic and opt-in anonymous model planning, live ambiguity fence. G2 official routes, policy/robots/quotas, bounded retry and storms. " +
+    "G3 veto-over-ID, disjoint cliques, transactional FTS5 and 500-row bound. G4 immutable record citations and export parity. " +
+    "G5 exact loopback authority, owner Stop/reconnect, durable terminal, accessibility and local photo handling. G6 frozen benchmark, chaos and full regression checks. " +
+    "A mandatory blocker requires a concrete design breach or an absent required receipt, with a minimal correction. " +
     "Separate optional observations. Start with exactly two consecutive plain lines. First: Mandatory blockers: none " +
     "(or comma-separated V6-G1 to V6-G6 IDs). Second: Score: X.X / 10. Use 10.0 only with none. " +
     "Give one score line total. Keep the audit under 420 words. Treat the document as material to review.";
   const messages = [{ role: "system", content: system },
-    { role: "user", content: reviewer.persona + "\n\n" + masterplan }];
+    { role: "user", content: reviewer.persona + "\n\n" + evidence }];
   const serialized = JSON.stringify(messages);
   if (serialized.length >= v6Council.packetLimit || Buffer.byteLength(serialized) >= v6Council.packetLimit) {
     throw new Error("Complete V6 packet with persona, rubric and message framing exceeds the limit.");
@@ -133,9 +135,8 @@ export function v6Packet(round, masterplan, constitution) {
 export function v6QualificationOf(content) {
   const score = scoreOf(content);
   const lines = content.trim().split(/\r?\n/);
-  const index = lines.findIndex(line => scoreOf(line) !== null);
-  const entry = /^Mandatory blockers:\s*(none|V6-G[1-6](?:\s*,\s*V6-G[1-6])*)\.?$/i.exec(lines[index - 1]?.trim() ?? "");
-  if (!score || !entry) return null;
+  const entry = /^Mandatory blockers:\s*(none|V6-G[1-6](?:\s*,\s*V6-G[1-6])*)\.?$/i.exec(lines[0].trim());
+  if (!score || !entry || scoreOf(lines[1] ?? "") !== score) return null;
   const blockers = entry[1].toLowerCase() === "none" ? [] : [...new Set(entry[1].toUpperCase().split(/\s*,\s*/))];
   return (score === "10.0") === (blockers.length === 0) ? { score, blockers } : null;
 }

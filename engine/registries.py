@@ -22,7 +22,7 @@ from .models import (COUNTY_NUMBERS, DISCOVERY_POLICY, Coverage, EvidenceField, 
                      Provenance, Record, Search, SmartSearch, Source, folded, normalized, public_url)
 from .resolve import NICKNAMES, county_name, middle_conflicts, name_similarity, parts, smart_criteria
 from .storage import Storage
-from .transport import Page, RegistryClient, UpstreamBlocked, UpstreamError, UpstreamNotFound
+from .transport import DISPATCH, Page, RegistryClient, UpstreamBlocked, UpstreamCapped, UpstreamError, UpstreamNotFound
 
 SUNBIZ = "https://search.sunbiz.org"
 PARCEL = "https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0"
@@ -456,7 +456,8 @@ def profile_record(provider: str, page: Page, url: str, handle: str, name: str, 
     return Record(
         key=f"profile:{provider}:{identifier}", source=source(provider, page, url=url, kind="open index",
                                                             record_id=record_id or handle or urlsplit(url).path.strip("/")),
-        name=name or f"@{handle}", handle=handle, stable_id=identifier, fields=tuple(profile_facts),
+        name=name or f"@{handle}", handle=handle, stable_id=handle if provider == "ORCID" else identifier,
+        fields=tuple(profile_facts),
     )
 
 
@@ -681,13 +682,25 @@ class Registries:
                                  count=sum(record.source.provider == p.name for record in records),
                                  detail="Synthetic source citation. No network request.") for p in PROVIDERS]
             return records, coverage
-        results = await asyncio.gather(*(self._lookup_provider(provider, query) for provider in PROVIDERS))
+        attempts = 0
+        def charge(_url, _robots):
+            nonlocal attempts
+            if attempts >= 40:
+                raise UpstreamCapped("The live search exhausted its 40-attempt budget.")
+            attempts += 1
+        boundary = DISPATCH.set(charge)
+        try:
+            results = await asyncio.gather(*(self._lookup_provider(provider, query) for provider in PROVIDERS))
+        finally:
+            DISPATCH.reset(boundary)
         return list({record.key: record for batch, _ in results for record in batch}.values()), [status for _, status in results]
 
     async def _lookup_provider(self, provider: Provider, query: Search) -> tuple[list[Record], Coverage]:
         base = {"provider": provider.name, "family": provider.family, "url": provider.url}
         if provider.search is None:
             return [], Coverage(**base, status="manual", detail=provider.limitation)
+        if provider.search is open_fec:
+            return [], Coverage(**base, status="manual", detail="Use the purpose-scoped discovery workflow for Schedule A.")
         if provider.handle_required and not query.handle:
             return [], Coverage(**base, status="skipped", detail="Enter a public handle for this lookup.")
         if not query.full_name and (not provider.handles or (
@@ -701,7 +714,7 @@ class Registries:
         key = hashlib.sha256(("publicscope-1.3:" + provider.name + ":" + query.model_dump_json()).encode()).hexdigest()
         now = int(time.time())
         data = await asyncio.to_thread(self.storage.find_cache, key, now)
-        if data is not None:
+        if data and all([await self.client.cached_allowed(record.source.retrieval_url or record.source.url) for record in data]):
             return data, Coverage(**base, status="cached", count=len(data), detail="Original retrieval timestamps preserved.")
         try:
             async with asyncio.timeout(24):
@@ -749,6 +762,8 @@ DISCOVERY_SOURCES = {
     "faa-airmen": ("FAA Airmen", LICENSES, "https://aircraft.faa.gov/airmeninquiry/"),
     "faa-aircraft": ("FAA Aircraft", LICENSES, "https://registry.faa.gov/aircraftinquiry/Search/NNumberInquiry"),
     "fcc": ("FCC ULS", LICENSES, "https://www.fcc.gov/wireless/universal-licensing-system"),
+    "county-directory": ("Florida county property appraisers", PROPERTY,
+                         "https://www.floridarevenue.com/property/Pages/LocalOfficials.aspx"),
 }
 
 COUNTY_PORTALS = {
@@ -814,7 +829,7 @@ async def sparse_parcels(client, store, place: Place, variants: tuple[str, ...],
     cache_key = f"{county}:{place.name}:{place.zip_code}"
     selected = tuple(folded(value) for value in variants)
     cached = store.read_parcels(cache_key, selected, now.timestamp(), DISCOVERY_POLICY)
-    if cached is not None:
+    if cached is not None and await client.cached_allowed(f"{PARCEL}/query"):
         found, capped = cached
         return batch([Observation(row, "parcel situs", 1, row.key, cached=True) for row in found],
                      capped=capped, cached=True, detail="Reused a bounded local slice with original retrieval timestamps.")
@@ -881,7 +896,7 @@ async def sparse_dbpr(client, place, variants):
             record = Record(key=origin, source=source(DISCOVERY_SOURCES['dbpr'][0], page), name=name,
                             reported_name=reported, city=text(row[8]), state=text(row[9]), zip_code=text(row[10]),
                             address=safe_street(" ".join(filter(None, (text(line) for line in row[5:8])))),
-                            address_kind="mailing", stable_id=number, fields=fields("licenses", [
+                            address_kind="mailing", stable_id=f"{row[0]}:{number}", fields=fields("licenses", [
                                 ("DBPR license number", number), ("Specialty", specialty), ("Effective date", row[16]),
                                 ("Expiration date", row[17]), ("Primary status code", row[13]),
                             ]))
@@ -1257,7 +1272,7 @@ def parse_smart_dbpr(page: Page, query: SmartSearch, place: Place, specialty: st
         record = Record(key=f"dbpr:{row[0]}:{number}", source=source("Florida DBPR", page, record_id=number), name=name,
                         reported_name=reported, city=text(row[8]), state=text(row[9]).upper(),
                         subject_kind="person" if individual else "organization",
-                        zip_code=text(row[10]), address_kind="mailing", stable_id=number,
+                        zip_code=text(row[10]), address_kind="mailing", stable_id=f"{row[0]}:{number}",
                         address=safe_street(" ".join(filter(None, map(text, row[5:8])))),
                         fields=fields("licenses", [("DBPR license number", number), ("Specialty", specialty),
                             ("Primary status code", row[13]), ("Effective date", row[16]),
@@ -1278,6 +1293,8 @@ async def smart_dbpr(client, query, place, filename, specialty):
 
 
 async def smart_fec(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
+    if os.getenv("PUBLICSCOPE_FEC_EVALUATION") != "1":
+        return DiscoveryBatch(status="policy disabled", detail="Enable the noncommercial, non-solicitation evaluation scope to admit Schedule A fields.")
     if not (query.person or query.given or query.surname) or not (place.state or place.zip_code):
         return DiscoveryBatch(status="skipped", detail="Schedule A needs a name and state or ZIP.")
     params = {"contributor_name": query.person or query.given or query.surname, "per_page": 50, "is_individual": "true"}
@@ -1339,7 +1356,8 @@ async def sparse_brave(client, name, city, now, *, hop=2, site=""):
     if site in {"wlrn.org", "wusf.org"}:
         terms += " site:" + site
     page = await client.get(BRAVE, params={"q": terms, "count": 5, "result_filter": "web"},
-                            headers={"X-Subscription-Token": os.environ["BRAVE_SEARCH_API_KEY"]})
+                            headers={"X-Subscription-Token": os.environ["BRAVE_SEARCH_API_KEY"]},
+                            permit=lambda: brave_policy(datetime.now(timezone.utc)) == "ok")
     results = (page.json().get("web") or {}).get("results")
     lead_source = source("Brave Search", page, kind="open index").model_copy(update={"retrieval_url": page.url})
     leads = tuple(IndexLead(url=url, source=lead_source,

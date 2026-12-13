@@ -14,10 +14,12 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from .models import Candidate, Coverage, ExecutiveBriefing, Fact, Record, ResearchPivot, Search, SearchResult, SparseSearch
+from .models import (DISCOVERY_POLICY, BriefingLine, Candidate, Coverage, ExecutiveBriefing, Fact, Record, ResearchPivot, Search,
+                     SearchResult, SparseSearch)
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = """
+SCHEMA = f"""
+BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS queries (
   id TEXT PRIMARY KEY, created_at TEXT NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('live','offline')),
   input TEXT NOT NULL, coverage TEXT NOT NULL
@@ -60,9 +62,25 @@ CREATE TABLE IF NOT EXISTS provider_cooldown (
 CREATE TABLE IF NOT EXISTS provider_dispatch (
   provider TEXT NOT NULL, at REAL NOT NULL, demo INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS provider_bucket (
+  provider TEXT PRIMARY KEY, at REAL NOT NULL, tokens REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS provider_route_block (
+  route TEXT PRIMARY KEY, at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS provider_failures (
+  provider TEXT NOT NULL, at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS provider_breaker (
+  provider TEXT PRIMARY KEY, until REAL NOT NULL, probe_until REAL NOT NULL DEFAULT 0
+);
 CREATE INDEX IF NOT EXISTS provider_dispatch_provider_at ON provider_dispatch(provider, at);
 CREATE TABLE IF NOT EXISTS discovery_snapshots (
   query_id TEXT PRIMARY KEY REFERENCES queries ON DELETE CASCADE, summary TEXT NOT NULL, policy TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS run_terminal (
+  query_id TEXT PRIMARY KEY REFERENCES queries ON DELETE CASCADE,
+  sequence INTEGER NOT NULL, owner_digest TEXT, epoch INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS parcel_slices (
   scope TEXT PRIMARY KEY, policy TEXT NOT NULL, expires REAL NOT NULL, capped INTEGER NOT NULL
@@ -73,6 +91,38 @@ CREATE TABLE IF NOT EXISTS parcel_slice_owners (
 );
 CREATE INDEX IF NOT EXISTS resolved_query ON resolved_entities(query_id);
 CREATE INDEX IF NOT EXISTS raw_retrieved ON raw_records(retrieved_at);
+CREATE VIRTUAL TABLE IF NOT EXISTS evidence_fts USING fts5(
+  value, entity_id UNINDEXED, tokenize='unicode61'
+);
+CREATE TABLE IF NOT EXISTS index_migrations(name TEXT PRIMARY KEY);
+CREATE VIEW IF NOT EXISTS indexable_evidence AS
+SELECT a.rowid AS attribute_id, a.entity_id, a.payload FROM entity_attributes a
+LEFT JOIN discovery_snapshots s ON s.query_id=a.query_id
+WHERE (s.policy IS NULL OR s.policy='{DISCOVERY_POLICY}')
+  AND COALESCE(json_extract(a.payload,'$.provenance.policy'),'{DISCOVERY_POLICY}')='{DISCOVERY_POLICY}'
+  AND json_extract(a.payload,'$.source.provider')!='Federal Election Commission'
+  AND json_extract(a.payload,'$.section')!='finance'
+  AND COALESCE(json_extract(a.payload,'$.provenance.export'),1)=1;
+CREATE TRIGGER IF NOT EXISTS remove_revoked_evidence AFTER UPDATE OF policy ON discovery_snapshots
+WHEN old.policy != new.policy BEGIN
+    DELETE FROM evidence_fts WHERE rowid IN (SELECT rowid FROM entity_attributes WHERE query_id=new.query_id);
+END;
+DROP TRIGGER IF EXISTS evidence_fts_insert;
+CREATE TRIGGER evidence_fts_insert AFTER INSERT ON entity_attributes BEGIN
+  INSERT INTO evidence_fts(rowid,value,entity_id)
+  SELECT attribute_id,json_extract(payload,'$.value'),entity_id FROM indexable_evidence
+  WHERE attribute_id=new.rowid;
+END;
+CREATE TRIGGER IF NOT EXISTS evidence_fts_delete AFTER DELETE ON entity_attributes BEGIN
+  DELETE FROM evidence_fts WHERE rowid=old.rowid;
+END;
+DROP TRIGGER IF EXISTS evidence_fts_update;
+CREATE TRIGGER evidence_fts_update AFTER UPDATE ON entity_attributes BEGIN
+  DELETE FROM evidence_fts WHERE rowid=old.rowid;
+  INSERT INTO evidence_fts(rowid,value,entity_id)
+  SELECT attribute_id,json_extract(payload,'$.value'),entity_id FROM indexable_evidence
+  WHERE attribute_id=new.rowid;
+END;
 """
 
 
@@ -86,15 +136,30 @@ def markdown_escape(value: object) -> str:
 
 
 def fact_identity(fact: Fact):
-    return fact.record_key, fact.label, fact.value, fact.source.url, fact.source.retrieved_at
+    return (fact.record_key, fact.section, fact.label, fact.value, fact.relation, fact.source.provider,
+            fact.source.record_id, fact.source.url, fact.source.retrieval_url, fact.source.retrieved_at,
+            fact.source.response_sha256, fact.provenance.locator if fact.provenance else None)
 
 
-def cited_briefing(briefing: ExecutiveBriefing, facts: list[Fact]) -> ExecutiveBriefing:
-    available = {fact_identity(fact) for fact in facts}
-    return briefing.model_copy(update={
-        "lines": [line for line in briefing.lines if all(fact_identity(fact) in available for fact in line.evidence)],
-        "follow_ups": [pivot for pivot in briefing.follow_ups if fact_identity(pivot.evidence) in available],
-    })
+def cited_briefing(payload: dict, facts: list[Fact]) -> ExecutiveBriefing:
+    now = datetime.now(timezone.utc)
+    available = {fact_identity(fact): fact for fact in facts if fact.source.record_id
+                 and fact.source.provider != "Federal Election Commission"
+                 and (not fact.provenance or fact.provenance.allowed(now, exporting=True))}
+    lines = []
+    follow_ups = []
+    for entry in payload["lines"]:
+        # Earlier snapshots may have multi-field comparison text. Rebuild atomic lines from canonical fields.
+        if len(entry["evidence"]) != 1:
+            continue
+        embedded = Fact.model_validate(entry["evidence"][0])
+        if fact := available.get(fact_identity(embedded)):
+            lines.append(BriefingLine.from_fact(fact))
+    for entry in payload["follow_ups"]:
+        pivot = ResearchPivot.model_validate(entry)
+        if fact := available.get(fact_identity(pivot.evidence)):
+            follow_ups.append(pivot.model_copy(update={"evidence": fact}))
+    return ExecutiveBriefing.model_validate({**payload, "lines": lines, "follow_ups": follow_ups})
 
 
 class Storage:
@@ -105,6 +170,47 @@ class Storage:
         with self.connect() as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA)
+            db.execute("INSERT INTO evidence_fts(evidence_fts,rank) VALUES ('secure-delete',1)")
+            if not db.execute("SELECT 1 FROM index_migrations WHERE name='v6-evidence'").fetchone():
+                db.execute("""INSERT INTO evidence_fts(rowid,value,entity_id)
+                    SELECT attribute_id,json_extract(payload,'$.value'),entity_id FROM indexable_evidence
+                    WHERE attribute_id NOT IN (SELECT rowid FROM evidence_fts)""")
+                db.execute("INSERT INTO index_migrations VALUES ('v6-evidence')")
+            # Remove interrupted publications before the server accepts requests.
+            directory = self.directory / "dossiers"
+            if directory.is_dir() and directory.resolve().parent == self.directory.resolve():
+                for artifact in directory.iterdir():
+                    if re.fullmatch(r"\.[a-f0-9]{32}\.part", artifact.name):
+                        artifact.unlink(missing_ok=True)
+                    elif match := re.fullmatch(r"publicscope-([a-f0-9]{32})\.(md|json)", artifact.name):
+                        if not db.execute("SELECT 1 FROM dossiers WHERE id=? AND format=?", match.groups()).fetchone():
+                            artifact.unlink(missing_ok=True)
+            self._expire_index(db, timestamp())
+
+    @staticmethod
+    def _expire_index(db, now):
+        db.execute("""DELETE FROM evidence_fts WHERE rowid IN (
+            SELECT rowid FROM entity_attributes
+            WHERE julianday(json_extract(payload,'$.provenance.expires_at'))<=julianday(?)
+        ) OR rowid NOT IN (SELECT attribute_id FROM indexable_evidence)""", (now,))
+
+    def full_text(self, text: str):
+        terms = re.findall(r"[^\W_]+", text[:280], re.UNICODE)[:12]
+        if not terms:
+            return []
+        expression = " AND ".join(f'"{term}"' for term in terms)
+        self.purge(expired_only=True)
+        with self.connect() as db:
+            rows = db.execute("""SELECT a.entity_id, a.payload FROM evidence_fts
+                JOIN indexable_evidence a ON a.attribute_id=evidence_fts.rowid
+                WHERE evidence_fts MATCH ?
+                ORDER BY bm25(evidence_fts), a.entity_id, a.attribute_id LIMIT 50""",
+                (expression,)).fetchall()
+        return [{"entity_id": entity, "fact": Fact.model_validate_json(payload)} for entity, payload in rows]
+
+    def terminal(self, run_id):
+        with self.connect() as db:
+            return db.execute("SELECT sequence, owner_digest, epoch FROM run_terminal WHERE query_id=?", (run_id,)).fetchone()
 
     @contextmanager
     def connect(self):
@@ -155,8 +261,12 @@ class Storage:
             row = db.execute("SELECT until, limited FROM provider_cooldown WHERE provider=?", (provider,)).fetchone()
             if row and row[0] > now:
                 return False, bool(row[1])
-            last, = db.execute("SELECT max(at) FROM provider_dispatch WHERE provider=?", (provider,)).fetchone()
-            if last is not None and last + delay > now:
+            bucket = db.execute("SELECT at,tokens FROM provider_bucket WHERE provider=?", (provider,)).fetchone()
+            if bucket and bucket[0] > now:
+                return False, True
+            # A one-token bucket also honors the minimum gap declared by robots.
+            tokens = min(1, bucket[1] + (now - bucket[0]) / delay) if bucket else 1
+            if tokens < 1:
                 return False, True
             if demo:
                 hour, day = db.execute("SELECT count(CASE WHEN at>? THEN 1 END), count(*) FROM provider_dispatch "
@@ -164,13 +274,58 @@ class Storage:
                 if hour >= 30 or day >= 50:
                     return False, True
             db.execute("INSERT INTO provider_dispatch VALUES (?,?,?)", (provider, now, int(demo)))
+            db.execute("INSERT OR REPLACE INTO provider_bucket VALUES (?,?,?)", (provider, now, tokens - 1))
         return True, False
 
     def next_dispatch(self, provider: str, now: float, delay: float) -> tuple[bool, bool, float]:
         with self.connect() as db:
             row = db.execute("SELECT until, limited FROM provider_cooldown WHERE provider=?", (provider,)).fetchone()
-            last, = db.execute("SELECT max(at) FROM provider_dispatch WHERE provider=?", (provider,)).fetchone()
-        return bool(row and row[0] > now), bool(row and row[1]), last + delay if last is not None else now
+            bucket = db.execute("SELECT at,tokens FROM provider_bucket WHERE provider=?", (provider,)).fetchone()
+        if bucket and bucket[0] > now:
+            return True, True, bucket[0]
+        available = bucket[0] + delay * (1 - bucket[1]) if bucket else now
+        return bool(row and row[0] > now), bool(row and row[1]), available
+
+    def route_blocked(self, route, now=None):
+        with self.connect() as db:
+            if now is not None:
+                db.execute("INSERT OR IGNORE INTO provider_route_block VALUES (?,?)", (route, now))
+            return bool(db.execute("SELECT 1 FROM provider_route_block WHERE route=?", (route,)).fetchone())
+
+    def breaker_permit(self, provider, now):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT until,probe_until FROM provider_breaker WHERE provider=?", (provider,)).fetchone()
+            if not row:
+                return 0
+            if max(row) > now:
+                return None
+            lease = now + 18  # Covers two bounded requests and their minimum pacing.
+            db.execute("UPDATE provider_breaker SET probe_until=? WHERE provider=?", (lease, provider))
+            return lease
+
+    def breaker_outcome(self, provider, now, transient, probe=0):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT probe_until FROM provider_breaker WHERE provider=?", (provider,)).fetchone()
+            if row and row[0] != probe:
+                return True
+            if not transient:
+                if probe:
+                    db.execute("DELETE FROM provider_failures WHERE provider=?", (provider,))
+                    db.execute("DELETE FROM provider_breaker WHERE provider=?", (provider,))
+                return False
+            db.execute("DELETE FROM provider_failures WHERE at<=?", (now - 30,))
+            db.execute("INSERT INTO provider_failures VALUES (?,?)", (provider, now))
+            count, = db.execute("SELECT count(*) FROM provider_failures WHERE provider=?", (provider,)).fetchone()
+            if row or count >= 3:
+                db.execute("INSERT OR REPLACE INTO provider_breaker VALUES (?,?,0)", (provider, now + 60))
+                return True
+            return False
+
+    def breaker_release(self, provider, probe):
+        with self.connect() as db:
+            db.execute("UPDATE provider_breaker SET probe_until=0 WHERE provider=? AND probe_until=?", (provider, probe))
 
     def defer(self, provider: str, until: float, limited: bool) -> None:
         with self.connect() as db:
@@ -198,8 +353,11 @@ class Storage:
 
     def save_search(self, query: Search | SparseSearch, records: list[Record],
                     candidates: list[tuple[Candidate, list[Record]]], coverage: list[Coverage], *,
-                    run_id=None, summary=None, policy=None) -> SearchResult:
+                    run_id=None, summary=None, policy=None, terminal=None) -> SearchResult:
         query_id = run_id or uuid4().hex
+        if summary and summary.get("briefing"):
+            facts = [fact for candidate, _ in candidates for fact in candidate.facts]
+            summary = {**summary, "briefing": cited_briefing(summary["briefing"], facts).model_dump(mode="json")}
         with self.connect() as db:
             db.execute("INSERT INTO queries VALUES (?, ?, ?, ?, ?)", (
                 query_id, timestamp(), query.mode, query.model_dump_json(),
@@ -211,6 +369,8 @@ class Storage:
             ))
             if summary is not None:
                 db.execute("INSERT INTO discovery_snapshots VALUES (?,?,?)", (query_id, json.dumps(summary), policy))
+            if terminal:
+                db.execute("INSERT INTO run_terminal VALUES (?,?,?,?)", (query_id, *terminal))
             for candidate, _ in candidates:
                 candidate_summary = candidate.model_dump(mode="json", exclude={"facts"})
                 db.execute("INSERT INTO resolved_entities VALUES (?, ?, ?, ?)",
@@ -237,15 +397,13 @@ class Storage:
             return candidate
         now = datetime.now(timezone.utc)
         def visible(fact):
-            if exporting and fact.source.kind != "synthetic fixture" and fact.source.provider == "Federal Election Commission":
+            if (fact.source.kind != "synthetic fixture" and fact.source.provider == "Federal Election Commission"
+                    and (exporting or os.getenv("PUBLICSCOPE_FEC_EVALUATION") != "1")):
                 return False
             return fact.provenance.allowed(now, exporting=exporting) if fact.provenance else candidate.status is None
 
         facts = [fact for fact in candidate.facts if visible(fact)]
-        def identity(fact):
-            return fact.record_key, fact.label, str(fact.value), fact.source.url
-
-        allowed = {identity(fact): fact for fact in facts}
+        allowed = {fact_identity(fact): fact for fact in facts}
         known_records = {fact.record_key for fact in candidate.facts}
         def lookup(embedded):
             if embedded.record_key not in known_records:
@@ -255,8 +413,8 @@ class Storage:
                 for payload, in related:
                     fact = Fact.model_validate_json(payload)
                     if visible(fact):
-                        allowed[identity(fact)] = fact
-            return allowed.get(identity(embedded))
+                        allowed[fact_identity(fact)] = fact
+            return allowed.get(fact_identity(embedded))
 
         graph = []
         for edge in candidate.graph:
@@ -283,8 +441,6 @@ class Storage:
         })
 
     def read_discovery(self, run_id: str) -> SearchResult | None:
-        from .models import DISCOVERY_POLICY
-
         with self.connect() as db:
             db.execute("BEGIN")
             row = db.execute("SELECT q.mode,q.coverage,s.summary FROM discovery_snapshots s JOIN queries q "
@@ -304,7 +460,7 @@ class Storage:
         if summary.get("briefing") or summary.get("pivots"):
             facts = [fact for candidate in candidates for fact in candidate.facts]
             if summary.get("briefing"):
-                summary["briefing"] = cited_briefing(ExecutiveBriefing.model_validate(summary["briefing"]), facts)
+                summary["briefing"] = cited_briefing(summary["briefing"], facts)
             if summary.get("pivots"):
                 available = {fact_identity(fact) for fact in facts}
                 summary["pivots"] = [pivot for entry in summary["pivots"] if
@@ -333,6 +489,7 @@ class Storage:
                 if re.fullmatch(r"[a-f0-9]{32}", identifier):
                     (self.directory / "photos" / f"{identifier}.png").unlink(missing_ok=True)
             db.execute(f"DELETE FROM queries {criterion}", args)
+            self._expire_index(db, now.isoformat())
             if expired_only:
                 db.execute("DELETE FROM registry_cache WHERE stored_at<=?", (int(now.timestamp()) - 900,))
                 db.execute("DELETE FROM parcel_slices WHERE expires<=?", (now.timestamp(),))
@@ -347,10 +504,10 @@ class Storage:
         self.purge(expired_only=True)
         with self.connect() as db:
             db.execute("BEGIN")
-            row = db.execute("""SELECT e.payload, q.mode, q.coverage, s.summary FROM resolved_entities e
+            row = db.execute("""SELECT e.payload, q.mode, q.coverage, s.summary, s.policy FROM resolved_entities e
                              JOIN queries q ON e.query_id=q.id LEFT JOIN discovery_snapshots s ON s.query_id=q.id
                              WHERE e.id=?""", (entity_id,)).fetchone()
-            if not row:
+            if not row or (row[4] is not None and row[4] != DISCOVERY_POLICY):
                 return None
             candidate = self._candidate(db, entity_id, exporting=True)
             photo = db.execute("SELECT metadata FROM reference_photos WHERE entity_id=?", (entity_id,)).fetchone()
@@ -358,7 +515,7 @@ class Storage:
             return None
         metadata = json.loads(photo[0]) if photo else None
         snapshot = json.loads(row[3]) if row[3] else {}
-        briefing = (cited_briefing(ExecutiveBriefing.model_validate(snapshot["briefing"]), candidate.facts)
+        briefing = (cited_briefing(snapshot["briefing"], candidate.facts)
                     if snapshot.get("briefing") else None)
         created_at = timestamp()
         if format == "json":
@@ -392,10 +549,10 @@ class Storage:
             if briefing and briefing.lines:
                 block = ["## Executive briefing", ""]
                 for line in briefing.lines:
-                    citations = " · ".join(
-                        f"{markdown_escape(fact.source.record_id or fact.record_key)} · <{fact.source.url}> · "
-                        f"{fact.source.retrieved_at.isoformat()}" for fact in line.evidence)
-                    block.append(f"- {markdown_escape(line.text)} · {citations}")
+                    fact, = line.evidence
+                    block.append(f"- {markdown_escape(line.text)} · {markdown_escape(fact.source.record_id)} · "
+                                 f"{markdown_escape(fact.label)} · <{fact.source.url}> · "
+                                 f"{fact.source.retrieved_at.isoformat()}")
                 offset = lines.index("## Confidence factors")
                 lines[offset:offset] = [*block, ""]
             for fact in candidate.facts:
@@ -463,6 +620,8 @@ class Storage:
         filename = f"publicscope-{dossier_id}.{format}"
         directory = self.directory / "dossiers"
         directory.mkdir(exist_ok=True)
+        if directory.resolve().parent != self.directory.resolve():
+            raise ValueError("The local dossiers directory must stay inside the runtime directory.")
         destination = directory / filename
         staging = directory / f".{dossier_id}.part"
         try:
@@ -471,6 +630,13 @@ class Storage:
                 handle.flush()
                 os.fsync(handle.fileno())
             with self.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                current = self._candidate(db, entity_id, exporting=True)
+                current_snapshot = db.execute("""SELECT s.summary,s.policy FROM resolved_entities e
+                    LEFT JOIN discovery_snapshots s ON s.query_id=e.query_id WHERE e.id=?""", (entity_id,)).fetchone()
+                if current != candidate or current_snapshot != row[3:]:
+                    staging.unlink(missing_ok=True)
+                    return None
                 db.execute("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?)",
                            (dossier_id, entity_id, format, created_at, content))
                 staging.replace(destination)
