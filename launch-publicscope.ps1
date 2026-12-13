@@ -11,6 +11,11 @@ $uiProcess = $null
 $priorToken = [Environment]::GetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', 'Process')
 $priorTelemetry = [Environment]::GetEnvironmentVariable('NEXT_TELEMETRY_DISABLED', 'Process')
 $priorRuntime = [Environment]::GetEnvironmentVariable('PUBLICSCOPE_RUNTIME', 'Process')
+$modelSettings = @('OPENAI_API_KEY', 'PUBLICSCOPE_OPENAI_MODEL', 'OPENROUTER_API_KEY')
+$priorModelSettings = @{}
+foreach ($setting in $modelSettings) {
+    $priorModelSettings[$setting] = [Environment]::GetEnvironmentVariable($setting, 'Process')
+}
 
 function Invoke-Required {
     param([string]$Executable, [string[]]$Arguments)
@@ -44,6 +49,9 @@ function Wait-PublicScope {
 
 Push-Location -LiteralPath $root
 try {
+    foreach ($setting in $modelSettings) {
+        [Environment]::SetEnvironmentVariable($setting, $null, 'Process')
+    }
     Assert-PortFree 4319
     Assert-PortFree 4320
     $node = (Get-Command node.exe).Source
@@ -80,10 +88,10 @@ try {
     try { $generator.GetBytes($secret) } finally { $generator.Dispose() }
     $env:PUBLICSCOPE_WORKER_TOKEN = [Convert]::ToBase64String($secret)
     $env:PUBLICSCOPE_RUNTIME = $runtimeDir
-    $priorCouncilKey = [Environment]::GetEnvironmentVariable('OPENROUTER_API_KEY', 'Process')
-    $priorOpenAIKey = [Environment]::GetEnvironmentVariable('OPENAI_API_KEY', 'Process')
-    $priorOpenAIModel = [Environment]::GetEnvironmentVariable('PUBLICSCOPE_OPENAI_MODEL', 'Process')
     try {
+        foreach ($setting in $modelSettings) {
+            [Environment]::SetEnvironmentVariable($setting, $priorModelSettings[$setting], 'Process')
+        }
         if ($env:PUBLICSCOPE_OPENROUTER_MODEL -notlike '*:free') {
             [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
         }
@@ -93,19 +101,16 @@ try {
         ) -WorkingDirectory $root -WindowStyle Hidden -PassThru `
           -RedirectStandardOutput (Join-Path $runtimeDir 'engine.stdout.log') `
           -RedirectStandardError (Join-Path $runtimeDir 'engine.stderr.log')
-        [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
-        [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $null, 'Process')
-        [Environment]::SetEnvironmentVariable('PUBLICSCOPE_OPENAI_MODEL', $null, 'Process')
-        $uiProcess = Start-Process -FilePath $node -ArgumentList @(
-            ('"{0}"' -f $nextCli), 'start', '--hostname', '127.0.0.1', '--port', '4319'
-        ) -WorkingDirectory $root -WindowStyle Hidden -PassThru `
-          -RedirectStandardOutput (Join-Path $runtimeDir 'workstation.stdout.log') `
-          -RedirectStandardError (Join-Path $runtimeDir 'workstation.stderr.log')
     } finally {
-        [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $priorCouncilKey, 'Process')
-        [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $priorOpenAIKey, 'Process')
-        [Environment]::SetEnvironmentVariable('PUBLICSCOPE_OPENAI_MODEL', $priorOpenAIModel, 'Process')
+        foreach ($setting in $modelSettings) {
+            [Environment]::SetEnvironmentVariable($setting, $null, 'Process')
+        }
     }
+    $uiProcess = Start-Process -FilePath $node -ArgumentList @(
+        ('"{0}"' -f $nextCli), 'start', '--hostname', '127.0.0.1', '--port', '4319'
+    ) -WorkingDirectory $root -WindowStyle Hidden -PassThru `
+      -RedirectStandardOutput (Join-Path $runtimeDir 'workstation.stdout.log') `
+      -RedirectStandardError (Join-Path $runtimeDir 'workstation.stderr.log')
     Wait-PublicScope $engineProcess 'http://127.0.0.1:4320/health' @{'X-PublicScope-Internal' = $env:PUBLICSCOPE_WORKER_TOKEN}
     Wait-PublicScope $uiProcess 'http://127.0.0.1:4319/' @{} 'Public records search'
     Write-Host 'PublicScope is ready at http://127.0.0.1:4319/ . Press Ctrl+C to stop.'
@@ -119,5 +124,8 @@ try {
     [Environment]::SetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', $priorToken, 'Process')
     [Environment]::SetEnvironmentVariable('PUBLICSCOPE_RUNTIME', $priorRuntime, 'Process')
     [Environment]::SetEnvironmentVariable('NEXT_TELEMETRY_DISABLED', $priorTelemetry, 'Process')
+    foreach ($setting in $modelSettings) {
+        [Environment]::SetEnvironmentVariable($setting, $priorModelSettings[$setting], 'Process')
+    }
     Pop-Location
 }

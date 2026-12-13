@@ -3735,3 +3735,5 @@ TypeScript, ESLint, the production build, 13 Node tests, 245 pytest tests and 34
 The 152,803-row DBPR pilot measured a warm nearest-rank p95 of 1.894 ms over 120 queries and 500 timings per query. Ten seeded query orders (0–9) returned result SHA-256 `acb830617339772573a8a48798525db43b2b6cee2de4c41abc080ddb14fac623`. The in-process Python socket audit observed zero events. V12-G4 and V12-G8 still require the full warehouse and Windows process-tree network isolation receipts.
 
 An exact-value credential scan found zero matches in the candidate repository files, browser assets, workstation SQLite files and V12 logs examined. The published council packet and verbatim reviews retain their original evidence and scores.
+
+The launcher now clears model credentials before dependency setup and builds, restores them only when starting the Python worker, and restores the parent shell's original values on exit. A production rebuild and loopback check confirmed that the worker still reported configured Terra through the workstation and that both listeners bound to 127.0.0.1. This launcher check followed the council slate.
