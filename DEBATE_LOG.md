@@ -3187,3 +3187,350 @@ Pass 1 changes entered the frozen Pass 2 blueprint above. They pin the ZIP inven
 Pass 2 withheld architecture qualification on V11-G1 and V11-G3 through V11-G8. The publication revision adds the 33498 expected values and ZIP source precedence, stable calibration ties and abstention, parser quarantine and timeout rules, an entity-only address-comparison boundary, field-exact citation rendering, atomic SSE ownership and bounded replay, and larger independent verification cohorts. The official [OpenAI model catalog](https://developers.openai.com/api/docs/models/gpt-6.1-terra) identifies the Terra model questioned in Round 69. A live availability and pricing receipt remains a feature gate.
 
 The [published masterplan](PUBLICSCOPE_V11_MASTERPLAN.md) incorporates these post-review corrections and awaits independent architecture sign-off. Implementation remains unqualified. The council reviewed design documents and supplied no implementation receipts. No V11 application changes were authorized in this slate.
+
+
+## V12 frozen Pass 1 blueprint
+
+Rounds 71–74 reviewed this LF-normalized text. Reservations record its SHA-256 and each complete request hash.
+
+~~~markdown
+# PublicScope-OSINT v12.0
+
+Architecture only. Inherit V11 (8f69a8b) and V9/V10 access limits. Facts/attestations/events/edges require publisher/operator, exact URL, versioned record/field, UTC observation and event date/precision. Pin purpose/terms/robots/fields/quota/retention/expiry. Deny unknown rights, DPPA, protected/sealed/minor data, voter files, credit headers and reconstruction. Epoch-fence sinks and managed copies. Ban login scraping, session transfer, CAPTCHA/WAF bypass, biometrics and unlicensed snippets. [Florida](https://www.flsenate.gov/Laws/Statutes/2026/119.071) · [DPPA](https://uscode.house.gov/us/usc/119-134/t18/s2721/)
+
+## V12-G1 Florida ZIP and neighborhood
+
+Freeze licensed vintages/SHA-256. USPS active FL ZIP/type/alias controls denominator including outliers beyond 32003–34997, excluding retired/gaps. HUD delivery overlap, Census ZCTA place/CDP and county unincorporated labels differ. PO Box/unique use cited postal facility county. Rank straddles by HUD residential/total bps half-up then FIPS, unknown last; HUD quarter <= USPS vintage. 33498 checks Boca Raton postal/Palm Beach 12099/West Boca. Unresolved falls back to selected county/statewide. All active ZIP mappings and 67 counties required; rights/data gaps block. [Sources](PUBLICSCOPE_V11_MASTERPLAN.md#v11-g1-statewide-geography)
+
+## V12-G2 Social intelligence and bio-links
+
+Instagram, TikTok, X, Facebook, LinkedIn, YouTube, Reddit, Threads, Bluesky, Pinterest, Medium, Substack, Snapchat, GitHub, Gravatar; hubs Linktree, Beacons, Carrd, approved personal sites. Pin URL/slug/reserved/Unicode rules. Generate firstlast, first.last, first_last, flast, lastfirst, firstmiddlelast + supplied city/area-code/year suffixes. Dedupe and cap 24/platform, supplied slugs sorted before generated rule order. Year-tainted URLs never leave. Separate accounts; no synthetic Gravatar hashes.
+
+Eight quoted name/handle vectors: city, neighborhood, ZIP, county, employer/LLC/license, news site, social site, date window. Pin Boolean/date support by engine or disable cell. News site: sun-sentinel.com/palmbeachpost.com/miamiherald.com/tampabay.com/orlandosentinel.com. Social site: linkedin.com/in, instagram.com, tiktok.com, x.com, facebook.com, youtube.com/@, reddit.com/user. Direct routes separate. Exact recipient/query preview. Signed-out gesture/open, no app referrer. <=3 queued, >=5s apart, <=12 opens/subject/day. No private addresses, subject batches or background checks.
+
+Quick-Pin POST /api/capture-record uses one-use tab/payload/epoch confirmation expiring in 5 min. From a permitted signed-out hub, operator pastes and confirms visible direct profile URLs with hub URL/UTC. Pin alone yields zero links. Generate one-click links for admitted entries, <=25/page, stable dedupe/overflow. No fetch, DOM/HTML, redirects, previews or recursion. Allowlist HTTPS host/profile paths; reject credentials, ports, secrets, lookalikes/wrappers. Exact URLs plus canonical keys. Hub edge is operator-observed, zero identity weight. Independently confirm target. Preserve typed observations in Connect the Dots, Evidence Board, timeline/dossier. [Linktree](https://linktr.ee/s/terms)
+
+Brave/Tavily/Serper off pending written purpose/field/TTL rights and provider $0 cutoff/no top-up. Credential Manager keys. Public organization/topic only; per-call consent. One call, atomic <=10/day, 50/month. Robots/403 stop, 429 honors Retry-After. Cite provider/UTC, owner-tab RAM <=15 min or stop/close/reload/expiry. No replay/cache/logs/DB/FTS/model/export/promotion. Distinguish denial/quota/outage/empty. Wikidata cites QID/PID/GUID/references.
+
+## V12-G3 Pub 28 and entity resolution
+
+Pin Pub 28 grammar in bounded RAM. Preserve building/floor/unit designator/range/zeros/hyphens/letters. APARTMENT=APT; bare #/missing/ambiguous unknown, PO Box distinct. Same building and demonstrably overlapping source dates with distinct known units veto. Unknowns/moves neutral. Store pair veto/unknown with source versions only, no raw addresses, normalized units or hashes; invalidate on refresh. [USPS Pub 28](https://pe.usps.com/text/pub28/28apc_003.htm)
+
+Rank only: .45 Jaro-Winkler (.4 given/.6 surname, p=.1, prefix<=4, boost>.7), .15 Double Metaphone, .15 nicknames, .10 locality, .15 role. Explain weights. Dev-only availability-stratified isotonic, sort calibrated/raw/key; unsupported unranked. Held-out 10-bin ECE <=.05 with >=100 pairs and >=20/class/stratum; report Brier/abstention.
+
+All merged pairs need verified same-namespace person ID or explicit authority assertion. Known middle/suffix/year/eligible unit/comparable ID/type/provenance conflicts veto. Matching initial neutral, A-B-C without A-C abstains. Address/handle/attestation/caption/non-person IDs zero identity weight. Context max .75^hop, <=3 simple hops, skip generation degree>50. Zero false merges on truth sets; no universal publisher guarantee.
+
+## V12-G4 Florida warehouse
+
+DBPR RE_rgn1–RE_rgn14 + Construction/CAM/Electrical/Auctioneers; Sunbiz entity/officer/agent baseline+dailies; DOR NAL/SDF 67 counties. Pin rights/exemptions/URL/schema/hash/keys/vintage/cadence. Bound bytes/rows, 30s stall. Abort unknown schema/status. RAM minimization/wipe before DB/WAL/FTS/temp; reject counts/codes only. Allowlist business fields. One WAL writer, bounded reads. Check continuity/idempotency/tombstones/FTS5 parity before atomic swap. Gaps need replay/baseline; restore checks head/epoch. [Sources](PUBLICSCOPE_V11_MASTERPLAN.md#v11-g4-sqlite-warehouse)
+
+## V12-G5 Parcels and non-owner roles
+
+TRUST/LLC/INC cues; parcel county/ID/vintage. Authorized publisher-confirmed entity situs/mailing, same-vintage in RAM: matches/differs/unavailable on roll detail only. No person linkage/search/timeline/model/export or rental inference. Sunbiz join cited doc ID+jurisdiction/vintage; exact-name suggestion only, ambiguity abstains. Distinct officer/agent/trustee/instrument roles <=25. Signed-out clerk doc/docket locator, <=5 deeds, verified parcel, separate dates; gap/overflow blocks chain claims. Coarse DBPR/Sunbiz/civil locality by role, captions metadata-only. No screening, renter/residence/household or beneficiary inference.
+
+## V12-G6 Citation-locked strategist
+
+$0 keyless default; Ollama only explicit loopback. Billable gpt-6.1-terra Chat Completions: OPENAI_API_KEY binding, UI consent, cost ceiling, model/rate pin, one call, <=1,024 tokens each direction, 15s/no retry. Preview signal enums/run-local IDs only. Reject invalid/stale output; fallback matches keyless digest. Local Executive Briefing/Investigative Next Moves use exact current field + citation per fact, drop epoch/value mismatch. Model cannot admit, merge or dispatch. [OpenAI](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+
+## V12-G7 Workstation and tab ownership
+
+Social Intelligence Matrix, Bio-Link Pivot Drawer, Evidence String-Board/keyboard list, Chronological Timeline, Data Manager. Modal provenance traps/restores focus. Porcelain rgba(255,255,255,0.82), opaque white/#0F172A text, #38BDF8/#0284C7 accents, solid preference/toggle. Text >=7:1, focus, 44px hits, >=8px gaps at 320×800/1440×900. Next/Python 127.0.0.1:4319/4320, exact Host/Origin POST, launch secret. Fetch SSE with header-only 256-bit token/tab/epoch. Atomic handoff revokes before attach, one winner. Cross-tab Stop/reconnect, durable terminal, <=256 monotonic replay then authorized reset. Restart invalidates. Local DB/photos/dossiers, generated export IDs.
+
+## V12-G8 Release qualification
+
+Freeze rights/artifact hashes, seeds, hardware, blind labels. Active ZIP equality and seeded 67-county sweep plus 33498/PO Box/unique/straddle/fallback. Test 15 profile + 3 hub families across 8 vectors, and personal-site guards, hostile URLs, per-link proof, no hub fetch, quota/TTL races. Palm Beach/Miami-Dade condo unit/unknown/move/veto fixtures. >=38/40 sparse top-five, 20/20 independent abstentions, zero false merges; retain V11 larger exact-CI cohort. 120 warehouse queries/plans, cold/warm, ten invariant digests, warm p95 <10ms, Windows deny/canary. 30 seeded 403/429/outage/parser/disk/revocation/CAS storms. Zero unauthorized calls, partial swaps, duplicate commits, stale output or private street/unit leaks. Verify both viewports/palettes. Separate live/replay/fixture/mock/manual. Architecture and implementation distinct.
+~~~
+
+
+<!-- publicscope-v12 reservation {"round":71,"alias":"opus","pass":1,"planHash":"68bf57be16b4efaeddb2ef71cd6247be337334bfe969005f6b52632bdaa985ea","submission":"790808b8761ab023b694b5c41b9f1280c050ca75d54a82bdcb671cb1c6c3cb8e","started":"2026-12-13T21:44:14.560Z","requestedModel":"anthropic/claude-opus-5.5","characters":9427,"bytes":9434,"maxTokens":4200} -->
+
+## Round 71 - opus
+
+<!-- publicscope-v12 outcome {"round":71,"submission":"790808b8761ab023b694b5c41b9f1280c050ca75d54a82bdcb671cb1c6c3cb8e","finished":"2026-12-13T21:44:14.750Z","status":400,"cost":null,"error":"OpenRouter returned HTTP 400.","words":null,"wordLimitMet":null,"verdict":null} -->
+
+Reserved 2026-12-13T21:44:14.560Z. Received 2026-12-13T21:44:14.750Z. HTTP 400. Finish unavailable. Cost USD unreported.
+
+OpenRouter returned HTTP 400.
+
+Verbatim provider error (UTF-8 SHA-256 6918ec00244329f642fc3ac49a6459464da8edc25230197118a77307879fe882, 133 bytes).
+
+~~~text
+{"error":{"message":"Reasoning is mandatory for this endpoint and cannot be disabled.","code":400,"metadata":{"provider_name":null}}}
+~~~
+
+
+<!-- publicscope-v12 reservation {"round":72,"alias":"grok","pass":1,"planHash":"68bf57be16b4efaeddb2ef71cd6247be337334bfe969005f6b52632bdaa985ea","submission":"cd058f8762b5a34ee005c71373dbf59108e33484bf61d24d121d816dffd97515","started":"2026-12-13T21:44:14.798Z","requestedModel":"x-ai/grok-4.7","characters":9401,"bytes":9408,"maxTokens":4200} -->
+
+## Round 72 - grok
+
+<!-- publicscope-v12 outcome {"round":72,"submission":"cd058f8762b5a34ee005c71373dbf59108e33484bf61d24d121d816dffd97515","finished":"2026-12-13T21:44:14.922Z","status":400,"cost":null,"error":"OpenRouter returned HTTP 400.","words":null,"wordLimitMet":null,"verdict":null} -->
+
+Reserved 2026-12-13T21:44:14.798Z. Received 2026-12-13T21:44:14.922Z. HTTP 400. Finish unavailable. Cost USD unreported.
+
+OpenRouter returned HTTP 400.
+
+Verbatim provider error (UTF-8 SHA-256 6918ec00244329f642fc3ac49a6459464da8edc25230197118a77307879fe882, 133 bytes).
+
+~~~text
+{"error":{"message":"Reasoning is mandatory for this endpoint and cannot be disabled.","code":400,"metadata":{"provider_name":null}}}
+~~~
+
+
+<!-- publicscope-v12 reservation {"round":73,"alias":"neon","pass":1,"planHash":"68bf57be16b4efaeddb2ef71cd6247be337334bfe969005f6b52632bdaa985ea","submission":"4fdacf4695a3f7a157ca6dee15949e54334e535c804c2155110bb77986de2829","started":"2026-12-13T21:44:14.966Z","requestedModel":"google/gemini-4-neon","characters":9432,"bytes":9439,"maxTokens":4200} -->
+
+## Round 73 - neon
+
+<!-- publicscope-v12 outcome {"round":73,"submission":"4fdacf4695a3f7a157ca6dee15949e54334e535c804c2155110bb77986de2829","finished":"2026-12-13T21:44:15.071Z","status":400,"cost":null,"error":"OpenRouter returned HTTP 400.","words":null,"wordLimitMet":null,"verdict":null} -->
+
+Reserved 2026-12-13T21:44:14.966Z. Received 2026-12-13T21:44:15.071Z. HTTP 400. Finish unavailable. Cost USD unreported.
+
+OpenRouter returned HTTP 400.
+
+Verbatim provider error (UTF-8 SHA-256 6918ec00244329f642fc3ac49a6459464da8edc25230197118a77307879fe882, 133 bytes).
+
+~~~text
+{"error":{"message":"Reasoning is mandatory for this endpoint and cannot be disabled.","code":400,"metadata":{"provider_name":null}}}
+~~~
+
+
+<!-- publicscope-v12 reservation {"round":74,"alias":"deepseek","pass":1,"planHash":"68bf57be16b4efaeddb2ef71cd6247be337334bfe969005f6b52632bdaa985ea","submission":"ae0507f7dd69d10a36e86c38450621e714d7b8e4d3c0d14a3482e065c1e7a903","started":"2026-12-13T21:44:15.114Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":9434,"bytes":9441,"maxTokens":4200} -->
+
+## Round 74 - deepseek
+
+<!-- publicscope-v12 outcome {"round":74,"submission":"ae0507f7dd69d10a36e86c38450621e714d7b8e4d3c0d14a3482e065c1e7a903","finished":"2026-12-13T21:44:19.917Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797198260-ABnFswpIOawV34BsHQoO","finish":"stop","cost":0.00064372,"words":375,"wordLimitMet":true,"verdict":{"score":"7.4","blockers":["V12-G2","V12-G5","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T21:44:15.114Z. Received 2026-12-13T21:44:19.917Z. HTTP 200. Finish stop. Cost USD 0.00064372.
+
+Verbatim model response (UTF-8 SHA-256 acadf37f7147c3cf88755c2a11d62d3126f6f78f12672d40c1d07b55dc4bb1cc, 2733 bytes).
+
+~~~text
+Mandatory blockers: V12-G2, V12-G5, V12-G7, V12-G8
+Score: 7.4 / 10
+
+**V12-G2 (blocker).** No HTTP status taxonomy for upstream failures. "403 stop" is not a contract: specify classification 401/403/404/410/429/5xx/timeout/DNS/TLS, per-status action, max attempts=1, and a terminal `DENIED` receipt with URL, UTC, and status. 429 "honors Retry-After" lacks a clock source and jitter; pin monotonic clock, cap defer at 300s, else abort. "Generate one-click links… no redirects" — counterexample: a hub entry is a shortener (`bit.ly`, `lnk.to`); allowlist rejects it, so the admitted entry yields zero usable link and silently drops. Fix: reject-and-flag shorteners at paste with a typed `HUB_ENTRY_UNSUPPORTED` error, not a silent skip. Unicode: no NFC/NFKC pin, no bidi/RTL strip, no zero-width rule — homoglyph `аpple.com` (Cyrillic а) defeats lookalike checks. Add NFC normalize, reject Cf/ZWSP, mixed-script detection, and punycode re-encode before host compare.
+
+**V12-G5 (blocker).** "exact-name suggestion only, ambiguity abstains" has no ambiguity threshold. Two LLCs sharing a name in different counties abstain under one reading; the rule text permits a same-county exact match to pass as non-ambiguous, yielding a false merge vector. Add: abstain unless one Sunbiz document ID per (name, jurisdiction, vintage); otherwise `AMBIGUOUS` with count only. Captions "metadata-only" lacks a redaction contract — pin that person names in captions are hashed-out or dropped, not stored.
+
+**V12-G7 (blocker).** 320×800 geometry is asserted, not contracted. No per-component min-width, no wrap/scroll rule, no `overflow` owner. Counterexample: Bio-Link Pivot Drawer with 25 one-click links at 14px + 8px gaps exceeds 800px height; no scroll container specified means content clips. Fix: define `max-height: calc(100vh - <header>)`, `overflow-y:auto`, 44px hit floor enforced by test, and a computed-contrast assertion (not just colors) per token pair, failures blocking ship. "256 monotonic replay then authorized reset" — authorized by whom, with what token? Name the reset authority and nonce.
+
+**V12-G8 (blocker).** "Zero unauthorized calls" and "zero false merges" are asserted, not falsifiable as written. Missing: explicit denominators, seed corpus SHA, and pass thresholds for the 30 storm cases (per-storm expected terminal state). "Verify both viewports/palettes" has no assertion list. Fix: per-storm expected outcome table, contrast pass table, and reject any test marked "manual" as non-qualifying evidence.
+
+Design 8.5 (strong invariants, epoch fencing, RAM discipline). Implementation 6.0 (contracts unbound to measurable receipts). Verdict: architecture sound; four gates lack falsifiable failure contracts.
+~~~
+
+## V12 frozen Pass 2 blueprint
+
+Rounds 75–78 reviewed this LF-normalized revision. It addresses Round 74 and restores the verified endpoint settings for the three endpoints requiring reasoning.
+
+~~~markdown
+# PublicScope-OSINT v12.0
+
+Architecture only. Inherit V11 (8f69a8b) and V9/V10 access limits. Facts/attestations/events/edges require publisher/operator, exact URL, versioned record/field, UTC observation and event date/precision. Pin purpose/terms/robots/fields/quota/retention/expiry. Deny unknown rights, DPPA, protected/sealed/minor data, voter files, credit headers and reconstruction. Epoch-fence sinks and managed copies. Ban login scraping, session transfer, CAPTCHA/WAF bypass, biometrics and unlicensed snippets. [Florida](https://www.flsenate.gov/Laws/Statutes/2026/119.071) · [DPPA](https://uscode.house.gov/us/usc/119-134/t18/s2721/)
+
+## V12-G1 Florida ZIP and neighborhood
+
+Freeze licensed vintages/SHA-256. USPS active FL ZIP/type/alias controls denominator including outliers beyond 32003–34997, excluding retired/gaps. HUD delivery overlap, Census ZCTA place/CDP and county unincorporated labels differ. PO Box/unique use cited postal facility county. Rank straddles by HUD residential/total bps half-up then FIPS, unknown last; HUD quarter <= USPS vintage. Geography fallback never certifies a missing map. 33498 checks Boca Raton postal/Palm Beach 12099/West Boca. Unresolved falls back to selected county/statewide. All active ZIP mappings and 67 counties required; rights/data gaps block. [Sources](PUBLICSCOPE_V11_MASTERPLAN.md#v11-g1-statewide-geography)
+
+## V12-G2 Social intelligence and bio-links
+
+Instagram, TikTok, X, Facebook, LinkedIn, YouTube, Reddit, Threads, Bluesky, Pinterest, Medium, Substack, Snapchat, GitHub, Gravatar; hubs Linktree, Beacons, Carrd, approved personal sites. Pin URL/slug/reserved/Unicode rules. Generate firstlast, first.last, first_last, flast, lastfirst, firstmiddlelast + supplied city/area-code/year suffixes. Dedupe and cap 24/platform, supplied slugs sorted before generated rule order. Year-tainted URLs never leave. Separate accounts; no synthetic Gravatar hashes.
+
+Eight quoted name/handle vectors: city, neighborhood, ZIP, county, employer/LLC/license, news site, social site, date window. Pin Boolean/date support by engine or disable cell. News site: sun-sentinel.com/palmbeachpost.com/miamiherald.com/tampabay.com/orlandosentinel.com. Social site: linkedin.com/in, instagram.com, tiktok.com, x.com, facebook.com, youtube.com/@, reddit.com/user. Direct routes separate. Exact recipient/query preview. Signed-out gesture/open, no app referrer. <=3 queued, >=5s apart, <=12 opens/subject/day. No private addresses, subject batches or background checks.
+
+Quick-Pin POST /api/capture-record uses one-use tab/payload/epoch confirmation expiring in 5 min. From a permitted signed-out hub, operator pastes and confirms visible direct profile URLs with hub URL/UTC. Pin alone yields zero links. Generate one-click links for admitted entries, <=25/page, stable dedupe/overflow. No fetch, DOM/HTML, redirects, previews or recursion. Reject raw controls, bidi/zero-width, mixed-script hosts, credentials, ports, secrets and wrappers. NFC slugs per platform, strict IDNA to ASCII then HTTPS host/path allowlist. Flag each invalid paste as HUB_ENTRY_UNSUPPORTED. Exact URLs plus canonical keys. Hub edge is operator-observed, zero identity weight. Independently confirm target. Preserve typed observations in Connect the Dots, Evidence Board, timeline/dossier. [Linktree](https://linktr.ee/s/terms)
+
+Brave/Tavily/Serper off pending written purpose/field/TTL rights and provider $0 cutoff/no top-up. Credential Manager keys. Public organization/topic only; per-call consent. One call, atomic <=10/day, 50/month. One attempt: robots/401/403 denied, 404/410 unavailable, 429 throttled, 5xx/timeout/DNS/TLS outage, valid 200 empty or hits. Receipt: approved endpoint URL, UTC, code/state. Retry-After UTC converts to monotonic re-enable <=300s; longer ends run. No retry. Cite provider/UTC, owner-tab RAM <=15 min or stop/close/reload/expiry. No replay/cache/logs/DB/FTS/model/export/promotion. Distinguish denial/quota/outage/empty. Wikidata cites QID/PID/GUID/references.
+
+## V12-G3 Pub 28 and entity resolution
+
+Pin Pub 28 grammar in bounded RAM. Preserve building/floor/unit designator/range/zeros/hyphens/letters. APARTMENT=APT; bare #/missing/ambiguous unknown, PO Box distinct. Same building and demonstrably overlapping source dates with distinct known units veto. Compare only authorized bounded candidate pairs computed at ingest. Unknowns/moves neutral. Store pair veto/unknown with source versions only, no raw addresses, normalized units or hashes; invalidate on refresh. [USPS Pub 28](https://pe.usps.com/text/pub28/28apc_003.htm)
+
+Rank only: .45 Jaro-Winkler (.4 given/.6 surname, p=.1, prefix<=4, boost>.7), .15 Double Metaphone, .15 nicknames, .10 locality, .15 role. Explain weights. Dev-only availability-stratified isotonic, sort calibrated/raw/key; unsupported unranked. Held-out 10-bin ECE <=.05 with >=100 pairs and >=20/class/stratum; report Brier/abstention.
+
+All merged pairs need verified same-namespace person ID or explicit authority assertion. Known middle/suffix/year/eligible unit/comparable ID/type/provenance conflicts veto. Matching initial neutral, A-B-C without A-C abstains. Address/handle/attestation/caption/non-person IDs zero identity weight. Context max .75^hop, <=3 simple hops, skip generation degree>50. Zero false merges on truth sets; no universal publisher guarantee.
+
+## V12-G4 Florida warehouse
+
+DBPR RE_rgn1–RE_rgn14 + Construction/CAM/Electrical/Auctioneers; Sunbiz entity/officer/agent baseline+dailies; DOR NAL/SDF 67 counties. Pin rights/exemptions/URL/schema/hash/keys/vintage/cadence. Bound bytes/rows, 30s stall. Abort unknown schema/status. RAM minimization/wipe before DB/WAL/FTS/temp; reject counts/codes only. Allowlist business fields. One WAL writer, bounded reads. Check continuity/idempotency/tombstones/FTS5 parity before atomic swap. Gaps need replay/baseline; restore checks head/epoch. [Sources](PUBLICSCOPE_V11_MASTERPLAN.md#v11-g4-sqlite-warehouse)
+
+## V12-G5 Parcels and non-owner roles
+
+TRUST/LLC/INC cues; parcel county/ID/vintage. Authorized publisher-confirmed entity situs/mailing, same-vintage in RAM: matches/differs/unavailable on roll detail only. No person linkage/search/timeline/model/export or rental inference. Sunbiz join cited doc ID+jurisdiction/vintage. Exact normalized name suggests only when one document ID in jurisdiction/vintage; 0 missing, >1 ambiguous count only. Distinct officer/agent/trustee/instrument roles <=25. Signed-out clerk doc/docket locator, <=5 deeds, verified parcel, separate dates; gap/overflow blocks chain claims. Coarse DBPR/Sunbiz/civil locality by role, captions keep procedural metadata only, dropping party names before storage. No screening, renter/residence/household or beneficiary inference.
+
+## V12-G6 Citation-locked strategist
+
+$0 keyless default; Ollama only explicit loopback. Billable gpt-6.1-terra Chat Completions: OPENAI_API_KEY binding, UI consent, cost ceiling, model/rate pin, one call, <=1,024 tokens each direction, 15s/no retry. Preview signal enums/run-local IDs only. Reject invalid/stale output; fallback matches keyless digest. Local Executive Briefing/Investigative Next Moves use exact current field + citation per fact, drop epoch/value mismatch. Model cannot admit, merge or dispatch. [OpenAI](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+
+## V12-G7 Workstation and tab ownership
+
+Social Intelligence Matrix, Bio-Link Pivot Drawer, Evidence String-Board/keyboard list, Chronological Timeline, Data Manager. Modal provenance traps/restores focus. At narrow width wrap controls, no page horizontal scroll; drawer scrolls internally within available viewport height. Porcelain rgba(255,255,255,0.82), opaque white/#0F172A text, #38BDF8/#0284C7 accents, solid preference/toggle. Text >=7:1, focus, 44px hits, >=8px gaps at 320×800/1440×900. Next/Python 127.0.0.1:4319/4320, exact Host/Origin POST, launch secret. Fetch SSE with header-only 256-bit token/tab/epoch. Atomic handoff revokes before attach, one winner. Cross-tab Stop/reconnect, durable terminal, <=256 monotonic replay. Gap reset requires current owner token/tab+epoch and one-use nonce; policy-filtered snapshot before resume. Restart invalidates. Local DB/photos/dossiers, generated export IDs.
+
+## V12-G8 Release qualification
+
+Freeze rights/corpus SHA-256, seeds, hardware, blind labels and expected terminals per storm. Active ZIP equality and seeded 67-county sweep plus 33498/PO Box/unique/straddle/fallback. Test 15 profile + 3 hub families across 8 vectors, and personal-site guards, hostile URLs, per-link proof, no hub fetch, quota/TTL races. Palm Beach/Miami-Dade condo unit/unknown/move/veto fixtures. >=38/40 sparse top-five, 20/20 independent abstentions, zero false merges; retain V11 larger exact-CI cohort. 120 warehouse queries/plans, cold/warm, ten invariant digests, warm p95 <10ms, Windows deny/canary. 30 seeded 403/429/outage/parser/disk/revocation/CAS storms. Fail on any false merge among adjudicated pairs or denied call among instrumented egress; require all 30 expected terminals. Zero partial swaps, duplicates, stale output or private street/unit leaks. Assert hit size/gaps/no clipping/focus and named composited contrast pairs in both viewports/modes. Manual receipts cannot replace automated assertions. Separate live/replay/fixture/mock/manual. Architecture and implementation distinct.
+~~~
+
+
+<!-- publicscope-v12 reservation {"round":75,"alias":"opus","pass":2,"planHash":"f85d04de215c38f1b69f8bc75dc6ecc56212d2cf2ed6270fc44dcdfd63db299e","submission":"6bf62dcb6950af39633bfb3e21864512d8be8917f0b70b48d7e19f1a913f62fc","started":"2026-12-13T21:45:08.797Z","requestedModel":"anthropic/claude-opus-5.5","characters":10457,"bytes":10464,"maxTokens":4200} -->
+
+## Round 75 - opus
+
+<!-- publicscope-v12 outcome {"round":75,"submission":"6bf62dcb6950af39633bfb3e21864512d8be8917f0b70b48d7e19f1a913f62fc","finished":"2026-12-13T21:45:30.714Z","status":200,"model":"anthropic/claude-opus-5.5","id":"gen-1797198313-kAdoLRiwsJqbUa8tXuME","finish":"stop","cost":0.0564,"words":401,"wordLimitMet":true,"verdict":{"score":"10.0","blockers":[]}} -->
+
+Reserved 2026-12-13T21:45:08.797Z. Received 2026-12-13T21:45:30.714Z. HTTP 200. Finish stop. Cost USD 0.0564.
+
+Verbatim model response (UTF-8 SHA-256 e154676298cf3153a3954a5db70788e3267a5dd39f7edd0d5977019ef02d8dc3, 2785 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+**Design grade:** release-ready, with no mandatory blockers. Every gate pins sources, bounds, denials and terminals. **Implementation grade:** not assessable. This is architecture-only review material, so V12-G8 evidence remains to be produced.
+
+**V12-G1 (geography).** Straddle ranking reads "residential/total bps," which could mean a ratio or a tiebreak chain. Fix: residential bps desc, then total bps desc, then FIPS asc, unknown last. Test: a fixture with equal residential and unequal total must yield one deterministic county.
+
+**V12-G2 (social).**
+- Year-suffixed slugs are generated but "never leave." This is safe but wastes cap slots. Fix: exclude year-tainted candidates before applying the 24/platform cap. Test: the cap still yields 24 emittable entries.
+- "Retry-After … re-enable" conflicts with "No retry." Fix: re-enable applies only to a new consented call and never to automatic re-dispatch. Test: a 429 storm shows exactly one request per consent.
+- The ≤12 opens/subject/day limit has no per-operator global ceiling, so rotating subjects evades the pacing. Fix: add an operator/day ceiling. Test: the 13th distinct-subject open still enforces the ceiling.
+- Query previews should name the engine plus the exact encoded URL. Test: the preview string must byte-equal the dispatched URL.
+
+**V12-G3 (resolution).** "Demonstrably overlapping source dates" needs a precision rule. Fix: compare intervals at the coarser precision; partial overlap counts only with day precision. Test: month-precision records must stay unknown, not veto.
+
+**V12-G4 (warehouse).** "30s stall" lacks a defined terminal state and partial-file disposition. Test: a stalled download leaves the previous head intact, with zero temp residue.
+
+**V12-G5 (parcels).** Before storage, captions drop party names. Assert that clerk locators never echo a party name in the URL query. Test: run a grep canary over persisted rows and URLs.
+
+**V12-G6 (model).** "Fallback matches keyless digest" requires a pinned digest algorithm and canonical serialization. Test: an injected stale citation is dropped and the digest still matches.
+
+**V12-G7 (UI).** "Opaque white/#0F172A text" on rgba(255,255,255,0.82) porcelain is ambiguous; white text on that surface fails 7:1. Fix: bind text color to the mode (#0F172A on porcelain, white on dark). The G8 composited-pair assertion catches this, so it is not a blocker.
+
+**V12-G8 (release).** "Denied call among instrumented egress" leaves uninstrumented paths unobserved. Fix: OS-level deny-by-default plus a canary on every process, with any unexplained socket counted as failure. Test: a deliberately rogue child process must trip the run. Also freeze the storm-to-terminal mapping file by hash before execution.
+~~~
+
+
+<!-- publicscope-v12 reservation {"round":76,"alias":"grok","pass":2,"planHash":"f85d04de215c38f1b69f8bc75dc6ecc56212d2cf2ed6270fc44dcdfd63db299e","submission":"c68254ac1c4c3816db7f5ffbc4864ab5f2d0bf1f02d2b8c3a5953ee93cba2674","started":"2026-12-13T21:45:30.752Z","requestedModel":"x-ai/grok-4.7","characters":10431,"bytes":10438,"maxTokens":4200} -->
+
+## Round 76 - grok
+
+<!-- publicscope-v12 outcome {"round":76,"submission":"c68254ac1c4c3816db7f5ffbc4864ab5f2d0bf1f02d2b8c3a5953ee93cba2674","finished":"2026-12-13T21:46:07.332Z","status":200,"model":"x-ai/grok-4.7","id":"gen-1797198336-O74zDwAVSs0XmSzfoT5z","finish":"stop","cost":0.02333,"words":353,"wordLimitMet":true,"verdict":{"score":"3.6","blockers":["V12-G1","V12-G2","V12-G3","V12-G5","V12-G6","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T21:45:30.752Z. Received 2026-12-13T21:46:07.332Z. HTTP 200. Finish stop. Cost USD 0.02333.
+
+Verbatim model response (UTF-8 SHA-256 73246d7564c170a09a13b2457688b9387c5e75c436c595a071168a0d679e1b52, 2556 bytes).
+
+~~~text
+Mandatory blockers: V12-G1, V12-G2, V12-G3, V12-G5, V12-G6, V12-G7, V12-G8
+Score: 3.6 / 10
+
+Design is not implementation. Inherited V11 IDs and source links are not state machines. G4 is the only gate with a coherent abort/swap story; it still lacks a named gap predicate.
+
+V12-G1: “Fallback never certifies” contradicts county/statewide fallback. No enum certified|fallback|blocked. 33498 is one fixture, not a denominator. Fix: persist status separately from label; equality is ZIP+type+alias SHA, outliers included; any missing rights row blocks release.
+
+V12-G2: Year suffixes are generated, then year-tainted URLs “never leave.” Retry-After re-enable contradicts “no retry.” Subject-day caps need an identity the resolver may abstain. Signed-out open is untestable, yet G8 forbids manual receipts. Browser navigations are egress outside API deny instrumentation. Pin-zero versus paste-into-dossier is a promotion path. Fix: delete year candidates; one terminal per HTTP class; quota key is operator+tab, not person; instrument every navigation; pastes stay non-exportable until independent confirm.
+
+V12-G3: Veto/unknown “source versions only” cannot rejoin after refresh without a pair key—the ban removes the key. Context .75^hop launders zero-weight handles into rank. Weights are asserted, not derived. ECE is dev-only while release ranks production. Fix: store pair IDs plus versions, never address bytes; context cannot change merge/rank; freeze weights; uncalibrated stays unranked.
+
+V12-G5: Officer/agent/trustee rows are person linkage while the gate denies it. Name suggestion plus parcel situs is a household join. Fix: role counts only, no names in parcel scope; locality not joinable to situs.
+
+V12-G6: Next Moves is dispatch-adjacent. Timeout/ceiling lack terminals, so fallback is unspecified. Fix: suggestions are non-binding enums; timeout, ceiling, and stale each map to the keyless digest and a storm ID.
+
+V12-G7: Revoke-before-attach with failed attach leaves no owner; gap reset needs that owner. Photos/dossiers persist against the biometrics ban and G2 no-store. Fix: attach-then-revoke with rollback; no photo bytes; restart clears auth and terminals.
+
+V12-G8: “All 30 terminals” and “no denied egress” are unenforceable while G2/G6/G7 terminals and browser egress are undefined. 38/40 does not imply zero false merges. Fix: one terminal table, channel-complete egress oracle, separate merge CI from top-five.
+
+Implementation cannot paper over missing enums. Ship nothing until those predicates exist.
+~~~
+
+
+<!-- publicscope-v12 reservation {"round":77,"alias":"neon","pass":2,"planHash":"f85d04de215c38f1b69f8bc75dc6ecc56212d2cf2ed6270fc44dcdfd63db299e","submission":"15a9bb12a45bf1701fc4db55611b2e07e98d76ed963a1553fda21c47efec7f76","started":"2026-12-13T21:46:07.372Z","requestedModel":"google/gemini-4-neon","characters":10462,"bytes":10469,"maxTokens":4200} -->
+
+## Round 77 - neon
+
+<!-- publicscope-v12 outcome {"round":77,"submission":"15a9bb12a45bf1701fc4db55611b2e07e98d76ed963a1553fda21c47efec7f76","finished":"2026-12-13T21:46:42.912Z","status":200,"model":"google/gemini-4-neon","id":"gen-1797198372-OpNh7z34SczueYpYvuAg","finish":"stop","cost":0.064101,"words":376,"wordLimitMet":true,"verdict":{"score":"6.5","blockers":["V12-G3","V12-G4","V12-G5","V12-G8"]}} -->
+
+Reserved 2026-12-13T21:46:07.372Z. Received 2026-12-13T21:46:42.912Z. HTTP 200. Finish stop. Cost USD 0.064101.
+
+Verbatim model response (UTF-8 SHA-256 a44a81189814b55bad78ed0502361caac4bf3e3671de653903a4bd51f27bfd3c, 2955 bytes).
+
+~~~text
+Mandatory blockers: V12-G3, V12-G4, V12-G5, V12-G8
+Score: 6.5 / 10
+
+Design: 7.0/10 (strong provenance/veto boundaries, weak statistical/normalization math). Implementation: ungraded (architecture only).
+
+**V12-G1**: Straddle tie-breaking ("unknown last") is non-deterministic when multiple counties have unknown HUD ratios, and `HUD quarter <= USPS vintage` permits arbitrarily stale HUD data (e.g., 2020 HUD vs 2026 USPS). Fix: tie-break unknowns by ascending FIPS, cap HUD lag <=2 quarters, and assert a frozen SHA-256 over the full active ZIP table.
+
+**V12-G2**: Year-taint filtering ("Year-tainted URLs never leave") lacks a formal grammar, risking false drops on non-year 4-digit suffixes (e.g., `jdoe33498` vs birth year). Canonical keys omit per-platform case-sensitivity (YouTube/GitHub vs X). Fix: pin year-taint regex (1900–2099 bounded tokens), pin per-platform case tables, and require 0% false-drop on a 100-case slug fixture.
+
+**V12-G3 [Blocker]**: Missing-feature handling for `.45/.15/.15/.10/.15` weights is unspecified—zero-imputation penalizes sparse queries vs weight renormalization. ECE <=0.05 across 10 bins with >=100 pairs (~10/bin) has binomial SE ~0.16, making calibration statistically unidentifiable. Context `.75^hop` omits multi-path aggregation (max vs noisy-OR) and whether `degree>50` is static or subgraph-dynamic (order-dependent). Fix: specify per-stratum weight renormalization, require >=500 pairs/stratum with bootstrap 95% CI on ECE, define static pre-traversal degree, and pin `max(path_score)` aggregation.
+
+**V12-G4 [Blocker]**: Schema/status checks do not catch silent upstream truncation (e.g., a 90% Sunbiz row drop passes). FTS5 parity lacks canonical ordering, risking non-deterministic rebuild digests. Fix: add a >5% row-count delta circuit breaker and assert sorted-row SHA-256 parity across SQLite/FTS5 rebuilds.
+
+**V12-G5 [Blocker]**: "Exact normalized name" for 1:1 Sunbiz joins has no pinned normalizer; `ACME, LLC` vs `ACME LLC` yields false-missing or false-unique links. Fix: pin a deterministic Sunbiz-aligned normalizer (punctuation, entity suffixes, `&`/`AND`) and report collision rates on the full baseline.
+
+**V12-G6**: Value-mismatch drops lack typed canonicalization (`$1,000` vs `1000`), causing non-deterministic fallback digests. Fix: compare typed canonical primitives (int/ISO-8601/exact string) and assert 100% digest identity across 10 replays.
+
+**V12-G7**: Monotonic replay (`<=256`) lacks a tie-break for same-millisecond events across reconnects. Fix: key events by `(epoch, seq_id)` and assert post-replay state SHA-256 equality.
+
+**V12-G8 [Blocker]**: `>=38/40` sparse top-five and `20/20` abstentions yield ~83% Clopper-Pearson 95% lower bounds; referencing "V11 larger exact-CI cohort" without pinning N and lower bounds is non-falsifiable. `warm p95 <10ms` omits iteration count. Fix: pin N>=200 with >=95% Clopper-Pearson lower bounds and >=500 timed iterations/query.
+~~~
+
+
+<!-- publicscope-v12 reservation {"round":78,"alias":"deepseek","pass":2,"planHash":"f85d04de215c38f1b69f8bc75dc6ecc56212d2cf2ed6270fc44dcdfd63db299e","submission":"fad15a5fbc52b841d11973f311f9f11c2be6600c9f86c7a05199432c5826122d","started":"2026-12-13T21:46:42.950Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":10480,"bytes":10487,"maxTokens":4200} -->
+
+## Round 78 - deepseek
+
+<!-- publicscope-v12 outcome {"round":78,"submission":"fad15a5fbc52b841d11973f311f9f11c2be6600c9f86c7a05199432c5826122d","finished":"2026-12-13T21:46:47.739Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797198408-so29AOkm8xam474Dhxkr","finish":"stop","cost":0.00069458,"words":397,"wordLimitMet":true,"verdict":{"score":"4.6","blockers":["V12-G2","V12-G6","V12-G8"]}} -->
+
+Reserved 2026-12-13T21:46:42.950Z. Received 2026-12-13T21:46:47.739Z. HTTP 200. Finish stop. Cost USD 0.00069458.
+
+Verbatim model response (UTF-8 SHA-256 e84d66f4db364b9302bc7bed808d12e1846f1a0774d5fafe96a2f624ee8514b8, 2862 bytes).
+
+~~~text
+Mandatory blockers: V12-G2, V12-G6, V12-G8
+Score: 4.6 / 10
+
+**V12-G2 (blocker).** "One attempt: robots/401/403 denied" collapses distinct states, yet 403 is the exact upstream failure you must survive. Falsifiable fix: classify `403` as `policy_denied` only when `robots.txt` disallows; bare 403 with no robots entry = `unknown_403`, no auto-retry but logged separately. Also: "Retry-After UTC converts to monotonic re-enable <=300s" is unimplementable as written — monotonic clocks have no UTC epoch anchor; store both `retry_after_utc` and `reenable_monotonic_ns`. "<=10/day, 50/month" needs an atomic counter store; agent/tab RAM won't hold under reload. Counterexample: 11 calls across two tabs each reading 9. Fix: single-writer quota table with CAS.
+
+**V12-G6 (blocker).** "Billable gpt-6.1-terra" is not a real model ID; treat as placeholder and fail closed until a versioned model pin resolves. "<=1,024 tokens each direction" without a tokenizer pin is nondeterministic. Fix: pin tokenizer SHA-256 and reject pre-call if estimated input exceeds budget. Cost ceiling needs currency + per-1k rate, else ceiling is unmeasurable.
+
+**V12-G8 (blocker).** 30 storms, 120 queries, 40 sparse — none has an assigned pass threshold beyond "all expected terminals," which is tautological. "Zero false merges among adjudicated pairs" without adjudication protocol (rater count, disagreement resolution, kappa) is unverifiable. Contrast "named composited contrast pairs" lacks actual ratios per pair; 7:1 claim needs per-pair luminance. Fix: enumerate pairs with computed ratios; add kappa>=0.80 adjudication.
+
+**V12-G1.** "HUD quarter <= USPS vintage" — if HUD lacks the quarter entirely, comparison is undefined; add explicit `stale_hud` terminal and block ranking. 33498 example good but needs expected winner asserted (West Boca CDP vs Palm Beach 12099) or it's not a test.
+
+**V12-G3.** Isotonic calibration on "availability-stratified" data with ECE<=.05 and >=20/class/stratum — 10 bins × strata implies n>=200 minimum per stratum; state it. `.75^hop` context decay with hop>50 skip contradicts "<=3 simple hops" ordering.
+
+**V12-G4.** 30s stall with one WAL writer + atomic swap: no stated swap timeout; partial-swap test absent from G8 storms.
+
+**V12-G5.** "0 missing, >1 ambiguous count only" — count-only contradicts "Exact normalized name suggests"; suggest must return ranked suggests or drop the verb.
+
+**V12-G7.** 44px hits and >=8px gaps at 320×800 with 25 links/page: 25×(44+8)=1300px vertical — drawer internal scroll covers it, but "no page horizontal scroll" untested at raw controls; add Longest-Unique-Substring fuzz for hub URLs (bidi, ẞ, combining marks).
+
+Design vs implementation: design 6.5/10 (mostly coherent, some contracts solid); implementation 3/10 (unrunnable placeholders, unverifiable thresholds).
+
+Word count: 412.
+~~~
+
+## V12 council disposition
+
+The eight authorized outbound attempts ran in order, one per slot, and the slate closed at Round 78. Round 13 remains unused. The largest complete request was 10,480 characters and 10,487 UTF-8 bytes. Every request set max_tokens to 4,200 and asked for at most 420 words. All five completed reviews stopped normally and fit the word limit. Reported OpenRouter cost totaled USD 0.14516930 across those completions. The three rejected attempts had no reported cost.
+
+| Round | Reviewer | Verdict-line score | Verdict-line mandatory blockers | Outcome |
+| --- | --- | --- | --- | --- |
+| 71 | Opus | — | — | HTTP 400, reasoning required |
+| 72 | Grok | — | — | HTTP 400, reasoning required |
+| 73 | Neon | — | — | HTTP 400, reasoning required |
+| 74 | DeepSeek | 7.4 / 10 | V12-G2, G5, G7, G8 | Complete, 375 words |
+| 75 | Opus | 10.0 / 10 | None | Complete, 401 words |
+| 76 | Grok | 3.6 / 10 | V12-G1, G2, G3, G5, G6, G7, G8 | Complete, 353 words |
+| 77 | Neon | 6.5 / 10 | V12-G3, G4, G5, G8 | Complete, 376 words |
+| 78 | DeepSeek | 4.6 / 10 | V12-G2, G6, G8 | Complete, 397 words |
+
+Disabling reasoning caused OpenRouter to reject the first three requests. The failures consumed their slots under the reservation rule, so Pass 1 yielded one review. The provider rejection bodies are preserved verbatim, alongside the five completed model responses. Pass 2 used the V11-supported low-reasoning setting for Opus, Grok and Neon while retaining the 420-word instruction. Some responses also contain scores in their prose that conflict with the formal verdict lines. The table reports the verdict lines and preserves both forms in the transcript.
+
+The Pass 2 blueprint incorporated Round 74’s requested HTTP lifecycle, per-entry URL validation, caption minimization, responsive overflow, reset authority and measurable release receipts. Pass 2 produced one approval and three blocking verdicts. Taken together, they named all eight gates. The [publication revision](PUBLICSCOPE_V12_MASTERPLAN.md) specifies ZIP coverage states and vintage limits, operator navigation and quota contracts, unit veto keys and calibration rules, warehouse integrity checks, parcel-role separation, model pricing and citation controls, and cross-tab replay transitions. It also pins independent adjudication, performance sample counts and failure assertions.
+
+Architecture sign-off remains open. The publication revision was amended after Round 78 and received no council vote. Implementation remains unqualified pending V12-G8 receipts. The council exercised neither actual subject searches nor the workstation feature set. The official [OpenAI model catalog](https://developers.openai.com/api/docs/models/gpt-6.1-terra) identifies the Terra model questioned by Round 78. The optional connector still needs its model, tokenizer, price and live authorization receipts.
+
+Publication blueprint LF-normalized SHA-256: 1ebbc55fc0c8fa53ff386e658d7b5af25d71c56ea94f8613d7861ceabd137327.

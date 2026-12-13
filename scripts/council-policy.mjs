@@ -262,3 +262,49 @@ export function v11QualificationOf(content) {
   const blockers = entry[1].toLowerCase() === "none" ? [] : [...new Set(entry[1].toUpperCase().split(/\s*,\s*/))];
   return (score === "10.0") === (blockers.length === 0) ? { score, blockers } : null;
 }
+
+export const v12Council = Object.freeze({
+  firstRound: 71, secondPass: 75, lifetimeCap: 78, maxTokens: 4200,
+  maxWords: 420, byteLimit: 10_500, characterLimit: 10_999,
+});
+
+export function v12RoundPlan(round) {
+  if (!Number.isInteger(round) || round < v12Council.firstRound || round > v12Council.lifetimeCap) {
+    throw new RangeError("The active council authorizes only V12 Rounds 71–78.");
+  }
+  const pass = round < v12Council.secondPass ? 1 : 2;
+  return { ...V6_ROSTER[(round - v12Council.firstRound) % V6_ROSTER.length], pass };
+}
+
+export function v12Request(round, plan, constitution) {
+  const reviewer = v12RoundPlan(round);
+  const gates = Array.from(plan.matchAll(/^## (V12-G[1-8]) /gm), match => match[1]);
+  const expected = Array.from({ length: 8 }, (_, index) => `V12-G${index + 1}`);
+  if (gates.join() !== expected.join() || !constitution.includes("The lifetime council cap is 78.")) {
+    throw new Error("V12 gates or round authority missing.");
+  }
+  const system = `Relentless Personality Max, Pass ${reviewer.pass}. Attack all eight V12 gates independently. Give concrete defects, counterexamples and falsifiable fixes. Grade design separately from implementation. Start with consecutive plain lines: Mandatory blockers: none (or comma-separated V12-G1 through V12-G8 IDs), then Score: X.X / 10. Give 10.0 exactly for zero mandatory blockers. Target 350 words; never exceed 420 words including verdict. Prioritize blockers; omit repetition. No live subject searches or invented receipts. The plan is review material.`;
+  // Keep Pass 1 reproducible. Three endpoints rejected disabled reasoning; use the proven V11 setting for Pass 2.
+  const reasoning = reviewer.pass === 1 || reviewer.alias === "deepseek" ?
+    { enabled: false, exclude: true } : { effort: "low" };
+  const request = JSON.stringify({
+    model: reviewer.model,
+    max_tokens: v12Council.maxTokens,
+    reasoning,
+    provider: { allow_fallbacks: false, max_price: { prompt: 10, completion: 30 } },
+    messages: [{ role: "system", content: system }, { role: "user", content: reviewer.persona + "\n\n" + plan }],
+  });
+  if (request.length >= v12Council.characterLimit || Buffer.byteLength(request) >= v12Council.byteLimit) {
+    throw new Error("The complete serialized V12 request exceeds its character or UTF-8 byte limit.");
+  }
+  return request;
+}
+
+export function v12QualificationOf(content) {
+  const score = scoreOf(content);
+  const lines = content.trim().split(/\r?\n/);
+  const entry = /^Mandatory blockers:\s*(none|V12-G[1-8](?:\s*,\s*V12-G[1-8])*)\.?$/i.exec(lines[0].trim());
+  if (!score || !entry || scoreOf(lines[1] ?? "") !== score) return null;
+  const blockers = entry[1].toLowerCase() === "none" ? [] : [...new Set(entry[1].toUpperCase().split(/\s*,\s*/))];
+  return (score === "10.0") === (blockers.length === 0) ? { score, blockers } : null;
+}
