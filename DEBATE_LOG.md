@@ -1865,3 +1865,419 @@ V6-G6 Chromium malformed JSON, overlong input and undeclared hop rejected with 4
 
   26 passed (19.2s)
 ~~~
+
+
+## V7 architecture Pass 1 submission
+
+<!-- publicscope-v7 pass=1 blueprint=891f9aebcccdb54581f185a36c6bf9b848ff53ccb3f5273dec1837af48355bac -->
+
+~~~text
+# PublicScope-OSINT v7.0 | Florida everyday-person research
+
+Design baseline v6.0 `6d8c027`. Single-operator lawful Florida research. Implementation requires separate receipts.
+
+## V7-G1 Everyday-person planning
+
+Enter creates a local NFKC draft (280 characters, no controls). Typed filters override parsed hints. Resolve aliases/FIPS against the pinned 67-county crosswalk; distinguish postal hints from jurisdiction. Rank Boca Raton before Boca Grande and block live dispatch until disambiguated. Unknown terms stay literal. Default to scoped Florida records and manual social search. Exclude GitHub, ORCID and DEV from default previews, calls, cache ranking and pivots. Explicit @handle or enumerated developer intent exposes options; dispatch requires provider selection and valid typed inputs. No shared-handle fan-out.
+
+Separate leads, operator pins and official facts. Rank with exact terms, locality, role and explicit identifiers; show weights and ambiguity. Test accented names, both opt-in paths and zero developer calls/results in default mixed-occupation replay.
+
+## V7-G2 Mainstream social nodes and verified URL pins
+
+Connect the Dots and Evidence Board offer Instagram, TikTok, Facebook, LinkedIn, X, YouTube and Reddit graph and keyboard nodes. Preview escaped quoted name, @handle or public affiliation with a selected city and fixed site domain; open in a separate tab on click. School pivots are adult alumni/professional affiliations supplied or cited; workplace and neighborhood use public organizations or coarse city context. Clearly label shortcuts, human observations and cited comparisons. Shortcuts confer zero evidence.
+
+Pin Verified Public Social URL validates exact ASCII HTTPS hosts and platform-specific profile shapes locally; reject posts, shorteners, redirects, credentials, ports, encoded separators and traversal; strip query/fragment. No fetch, embeds, previews, avatars, sessions or background checks. Operator must directly observe the account signed out and attest visibility, canonical URL and observed field; snippets and login shells fail. Record platform/account locator, exact observed URL, field/value, operator source, UTC and policy version. Attach as an observation edge, dated observation event and scoped export citation. Verification describes the operator observation only.
+
+Pins expire after 7 days; refresh or revoke by immutable version. Suppress stale dependents from display, index and export. Dedup exact canonical URLs per platform while retaining eligible history; handles and operator pins grant zero identity authority. Replay acceptance and rejection for each platform without egress.
+
+## V7-G3 Florida public records and dispatch
+
+Key route manifest by FIPS, publisher and family. Cover 67 Property Appraisers and 67 Clerks by official manual links. Permit the DOR roll and direct county automation only after review. Scope to deeds, mortgages, marriage indexes and public civil/traffic docket metadata. Preserve party roles and date precision; docket entries report procedure. Sunbiz entity/officer/agent, DBPR real estate/contractor/cosmetology/trade, FDACS Chapter 493 security. Situs, filing and mailing never imply residence. Infer neither marriage nor a former surname from similarities.
+
+Pin URL/params, schema/IDs, exact-agent robots, terms evidence/expiry, permitted fields/use, retention, quotas and byte/page/time caps. Unapproved routes remain manual where public browsing is permitted. Block restricted tiers, sealed/redacted fields, protected people, minors, street addresses and sensitive identifiers before persistence, including manual observations. Never reconstruct suppressed data. Browser site: search is the keyless index path. No SERP scraping or automated social connector. Future index API needs separate written purpose, display/privacy, retention, cost and robots approval; transient leads stay outside storage, dossier, joins and models.
+
+V6 dispatch: pinned public IP with hostname TLS; no redirects, cookies or challenge bypass. Recheck robots/policy at send. 1 run, 6 live/2 per quota group, queue 12/group and 48 total, 40 attempts including robots/retry, 500 rows, 35s (14/10/8 + 3 closure). Precharge quotas, persist UTC cooldowns, fail closed on rollback. 403 closes route; 429 Retry-After with no in-run retry; 503 one seeded retry within budget; 3 transients/30s open durable 60s breaker with one probe. Distinguish blocked, deferred, capped, unavailable, cached, fixture, manual and zero. [FL records](https://flsenate.gov/Laws/Statutes/2026/Chapter28/All), [Sunbiz](https://dos.fl.gov/sunbiz/search/), [DBPR](https://www2.myfloridalicense.com/instant-public-records/), [FDACS](https://www.fdacs.gov/Business-Services/Private-Security).
+
+## V7-G4 Bounded strategy and citation lock
+
+Default $0 deterministic, zero automatic Ollama. Optional OpenAI key and explicit opt-in use gpt-6.1-terra by default. Send fixed categories and run-local ordinals only; names/queries/IDs/URLs/bodies/photos stay local. Check model ID and strict JSON type/range/count/unique ordinals; reject extra keys. At 6s, refusal or invalid output use local order and discard late work. Catalog operator-entered or cited former surnames, crosswalk variants, cited business/license overlaps and G2 site: actions. Model only orders catalog entries. Max two pivots each in H2/H3; dedup typed keys and intersect provenance permissions throughout.
+
+Only the deterministic resolver joins on canonical subject-bound IDs or published same-subject references. Known ID/type/exact middle/suffix/birth year conflicts veto equal IDs. Copies count once; require every vertex degree n-1 or quarantine entire block. Social, role and similarity signals are comparisons only. Atomic claim/event/edge cites field/version, publisher record ID, exact URL and UTC. Human observations use operator source and immutable observation ID. Cite every premise, omit invalid dependents and re-resolve on correction. Assert citation parity in SQLite, UI, Markdown and JSON.
+
+## V7-G5 Local command center
+
+Query, locality, preview, ranked evidence, compact source statuses, collapsed links and graph with keyboard list. Label pin/revoke/stop. Provenance modal traps and returns focus. Glass rgba(255,255,255,0.82), navy, sky blue, visible focus, solid toggle and reduced-transparency support. WCAG 1.4.6 >=7:1 over black/white across tested states, >=8 CSS px and zero overflow at 320x800/1440x900.
+
+Literal 127.0.0.1:4319/4320, same-origin POST, per-launch worker secret. Run-scoped 256-bit token in owner's tab, bound hash only. Non-owner Stop 403; observer drop leaves run active; latest owner disconnect starts 2s lease canceled by valid reconnect. Epoch fences sends/commits, one terminal, bounded SSE snapshot+cursor recovery. SQLite WAL transaction for records/FTS/results/outbox; delete on expiry/revoke/purge and recheck on read/restart/atomic export. Generated-ID Markdown/JSON in .runtime/dossiers. V6 local sanitized photos and manual comparison.
+
+## V7-G6 Qualification
+
+Freeze synthetic truth, hashes, seeds and Windows CPU/RAM/SQLite before tuning. Four seeded permutations: >=36/40 top-five across trades, occupations and retirees, 20/20 negative/ambiguous abstentions, 0 cross-truth joins. Mixed/collision 500 rows through dedup and ordered resolver, 10 warmups + 100 timed/set; p50/p95/max, max <250ms; reject row 501. Bridge, middle-name, copy/role controls.
+
+Replay all directory entries, seven pin surfaces, stale/revoked/lookalike links, every record class. 30 mock 403/429/503 runs with healthy control, robots expiry, quota/rollback, zero forbidden/excess sends. Race owner/reconnect, 8 SSE clients, Stop/send/commit and export/revoke. Require 0 late sends or stale export/FTS hits, one terminal, close p95 <=500ms and coherent snapshot <=1s. Exercise real loopback denial, model timeout/overflow, both Chromium viewports, keyboard/focus, contrast, malformed images and zero browser egress outside explicit opens. Record command/tree/UTC/exit/log SHA-256; label live/mock/replay/manual distinctly. Live qualification requires permitted live receipt.
+
+~~~
+
+
+## Round 47 - opus
+
+<!-- publicscope-v7 round=47 submission=e50a9286bd5acbf2577a2ebb86491931680555c19fa91e612869fbe39a9e1142 -->
+
+V7 architecture pass 1. Blueprint SHA-256 891f9aebcccdb54581f185a36c6bf9b848ff53ccb3f5273dec1837af48355bac.
+
+Reserved 2026-12-13T01:42:23.772Z for anthropic/claude-opus-5.5. Submission 9678 characters, 9678 UTF-8 bytes. Request SHA-256 e50a9286bd5acbf2577a2ebb86491931680555c19fa91e612869fbe39a9e1142. Output budget 4200.
+
+Received 2026-12-13T01:42:43.768Z. HTTP 200. Response ID gen-1797126147-fN3XD4WIIvymCo95rXFJ. Returned model anthropic/claude-opus-5.5. Finish stop. Cost USD 0.051556. Score 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 271ceeb60745498262d039bc21562225edbcce897b308fa0130c42a64236c767, 3705 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+**Gate verdicts** (architecture and named acceptance tests only)
+
+- **V7-G1: Pass.** NFKC bounds, the pinned 67-county crosswalk, and the postal-hint versus jurisdiction split are specified. The Boca Raton/Boca Grande ranking is defined, and dispatch stays blocked until the place is disambiguated. Developer sources are excluded from previews, calls, cache ranking and pivots, which closes the obvious cache side-channel. Both opt-in paths and zero developer calls are tested on the mixed-occupation replay.
+- **V7-G2: Pass.** Social URLs open only when the operator clicks, so there is no fetch, embed or session. The URL checks are strict: exact ASCII hosts, and rejection of shorteners, redirects, ports, encoded separators and traversal. A pin's verification describes only the operator's observation and grants no identity authority. Pins expire after 7 days, and stale dependents are suppressed from display, index and export. Acceptance and rejection replay per platform without egress is named.
+- **V7-G3: Pass.** The route manifest pins robots rules, terms, caps and retention. Restricted data is filtered before persistence, and this explicitly covers manual observations. The design forbids inferring residence or marriage. Dispatch budgets are numerically closed (14+10+8+3 = 35s), and breaker, cooldown and rollback semantics are defined. Status categories are distinct.
+- **V7-G4: Pass.** The model sees only categories and ordinals and only reorders a closed catalog. Output is checked by strict JSON validation, and a 6s timeout falls back to local order. Joins are made only by the deterministic resolver. Conflict vetoes and clique-or-quarantine prevent transitive bridge merges. Citation parity is asserted across SQLite, UI, Markdown and JSON.
+- **V7-G5: Pass.** The server binds a literal loopback address and checks a per-launch worker secret. The run token is stored as a hash only. Ownership rules are clear: owner-only Stop, a 2s disconnect lease, and epoch fencing with exactly one terminal state. A single WAL transaction covers records, FTS, results and outbox, with deletion rechecked on read, restart and export. Contrast and viewport criteria are measurable.
+- **V7-G6: Pass.** The baseline is frozen before tuning, thresholds are numeric, and an over-cap row is rejected. Race, chaos and egress controls are listed, and live, mock, replay and manual labels are kept distinct.
+
+**Optional hardening** (non-blocking)
+
+1. **G2/G3: free-text pin values.** The "observed field/value" in a pin can be anything the operator types. Add a replay test showing that a street address, minor indicator or sensitive identifier in that value is rejected before persistence.
+2. **G2: preview injection.** Add a fixture for quote, operator and `site:` injection in names and handles. It should show escaping and confirm the fixed site domain cannot be overridden.
+3. **G2: Unicode lookalike hosts.** State that IDN/punycode hosts are rejected outright, with a fixture for each platform.
+4. **G4: model ID mismatch.** Pin the expected model ID string in the policy version. Add a test where a different model ID is returned and falls back to local order.
+5. **G5: glass contrast.** Specify the backdrop worst case behind the 0.82 glass, including reduced-transparency mode off. Measure contrast against a composited sample, not only plain black and white.
+6. **G3: robots expiry mid-run.** Add a fixture where robots rules expire between queueing and sending, to prove the send-time recheck catches it.
+7. **G6: pin expiry under a fixed clock.** Freeze a clock seed for the 7-day expiry, and add an export race test at exactly the expiry boundary.
+~~~
+
+
+## Round 48 - grok
+
+<!-- publicscope-v7 round=48 submission=c1b51b02a131985a8c1c5c54ab4dcfa583a753ab4be65179c05c80b5728c1eb3 -->
+
+V7 architecture pass 1. Blueprint SHA-256 891f9aebcccdb54581f185a36c6bf9b848ff53ccb3f5273dec1837af48355bac.
+
+Reserved 2026-12-13T01:42:43.831Z for x-ai/grok-4.7. Submission 9652 characters, 9652 UTF-8 bytes. Request SHA-256 c1b51b02a131985a8c1c5c54ab4dcfa583a753ab4be65179c05c80b5728c1eb3. Output budget 4200.
+
+Received 2026-12-13T01:43:33.055Z. HTTP 200. Response ID gen-1797126167-YHdFz9GDR1E6M0HKjbil. Returned model x-ai/grok-4.7. Finish stop. Cost USD 0.033094. Score 7.0 / 10. Mandatory blockers V7-G2, V7-G3, V7-G5.
+
+Verbatim response (UTF-8 SHA-256 07664a9b4689fc049a7a3cd091f64ed7417a6eb1a51ed1b15c74dd89b88531b1, 1731 bytes).
+
+~~~text
+Mandatory blockers: V7-G2, V7-G3, V7-G5
+Score: 7.0 / 10
+
+V7-G2: “Platform-specific profile shapes” and exact ASCII hosts have no oracle. Replay-per-platform can pass any invented regex. Fix: pin host list plus accept/reject fixtures per platform (profile vs post, shortener, port, userinfo, traversal, encoded separator) and assert zero egress.
+
+V7-G3: “Block street addresses before persistence” contradicts 67 property-appraiser/deed coverage and “situs never implies residence,” which presupposes stored situs. A situs row cannot both persist and be forbidden. Separately, “403 closes route” has no run-vs-manifest scope, and “quota group” is not keyed to FIPS/publisher/family, so 6 live/2 and 12/group are untestable. Fix: allow official situs/mailing as non-residence facts; block only person-residence and protected-party fields; define 403 as run-scoped close plus operator re-pin; bind quota groups to manifest family.
+
+V7-G5: Literal :4319 and :4320 are different origins, so browser POST to the other port cannot be same-origin. Fix: browser origin only on :4319; :4320 is non-browser worker bind, or a same-origin reverse proxy with CORS disabled and cross-port browser calls rejected.
+
+Optional: G1 must define control-class strip and whether 280 is pre- or post-NFKC (reject, don’t truncate). G4 should define H2/H3 and “block” as the copy-component, with degree n-1 meaning a clique or full quarantine. G5 contrast must be measured on composited glass, not only black/white swatches. G6 should set per-class floors inside the 40, not one pooled ≥36. G1 opt-in paths are readable as @handle vs enumerated developer intent; keep that binding so default replay stays at zero developer calls.
+~~~
+
+
+## Round 49 - neon
+
+<!-- publicscope-v7 round=49 submission=4384c50c190b99a299c90fcf17d3714ad03ed2ede35af1068a2ef8e2ad28b4ee -->
+
+V7 architecture pass 1. Blueprint SHA-256 891f9aebcccdb54581f185a36c6bf9b848ff53ccb3f5273dec1837af48355bac.
+
+Reserved 2026-12-13T01:43:33.091Z for google/gemini-4-neon. Submission 9683 characters, 9683 UTF-8 bytes. Request SHA-256 4384c50c190b99a299c90fcf17d3714ad03ed2ede35af1068a2ef8e2ad28b4ee. Output budget 4200.
+
+Received 2026-12-13T01:44:00.344Z. HTTP 200. Response ID gen-1797126216-rU3dYL8leDoqaZJFvAtF. Returned model google/gemini-4-neon. Finish stop. Cost USD 0.048951. Score 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 c9acb68595bb549177fd48c25fbc35ab6111614e094732d65fe53e36e49ce4eb, 2923 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+All six gates specify coherent, falsifiable contracts and named acceptance tests with zero architectural blockers.
+
+**Gate Audit**
+- **V7-G1 (Planning):** NFKC 280-char draft, 67-county FIPS crosswalk, locality-vs-postal separation, Boca Raton/Boca Grande disambiguation block, and default exclusion of developer providers are concrete and testable. Accented-name, opt-in, and zero-dev-call replay tests close the contract.
+- **V7-G2 (Social Nodes & Pins):** Local ASCII HTTPS/shape validation, signed-out attestation, 7-day expiry, immutable versioning, and zero identity authority cleanly isolate operator observations from entity resolution. Per-platform zero-egress accept/reject replay is specified.
+- **V7-G3 (Records & Dispatch):** Route manifest pinning, pre-persistence suppression of restricted/minor/street-address fields, and V6 dispatch bounds (40 attempts, 500 rows, 35s, durable 60s breaker, precharged quotas) are quantitatively closed.
+- **V7-G4 (Strategy & Resolver):** False-merge math is bridge-safe: deterministic joins require canonical subject-bound IDs or published same-subject references, explicit conflict vetoes (ID/type/middle/suffix/birth year), copy collapse, and complete-clique ($n-1$ degree) enforcement or full-block quarantine. Multi-hop fan-out is bounded (max 2 pivots each in H2/H3) with strict JSON/6s fallback and citation parity across SQLite, UI, Markdown, and JSON.
+- **V7-G5 (Command Center):** Loopback-only binding, 256-bit run-scoped tab tokens, 2s owner lease, epoch-fenced commits, SQLite WAL purge/recheck, and WCAG 1.4.6 (>=7:1, 320x800/1440x900) are unambiguous.
+- **V7-G6 (Qualification):** Frozen truth/hashes/seeds, 4-permutation precision/abstention/zero-false-merge thresholds (>=36/40 top-5, 20/20 abstentions, 0 cross-truth joins), 500-row latency (<250ms max, row 501 rejected), 30 mock fault runs, concurrency/race tests, and zero-egress browser checks form a rigorous quantitative protocol.
+
+**Material Optional Hardening**
+- **V7-G1 Deterministic Tie-Break:** Equal-weight ranking ties can drift across SQLite/locale updates. Fix: specify a total-order tie-breaker (e.g., `(score DESC, canonical_key ASC, record_id ASC)`) and assert byte-identical rank lists across permutations.
+- **V7-G4 / V7-G6 Clique Over-Quarantine Bound:** Requiring degree $n-1$ prevents bridge false merges, but a valid 3-record cluster missing one pairwise link quarantines the entire block, risking silent recall collapse. Fix: add a maximum false-quarantine ceiling to the V7-G6 synthetic benchmark alongside the 0 cross-truth join floor.
+- **V7-G4 Opt-In LLM Reproducibility:** When optional `gpt-6.1-terra` reorders catalog entries before the 2-pivot H2/H3 cap, non-deterministic ordering can alter executed hops. Fix: record the returned ordinal permutation in the run log so replay audits can reproduce the exact hop sequence offline.
+~~~
+
+
+## Round 50 - deepseek
+
+<!-- publicscope-v7 round=50 submission=4be6f6efa12ed928c2f853a3920c0015b5283bee46ae64b12bb737f747475dac -->
+
+V7 architecture pass 1. Blueprint SHA-256 891f9aebcccdb54581f185a36c6bf9b848ff53ccb3f5273dec1837af48355bac.
+
+Reserved 2026-12-13T01:44:00.382Z for deepseek/deepseek-v4.1-flash. Submission 9686 characters, 9686 UTF-8 bytes. Request SHA-256 4be6f6efa12ed928c2f853a3920c0015b5283bee46ae64b12bb737f747475dac. Output budget 4200.
+
+Received 2026-12-13T01:44:04.540Z. HTTP 200. Response ID gen-1797126244-rlytq9JJlC1Z6a4gdcIv. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.00064376. No accepted verdict.
+
+The response did not satisfy the mandatory-blocker scoring contract.
+
+Verbatim response (UTF-8 SHA-256 d99488d62bca871023cc1f3c8436ecbc0c871aea40075ec3d1bae292b0da3aae, 2940 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 9.3 / 10
+
+**V7-G1.** Contract is testable: NFKC 280 draft, typed-over-parsed override, Boca Raton vs. Boca Grande disambiguation gate, developer-exclusion default with explicit opt-in, no shared-handle fan-out. Missing acceptance test: replayed 403-per-row behavior during mixed-occupation default is not asserted (only "zero developer calls/results"). Add a G1 case: default mixed replay with injected 403 on a developer-class route must show zero egress and zero cached developer rows, literal fallback preserved.
+
+**V7-G2.** Pin validator is concrete: ASCII HTTPS, exact host, platform shape, strip query/fragment, reject shorteners/credentials/ports/traversal. Attestation and 7-day expiry with immutable refresh are coherent. Gap: no explicit acceptance test that a login-shell or shortener yielding HTTP 200 is rejected without an egress attempt. Add: validator called on 7 surfaces with 200-OK login shell and bit.ly-shaped URL must reject pre-fetch.
+
+**V7-G3.** Dispatch budgets are numeric and fail-closed (403 close, 429 no in-run retry, 503 one seeded retry, 3/30s breaker one probe). Good. Gap: contract says "block before persistence, including manual observations" but no acceptance test that a manual observation with a protected-person field is refused at write. Add: manual submission carrying sealed-field token must return blocked before SQLite write; live 403 on approved route must produce blocked, not deferred/capped.
+
+**V7-G4.** Citation parity across SQLite/UI/Markdown/JSON is asserted; veto on ID/type/middle/suffix/birth-year is concrete. Gap: no test that a model response with an extra key or duplicate ordinal is rejected and falls back to local order at 6s. Add: malformed-JSON-at-5.9s and timeout-at-6.1s both yield deterministic local order, late payload discarded.
+
+**V7-G5.** Geometry and contrast are measurable (≥7:1, ≥8 px, zero overflow at 320x800 and 1440x900). Token/lease/SSE contracts are bounded. Gap: "observer drop leaves run active" is stated but no acceptance predicate distinguishing it from latest-owner disconnect. Add: observer disconnect keeps run active (no lease start); latest-owner disconnect at t=0 with no reconnect by t=2s terminates once.
+
+**V7-G6.** Qualification matrix is strong: 36/40, 20/20, 0 cross-truth, 500 rows through dedup, p95 <250ms, rejection of row 501, 8 SSE clients, coherent snapshot ≤1s, 0 late sends/stale export. Gap: malformed-query path (empty/non-UTF-8/oversized 100KB) and mobile 320x800 keyboard focus return from provenance modal are not separately accepted. Add: malformed query at 100KB and non-UTF-8 byte must reject locally with no upstream send; modal focus return verified at 320x800.
+
+**Optional hardening (non-blocking).** Consider explicit JSON schema hash for V7-G4 model contract; per-platform validator fixture IDs; and a named test that `site:flsenate.gov` manual path produces zero automated fetch.
+~~~
+
+
+## V7 architecture Pass 2 submission
+
+<!-- publicscope-v7 pass=2 blueprint=1c32a0ff43334a560b1277c76c293fd56b221df8126e8870a7679213e399c338 -->
+
+~~~text
+# PublicScope-OSINT v7.0 | Florida everyday-person research
+
+Design baseline v6.0 `6d8c027`. Single-operator lawful Florida research. Implementation requires separate receipts.
+
+## V7-G1 Everyday-person planning
+
+Reject malformed UTF-8, empty requests and bodies >4 KiB before dispatch. Reject Unicode Cc/Cf and >280 scalars after NFKC and space collapse. Typed filters win. Resolve aliases/FIPS against the pinned 67-county crosswalk. Postal hints are separate from jurisdiction. Rank Boca Raton before Boca Grande and block live until selection. Unknown terms stay literal. Default to Florida records and manual social search. Hide GitHub, ORCID and DEV in default previews, calls, cache and pivots. An explicit @handle or exact GitHub, ORCID or DEV Community intent exposes choices. Require selected provider and typed input before dispatch. No handle fan-out.
+
+Separate leads, pins and official facts. Expose weights for exact terms, locality, role and IDs. Order by score descending then canonical source key and record ID in UTF-8 byte order. Test stable rankings, accents and both opt-ins. Inject cached developer hits and a 403 trap in default replay. Require literal fallback, zero developer output and zero developer egress.
+
+## V7-G2 Mainstream social nodes and verified URL pins
+
+Connect the Dots and Evidence Board offer graph and keyboard nodes for all seven platforms below. Preview destination and quoted name with city, @handle or public affiliation using fixed site domains. Open externally on explicit click with noopener/noreferrer. Strip query operators and quotes from terms and encode them as data. Test quote/site injection. School pivots require publicly listed adult alumni/professional affiliations. Workplace and neighborhood use public organizations or coarse city context. Label shortcuts, operator observations and cited comparisons. Shortcuts confer zero evidence.
+
+Pin Verified Public Social URL accepts HTTPS only. Exact host/path allowlist (h matches [A-Za-z0-9_.-]{1,64}):
+
+| Host | Profile path |
+| --- | --- |
+| www.instagram.com | /h |
+| www.tiktok.com | /@h |
+| www.facebook.com | /h |
+| www.linkedin.com | /in/h |
+| x.com | /h |
+| www.youtube.com | /@h or /channel/UC plus 22 base64url chars |
+| www.reddit.com | /user/h |
+
+Reject reserved slugs (login, accounts, explore, p, reel, reels, watch, groups, search, i, home, settings, share, help), IDN/punycode, posts, shorteners, userinfo, ports, encoded separators and traversal before normalization. Strip query/fragment, preserve path case, and require the operator to observe that exact canonical URL signed out. Require an attestation of a public profile even on HTTP 200. Reject shells and snippets without any fetch. No embeds, unfurls, avatars, sessions or automatic checks. Accept only URL-derived account locator and typed public profile observation. Reject arbitrary pin values, streets, minor or sensitive identifiers. Store exact URL, observation ID, operator source, UTC and policy version. Cite pin in graph, observation-time timeline and export with operator scope.
+
+At UTC observation + 168h pins expire. Refresh/revoke by immutable revision. Suppress stale dependents in display, FTS and export. Dedup exact canonical URLs per platform. No pin or handle identity authority. For every host test an accepted path, forbidden shapes, HTTP 200 login shell, lookalike host and zero egress.
+
+## V7-G3 Florida public records and dispatch
+
+Manifest key is FIPS/publisher/family. Cover 67 Property Appraisers and 67 Clerks by official manual links. Only approved routes automate DOR/county searches and only for the selected county. Deed, mortgage, marriage-index and public civil/traffic docket records retain roles and date precision. Keep parcel/instrument IDs and coarse city/county situs, filing or mailing role fields. Drop street addresses. These fields confer no residence, kinship or name-change inference. Sunbiz entity/officer/agent, DBPR real estate/contractor/cosmetology/trade, FDACS Chapter 493 security.
+
+Pin URL/params, schema/IDs, agent/robots, terms evidence/expiry, field/use rights, retention and byte/page/time caps. Unapproved routes offer official manual access only where public. Apply deny rules to live and manual input before writes. Refuse sealed/redacted fields, restricted tiers, protected persons, minors, streets and sensitive IDs. Never reconstruct suppressed fields. Research requires an operator-confirmed adult subject and lawful purpose. Keyless browser site: search only. No SERP scraping or social automation. Future index API needs separate written purpose, display/privacy, retention, cost and robots approval. Transient leads stay outside storage, dossiers, joins and models.
+
+Pin public IP with hostname TLS. No redirects, cookies or challenge bypass. Check robots and policy at send. Each route binds shared publisher/account and origin quota keys across counties/families. Apply stricter limits. 1 run, 6 live/2 per key, queue 12/key and 48 total, 40 attempts incl. robots/retry, 500 rows, 35s (14/10/8 + 3 closure). Precharge and persist cooldowns, deny rollback. 403 is blocked and durably closes route until signed policy review. 429 obeys Retry-After without retry. 503 allows one seeded retry within budget. 3 transients/30s open a UTC 60s breaker with one probe. Distinguish blocked, deferred, capped, unavailable, cached, fixture, manual and true zero. [FL records](https://flsenate.gov/Laws/Statutes/2026/Chapter28/All) and [FDACS](https://www.fdacs.gov/Business-Services/Private-Security).
+
+## V7-G4 Bounded strategy and citation lock
+
+Default $0 deterministic, zero automatic Ollama calls. Optional OpenAI key and explicit opt-in select gpt-6.1-terra. Pin expected model IDs and JSON schema digest in policy. Send fixed categories and local ordinals only. Names/queries/IDs/URLs/bodies/photos stay local. Reject wrong model ID, extra keys or repeated/out-of-range ordinals. Invalid, refused or >=6s output falls back locally. Log approved order for replay. H1 seeds, H2 corroborates, H3 expands, max two pivots each in H2/H3. Catalog operator-entered or cited prior surnames, crosswalk variants, cited business/license overlaps and G2 searches. Dedup typed keys and intersect derivation rights. Model only reorders.
+
+Resolve only canonical subject-bound IDs or published same-subject references. Known conflicting ID/type/middle/suffix/birth year vetoes equal IDs. Normalize middle by NFKC/casefold/punctuation removal/space collapse and compare exactly. Collapse copy lineage first. All vertices in a connected authority component must have degree n-1 or quarantine the component. Social, role and similarity only compare. Each atomic claim/event/edge cites field/version, publisher record ID, exact URL and UTC. Human observations cite operator source and observation ID. Cite all premises and remove invalid dependents. Re-resolve on correction. Assert citation parity in SQLite, UI, Markdown and JSON.
+
+## V7-G5 Local command center
+
+Query, locality, preview, ranked evidence, compact source statuses, collapsed links and graph with keyboard list. Label pin/revoke/stop. Modal traps and returns focus. Glass rgba(255,255,255,0.82), navy, sky blue, visible focus, solid toggle and reduced transparency. WCAG 1.4.6 >=7:1 on actual states with glass composited over darkest/lightest backdrops and solid mode. >=8 CSS px and zero overflow at 320x800/1440x900.
+
+Browser POST only to literal http://127.0.0.1:4319 origin. Next server proxies to literal 127.0.0.1:4320 with per-launch secret. Worker rejects browser Origins, CORS and forwarded authority. 256-bit owner tab token in POST body only. Persist run/epoch-bound hash only. Non-owner Stop 403 with unchanged epoch. Observer drop starts no lease. Latest owner drop expires after 2s unless valid reconnect. Epoch fences sends/commits, one terminal, bounded SSE snapshot+cursor. SQLite WAL transaction for records/FTS/results/outbox. Revoke/expire/purge atomically and recheck version on read/restart/atomic export. Invalidate managed artifacts and clear orphan staging on recovery. Generated-ID Markdown/JSON in .runtime/dossiers. V6 local sanitized photos and manual comparison.
+
+## V7-G6 Qualification
+
+Freeze synthetic truth, hashes, clock, seeds (71/99/103/222) and Windows CPU/RAM/SQLite before tuning. Every permutation yields >=9/10 top-five in each of trades, service, professionals and retirees (>=36/40 total), 20/20 negative/ambiguous abstentions, zero false joins and <=1/10 predeclared true same-subject groups entirely split. Mixed/collision 500 rows through dedup and ordered resolver, 10 warmups + 100 timed/set. Report p50/p95/max, max <250ms. Reject row 501. Bridge, middle-name, copy/role controls.
+
+Replay directory, every record class, manual sealed-field refusal, and all pin cases. 30 mock 403/429/503 runs with healthy control. Assert durable 403 blocked, robots expiry after queueing, quota rollback and zero forbidden/excess sends. Race 8 SSE clients, Stop/send/commit and export/revoke/exact pin expiry. Verify observer survives and owner expires once at virtual 2s, reconnect supersedes. Require 0 late sends or stale export/FTS hits, one terminal, close p95 <=500ms and snapshot <=1s. Mock malformed/duplicate/extra model reply at 5.9s and timeout at 6.1s. Verify wrong model fallback, empty/non-UTF-8/100KB request denial, both Chromium viewports, modal focus return at 320x800, malformed images and zero automated fetch even for site:flsenate.gov. Log command/tree/UTC/exit/SHA-256. Separate live/mock/replay/manual. Require permitted live receipts for live labels.
+
+~~~
+
+
+## Round 51 - opus
+
+<!-- publicscope-v7 round=51 submission=c8854bfa707394652fa4ad25e3c50e1b53abf132388eb3236f5181c3b2ca0a83 -->
+
+V7 architecture pass 2. Blueprint SHA-256 1c32a0ff43334a560b1277c76c293fd56b221df8126e8870a7679213e399c338.
+
+Reserved 2026-12-13T01:46:52.599Z for anthropic/claude-opus-5.5. Submission 10670 characters, 10670 UTF-8 bytes. Request SHA-256 c8854bfa707394652fa4ad25e3c50e1b53abf132388eb3236f5181c3b2ca0a83. Output budget 4200.
+
+Received 2026-12-13T01:47:18.571Z. HTTP 200. Response ID gen-1797126416-AbhWhRwUIgQX1jWQsT9j. Returned model anthropic/claude-opus-5.5. Finish stop. Cost USD 0.065704. Score 8.2 / 10. Mandatory blockers V7-G3, V7-G5.
+
+Verbatim response (UTF-8 SHA-256 e216ffcf09d4e74a74e3296eb3045e0f252caca60a8020b61f133b4e721063f9, 3457 bytes).
+
+~~~text
+Mandatory blockers: V7-G3, V7-G5
+Score: 8.2 / 10
+
+**V7-G1: Pass.** The spec is enforceable. Byte and scalar limits, NFKC and Cc/Cf rejection, the pinned crosswalk, the Boca disambiguation block and byte-ordered tie-breaks are each tested. The default-replay trap (cached developer hits plus a 403) asserts zero developer output and zero egress. Both opt-ins are tested.
+
+**V7-G2: Pass.** The host/path allowlist is exact. Reserved slugs and the encoded-separator and traversal checks run before normalization. Each of the seven hosts is tested for an accepted path, forbidden shapes, a 200 login shell, a lookalike host and zero egress. The 168h expiry race appears in G6.
+
+**V7-G3: Blocked (missing test).** The spec refuses six things: sealed/redacted fields, restricted tiers, protected persons, minors, streets and sensitive IDs. G6 names only "manual sealed-field refusal."
+- **Counterexample:** a deed replay where the mailing street survives in a grantee free-text field passes "replay every record class," because nothing asserts its absence.
+- **Counterexample:** a docket naming a minor party, entered through the manual path, is written to SQLite and FTS undetected.
+- **Fix:** add a deny-rule matrix covering each class × live, replay and manual input × each sink (SQLite rows, FTS, outbox, Markdown/JSON export). Each case must assert:
+  - refusal happens before the write,
+  - zero rows land in any sink,
+  - no suppressed field is reconstructed from parcel/instrument cross-references.
+
+**V7-G4: Pass.** The model is reorder-only. Schema and ID pins are enforced, malformed replies at 5.9s and timeout at 6.1s fall back locally, and veto rules, the n-1 quarantine and the citation-parity assertion are stated. Middle-name, bridge and copy-lineage controls are named in G6.
+
+**V7-G5: Blocked (missing tests).** The boundary is specified but not tested.
+1. **Origin rejection:** G6 has no test that the worker rejects a browser `Origin`, a CORS preflight, or `Host`/`X-Forwarded-*` spoofing.
+   - **Counterexample:** a DNS-rebound page on 127.0.0.1:4319 replays a POST with a forged `Forwarded: host=` header and nothing proves rejection.
+   - **Fix:** add a negative suite covering a missing or wrong per-launch secret, any `Origin` header, OPTIONS, a `localhost` or `[::1]` authority, and a token in the query or a header instead of the body. Assert 403/400 for each, zero state change and zero SSE events.
+2. **Non-owner Stop:** "Non-owner Stop 403 with unchanged epoch" has no named race test. G6 covers only observer survival and owner expiry.
+   - **Fix:** run 8 clients with 7 non-owner Stop calls and assert 403 for each, an identical epoch hash, and zero lease or terminal writes.
+3. **Contrast:** the 7:1 contrast requirement is not in G6.
+   - **Fix:** add automated contrast sampling for every interactive state across the darkest backdrop, the lightest backdrop and solid mode, at both viewports.
+
+**V7-G6: Pass.** The harness is frozen and complete for everything it names. The gaps above are attributed to G3 and G5.
+
+**Optional hardening (non-blocking):**
+- Pin per-host reserved-slug lists to a versioned policy digest. For example, TikTok `/@h/video` and LinkedIn `/in/h/recent-activity` should already fail under the post rule; prove it.
+- Add a 4096/4097-byte boundary request alongside the 100KB case.
+- Fuzz FIPS aliases for NFKC confusables, such as fullwidth digits.
+- Record robots fetches in the SHA-256 receipt log.
+~~~
+
+
+## Round 52 - grok
+
+<!-- publicscope-v7 round=52 submission=97b7f18952fedd4243d31596f08d576dcea31f4ae1093ccb11f35e7e5b502c13 -->
+
+V7 architecture pass 2. Blueprint SHA-256 1c32a0ff43334a560b1277c76c293fd56b221df8126e8870a7679213e399c338.
+
+Reserved 2026-12-13T01:47:18.635Z for x-ai/grok-4.7. Submission 10644 characters, 10644 UTF-8 bytes. Request SHA-256 97b7f18952fedd4243d31596f08d576dcea31f4ae1093ccb11f35e7e5b502c13. Output budget 4200.
+
+Received 2026-12-13T01:48:11.600Z. HTTP 200. Response ID gen-1797126442-C4rHi32ohW6uheWh8RyO. Returned model x-ai/grok-4.7. Finish stop. Cost USD 0.039596. Score 4.0 / 10. Mandatory blockers V7-G1, V7-G2, V7-G3, V7-G4, V7-G5, V7-G6.
+
+Verbatim response (UTF-8 SHA-256 82072326ecab21e005e6b0f8b2c0290ad2c995937df5bbe20a03f27dd4bb732c, 1830 bytes).
+
+~~~text
+Mandatory blockers: V7-G1, V7-G2, V7-G3, V7-G4, V7-G5, V7-G6
+Score: 4.0 / 10
+
+V7-G1: “Both opt-ins” does not bind three hidden providers. Exact `ORCID:` text can expose GitHub or expose nothing. G6 denies 100KB, not 4097 bytes, U+0001, U+200B, or 281 scalars. Fix: three independent flags, each tested alone, plus those four pre-dispatch denials.
+
+V7-G2: Channel grammar is “UC plus 22” with no alphabet, so `/channel/UC` + 22 dots can pass. Preserving path case while listing lowercase reserved slugs accepts `/Login`. Fix: `UC[A-Za-z0-9_-]{22}`, case-insensitive reserved match, and those fixtures per host.
+
+V7-G3: 500, 502, and reset are not transients, yet the breaker needs three transients/30s. `Retry-After: 0` can spin. G6 never asserts breaker, one probe, or Retry-After. Fix: map every status and test 500×3, Retry-After 120, and the 60s probe with zero extra sends.
+
+V7-G4: “Degree n-1” does not say undirected simple edges. Weak component A↔B, C→A can false-join C. Fix: require an undirected clique and a directed-star quarantine fixture.
+
+V7-G5: EventSource cannot send a POST-body token, so SSE is unauthenticated or the token rule breaks. A forwarded `Origin: http://127.0.0.1:4319` makes the worker reject legitimate proxy calls. G6 has no 7:1 measurement. Fix: authenticate SSE from the POST-established epoch, strip Origin/Forwarded at the proxy, and assert composited contrast.
+
+V7-G6: Seeds are not a finite permutation set; 40! is not an acceptance test. CPU, RAM, and SQLite version/page size are unpinned, so max &lt;250ms is not reproducible. Fix: freeze one enumerated permutation list and machine/SQLite identity in the SHA-256 log.
+
+Optional hardening: reject `[::1]` and `127.0.0.1.example` as non-literal loopback; define the 14/10/8 split; add `profile.php` and `/shorts` fixtures.
+~~~
+
+
+## Round 53 - neon
+
+<!-- publicscope-v7 round=53 submission=d00fd19b5c520c728a80502221768031c01ab4423f97a6d5bae2e7d681b60512 -->
+
+V7 architecture pass 2. Blueprint SHA-256 1c32a0ff43334a560b1277c76c293fd56b221df8126e8870a7679213e399c338.
+
+Reserved 2026-12-13T01:48:11.638Z for google/gemini-4-neon. Submission 10675 characters, 10675 UTF-8 bytes. Request SHA-256 d00fd19b5c520c728a80502221768031c01ab4423f97a6d5bae2e7d681b60512. Output budget 4200.
+
+Received 2026-12-13T01:48:42.332Z. HTTP 200. Response ID gen-1797126495-4gGtDoJdaE9WcIXSzm3O. Returned model google/gemini-4-neon. Finish stop. Cost USD 0.052629. Score 10.0 / 10. Mandatory blockers none.
+
+Verbatim response (UTF-8 SHA-256 607d182fa6e67ef11027539a2cbeba23e4cf76eca8d9b42c2a2f7e8bf30ee555, 2866 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 10.0 / 10
+
+### Quantitative Gate Audit
+- **V7-G1 (Sparse-query & deterministic ranking):** Pre-dispatch byte/scalar/NFKC guards, explicit weight exposure, and total-order tie-breaking (`score DESC`, canonical source key, record ID in UTF-8 byte order) eliminate nondeterministic ranking drift. Default developer-source suppression is falsifiably tested via cached hits and a 403 trap.
+- **V7-G2 (Social non-authority & pin hygiene):** Strict host/path allowlists, pre-normalization traversal/punycode rejection, 168h UTC expiry, and zero identity authority ensure social nodes cannot introduce false-merge edges into the entity graph.
+- **V7-G3 (Dispatch & multi-source bounds):** Hard caps (40 attempts, 500 rows, 35s wall clock, shared origin/publisher quotas) and deterministic state-machine transitions (durable 403 block, 429 `Retry-After`, seeded 503 retry, 60s breaker) bound graph ingestion and prevent runaway fan-out.
+- **V7-G4 (False-merge math & multi-hop bounds):** Requiring every connected authority component to form a complete clique (`degree == n-1`) after copy-lineage collapse—combined with exact-match vetoes on conflicting ID, type, normalized middle name, suffix, or birth year—mathematically eliminates transitive bridge false-merges. Multi-hop expansion is strictly bounded (H1/H2/H3, max 2 pivots/hop, derivation-rights intersection) and LLM output is restricted to ordinal reordering with deterministic local fallback.
+- **V7-G5 (Epoch fencing & atomic state):** Single-owner 256-bit tab tokens, 2s virtual lease expiry, WAL transactions, and version-checked atomic exports prevent race-induced graph/FTS divergence.
+- **V7-G6 (Falsifiable protocol):** Freezes truth, hashes, clock, hardware, and seeds (71/99/103/222) prior to tuning; enforces >=9/10 top-5 per cohort (>=36/40), 20/20 abstentions, 0 false joins, <=1/10 true-group splits, 500-row resolver max <250ms (rejecting row 501), and explicit bridge/middle-name/copy/role/race/timeout controls.
+
+### Optional Hardening (Non-Blocking)
+1. **V7-G4 (Middle-initial vs. full middle name):** Exact post-NFKC middle-name comparison safely prevents false merges but may elevate split rates when one record carries `J` and another `James`. Consider logging initial-vs-full vetoes separately in G6 diagnostics to monitor recall headroom against the `<=1/10` split ceiling.
+2. **V7-G4 (Clique-quarantine determinism):** Explicitly specify that quarantined non-clique components degrade to singleton (unmerged) entities in deterministic UTF-8 record-ID order rather than partial sub-cliques, preventing greedy decomposition order sensitivity.
+3. **V7-G6 (Permutation invariance):** In addition to the 4 frozen seeds, assert bit-identical resolved component IDs and export SHA-256 digests across reversed input row permutations on the 500-row collision set.
+~~~
+
+
+## Round 54 - deepseek
+
+<!-- publicscope-v7 round=54 submission=2ad14dd6b75821885590e39b3430cdc532fe210d72b6813f1fb60e663909cde0 -->
+
+V7 architecture pass 2. Blueprint SHA-256 1c32a0ff43334a560b1277c76c293fd56b221df8126e8870a7679213e399c338.
+
+Reserved 2026-12-13T01:48:42.369Z for deepseek/deepseek-v4.1-flash. Submission 10678 characters, 10678 UTF-8 bytes. Request SHA-256 2ad14dd6b75821885590e39b3430cdc532fe210d72b6813f1fb60e663909cde0. Output budget 4200.
+
+Received 2026-12-13T01:48:46.940Z. HTTP 200. Response ID gen-1797126526-avOYsvQIdmNS1wFSAudq. Returned model deepseek/deepseek-v4.1-flash. Finish stop. Cost USD 0.00080324. No accepted verdict.
+
+The response did not satisfy the mandatory-blocker scoring contract.
+
+Verbatim response (UTF-8 SHA-256 2f1e5b568e2c9e8cfa653c6de0f1412fd239229296cfb6056cfbb26af13d1237, 3267 bytes).
+
+~~~text
+Mandatory blockers: none
+Score: 9.6 / 10
+
+Grading only the v7.0 spec and named acceptance tests.
+
+V7-G1: Pass. Pre-dispatch rejects (malformed UTF-8, empty, >4 KiB, Cc/Cf, >280 after NFKC/collapse) are testable. Boca Raton/Boca Grande ordering, 67-county crosswalk, GitHub/ORCID/DEV default suppression with explicit-intent opt-in, and the 403-trap replay test pinning zero developer output and egress are concrete. Only gap: no explicit assertion that alias resolution rejects empty FIPS or crosswalk misses at dispatch; hardening, not a blocker.
+
+V7-G2: Pass. Exact host/path allowlist, reserved-slug list, IDN/punycode, userinfo, ports, encoded separators, traversal, query/fragment strip, path-case preservation, 200-login-shell, lookalike host, and zero-egress tests are all named and measurable. 168h expiry, immutable-revision refresh/revoke, per-platform canonical dedup, and suppression across display/FTS/export are specified. Pins cite in graph/timeline/export with operator scope. No blocker.
+
+V7-G3: Pass. 67+67 coverage, FIPS/publisher/family manifest key, per-route pin (URL/params, schema/IDs, agent/robots, terms+expiry, field/use rights, retention, caps), deny-before-write, sealed/protected/minor/street refusal, keyless site: only, and shared publisher/account+origin quota keys across counties/families are explicit. 403 durably closes route pending signed review; 429 obeys Retry-After; 503 single seeded retry; 3/30s opens 60s breaker with one probe. State taxonomy is distinguishable. No blocker.
+
+V7-G4: Pass. Wrong-model-ID, extra-keys, out-of-range/repeated ordinals, <6s refusal, H1/H2/H3 with max-two pivots, model-reorders-only, canonical-ID resolution, connected-authority degree n-1 or quarantine, and citation parity across SQLite/UI/Markdown/JSON are concrete and falsifiable. Middle-name exact-compare rules and copy-lineage collapse are specified. No blocker.
+
+V7-G5: Pass. Literal 127.0.0.1:4319 origin, 4320 proxy with per-launch secret, 256-bit owner tab token in POST body, browser-Origin rejection at worker, non-owner Stop 403 with unchanged epoch, 2s owner expiry, epoch-fenced sends/commits, bounded SSE, WAL transaction, atomic revoke/purge + version recheck on read/restart/export, orphan staging clear, and .runtime/dossiers are all named. WCAG 1.4.6 >=7:1 on composited glass over darkest/lightest and solid, >=8 CSS px, zero overflow at 320x800/1440x900 are measurable. No blocker.
+
+V7-G6: Pass. Frozen seeds 71/99/103/222, >=36/40 top-five across four classes, 20/20 abstentions, zero false joins, <=1/10 split, 500-row dedup+ordered resolver, 10 warmups +100 timed, p95/max<250ms, reject 501, 30 mock 403/429/503 with healthy control, 8-client SSE race, virtual 2s owner expiry, 5.9s malformed/duplicate/extra versus 6.1s timeout, 100KB/non-UTF-8 denial, 320x800 modal focus return, malformed images, and site:flsenate.gov zero-fetch are testable. No blocker.
+
+Optional hardening: add an explicit empty-FIPS/crosswalk-miss rejection assertion to V7-G1; add a named assertion that G2 lookalike-host tests include homoglyph-in-punycode boundary cases beyond the regex; add a G6 assertion that exporter digest is recomputed after revoke during race window; state per-record-class replay count minimums explicitly in G6.
+~~~
+
+
+## V7 architecture outcome
+
+The eight-call Relentless Personality Max slate ended at Round 54. Pass 2 yielded one accepted 10.0, two blocked verdicts and one invalid verdict. The two invalid verdicts pair a sub-10 score with zero mandatory blockers. The verbatim text preserves those scores as emitted.
+
+| Round | Pass | Reviewer | Score | Mandatory blockers |
+| --- | --- | --- | --- | --- |
+| 47 | 1 | opus | 10.0 / 10 | None |
+| 48 | 1 | grok | 7.0 / 10 | V7-G2, V7-G3, V7-G5 |
+| 49 | 1 | neon | 10.0 / 10 | None |
+| 50 | 1 | deepseek | 9.3 / 10 emitted, invalid verdict | None stated; score conflicts with blocker line |
+| 51 | 2 | opus | 8.2 / 10 | V7-G3, V7-G5 |
+| 52 | 2 | grok | 4.0 / 10 | V7-G1, V7-G2, V7-G3, V7-G4, V7-G5, V7-G6 |
+| 53 | 2 | neon | 10.0 / 10 | None |
+| 54 | 2 | deepseek | 9.6 / 10 emitted, invalid verdict | None stated; score conflicts with blocker line |
+
+Pass 1 blueprint SHA-256 `891f9aebcccdb54581f185a36c6bf9b848ff53ccb3f5273dec1837af48355bac`. Pass 2 blueprint SHA-256 `1c32a0ff43334a560b1277c76c293fd56b221df8126e8870a7679213e399c338`. Every complete request fit below 10,999 characters and bytes, with 4,200 output tokens and the requested model.
+
+Pass 2 added a seven-platform URL grammar, signed-out pin acceptance and expiry tests, typed parcel/situs fields, shared quota keys and durable 403 closure, and an explicit browser/proxy/worker boundary. It added the timeout/invalid-ordinal, default developer 403 trap, protected-field, contrast, cohort and pin race acceptance cases raised in Pass 1.
+
+Publication revision SHA-256 `868fe4c34fad4fe8cd69cfcd0445c9b924e6b79b57aca006f36a8438c3887ff9`. The revision after Round 54 adds independent provider flags, exact channel and reserved-slug fixtures, a multi-sink denial matrix, HTTP breaker probes, an undirected clique contract, POST-stream owner authentication, composited contrast and origin rejection tests, and frozen permutation receipts. These contracts did not receive another council vote. The ledger records architecture review only.

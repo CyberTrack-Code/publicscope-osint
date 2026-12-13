@@ -1,35 +1,37 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { v6Council, v6Packet, v6QualificationOf, v6RoundPlan } from "./council-policy.mjs";
+import { v7Council, v7Packet, v7QualificationOf, v7RoundPlan } from "./council-policy.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const history = path.join(root, "DEBATE_LOG.md");
-const journal = path.join(root, ".runtime", "council-v6-implementation");
-const qualification = path.join(root, ".runtime", "v6-qualification", "packet.md");
-const blueprint = path.join(root, "PUBLICSCOPE_V6_MASTERPLAN.md");
-const responseTokenLimit = v6Council.maxTokens;
+const journal = path.join(root, ".runtime", "council-v7-architecture");
+const blueprint = path.join(root, "PUBLICSCOPE_V7_MASTERPLAN.md");
+const responseTokenLimit = v7Council.maxTokens;
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 
 function receiptPath(round) {
   return path.join(journal, `round-${round}`, "receipt.json");
 }
 
+function fenced(content) {
+  const fence = "~".repeat(Math.max(3, ...[...content.matchAll(/~{3,}/g)].map(match => match[0].length + 1)));
+  return `${fence}text\n${content}\n${fence}\n`;
+}
+
 function archiveReceipt(receipt) {
-  const { round, alias, candidateTree, blueprintSha256, requestedModel, content } = receipt;
+  const { round, alias, pass, blueprintSha256, requestedModel, content } = receipt;
   const sha = sha256(content ?? "");
-  const fence = "~".repeat(Math.max(3, ...[...(content ?? "").matchAll(/~{3,}/g)].map(match => match[0].length + 1)));
   const verdict = receipt.score === null ? "No accepted verdict." :
     `Score ${receipt.score} / 10. Mandatory blockers ${receipt.blockers.join(", ") || "none"}.`;
   const response = typeof content !== "string" ? "" :
     `\nVerbatim response (UTF-8 SHA-256 ${sha}, ${Buffer.byteLength(content)} bytes).\n\n` +
-    `${fence}text\n${content}\n${fence}\n`;
+    fenced(content);
   fs.appendFileSync(history, `\n\n## Round ${round} - ${alias}\n\n` +
-    `<!-- publicscope-v6 round=${round} submission=${receipt.submissionSha256} -->\n\n` +
-    `V6 implementation qualification. Candidate tree ${candidateTree}. Blueprint SHA-256 ${blueprintSha256}.\n\n` +
+    `<!-- publicscope-v7 round=${round} submission=${receipt.submissionSha256} -->\n\n` +
+    `V7 architecture pass ${pass}. Blueprint SHA-256 ${blueprintSha256}.\n\n` +
     `Reserved ${receipt.started} for ${requestedModel}. Submission ${receipt.characters} characters, ` +
     `${receipt.bytes} UTF-8 bytes. Request SHA-256 ${receipt.submissionSha256}. Output budget ${responseTokenLimit}.\n\n` +
     `Received ${receipt.finished}. HTTP ${receipt.status ?? "unavailable"}. Response ID ${receipt.id ?? "unavailable"}. ` +
@@ -41,18 +43,15 @@ function archiveReceipt(receipt) {
 async function run() {
   const [roundArg, alias, check, ...extra] = process.argv.slice(2);
   if (!/^\d{2}$/.test(roundArg || "") || (check && check !== "--check") || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <43-46> <opus|grok|neon|deepseek> [--check]");
+    throw new Error("Usage: node scripts/council.mjs <47-54> <opus|grok|neon|deepseek> [--check]");
   }
   const round = Number(roundArg);
-  const planned = v6RoundPlan(round);
+  const planned = v7RoundPlan(round);
   if (alias !== planned.alias) throw new Error(`Round ${round} requires ${planned.alias}.`);
   const body = fs.readFileSync(blueprint, "utf8");
   const blueprintSha256 = sha256(body);
-  const evidence = fs.readFileSync(qualification, "utf8");
-  const candidateTree = execFileSync("git", ["write-tree"], { cwd: root, encoding: "utf8" }).trim();
-  if (!evidence.includes(`Candidate tree ${candidateTree}`) ||
-      !evidence.includes(`Blueprint SHA-256 ${blueprintSha256}`)) throw new Error("The evidence packet is for a different candidate.");
-  const messages = v6Packet(round, body, fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"), evidence);
+  const { pass } = planned;
+  const messages = v7Packet(round, body, fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"));
   const combined = JSON.stringify({
     model: planned.model, max_tokens: responseTokenLimit,
     reasoning: alias === "deepseek" ? { enabled: false } : { effort: "low" },
@@ -61,25 +60,25 @@ async function run() {
   });
   const characters = combined.length;
   const bytes = Buffer.byteLength(combined);
-  if (characters >= v6Council.packetLimit || bytes >= v6Council.packetLimit) {
+  if (characters >= v7Council.packetLimit || bytes >= v7Council.packetLimit) {
     throw new Error("The complete serialized council request exceeds the packet limit.");
   }
   if (check) {
-    console.log(`Round ${round} ${planned.model}, ${characters} chars, ${bytes} B, candidate ${candidateTree}.`);
+    console.log(`Pass ${pass}, Round ${round} ${planned.model}, ${characters} chars, ${bytes} B, blueprint ${blueprintSha256}.`);
     return;
   }
   const archived = fs.readFileSync(history, "utf8");
-  if (!/^## Round 42\b/m.test(archived) || new RegExp(`^## Round ${round}\\b`, "m").test(archived)) {
-    throw new Error("Historical Round 42 is missing or the requested round is already archived.");
+  if (!/^## Round 46\b/m.test(archived) || new RegExp(`^## Round ${round}\\b`, "m").test(archived)) {
+    throw new Error("Historical Round 46 is missing or the requested round is already archived.");
   }
-  for (let prior = v6Council.firstRound; prior < round; prior++) {
+  for (let prior = v7Council.firstRound; prior < round; prior++) {
     if (!fs.existsSync(receiptPath(prior))) throw new Error(`Round ${prior} has no recorded outcome.`);
     const receipt = JSON.parse(fs.readFileSync(receiptPath(prior), "utf8"));
-    if (!archived.includes(`<!-- publicscope-v6 round=${prior} submission=${receipt.submissionSha256} -->`)) {
+    if (!archived.includes(`<!-- publicscope-v7 round=${prior} submission=${receipt.submissionSha256} -->`)) {
       throw new Error(`Round ${prior} has no matching archive entry.`);
     }
-    if (receipt.candidateTree !== candidateTree || receipt.evidenceSha256 !== sha256(evidence)) {
-      throw new Error("Every implementation reviewer must grade the same candidate and evidence.");
+    if ((receipt.pass === pass) !== (receipt.blueprintSha256 === blueprintSha256)) {
+      throw new Error("A pass requires a single blueprint. Pass 2 requires a revised blueprint.");
     }
   }
   if (fs.existsSync(receiptPath(round))) {
@@ -94,14 +93,22 @@ async function run() {
   const key = process.env.OPENROUTER_API_KEY?.trim();
   if (!key) throw new Error("Missing OPENROUTER_API_KEY.");
 
+  const heading = `## V7 architecture Pass ${pass} submission`;
+  const bodyMarker = `<!-- publicscope-v7 pass=${pass} blueprint=${blueprintSha256} -->`;
+  if (archived.includes(heading) && !archived.includes(bodyMarker)) {
+    throw new Error("The archived submission for this pass has a different blueprint.");
+  }
   fs.mkdirSync(journal, { recursive: true });
   const directory = path.join(journal, `round-${round}`);
   // The atomic reservation is the call ledger. Timeout, crash and provider rejection still consume a round.
   fs.mkdirSync(directory);
   const started = new Date().toISOString();
   fs.writeFileSync(path.join(directory, "submission.json"), combined, { flag: "wx" });
-  const receipt = { round, alias, started, requestedModel: planned.model, score: null, blockers: null,
-    characters, bytes, responseTokenLimit, blueprintSha256, candidateTree, evidenceSha256: sha256(evidence),
+  if (!archived.includes(heading)) {
+    fs.appendFileSync(history, `\n\n${heading}\n\n${bodyMarker}\n\n` + fenced(body), "utf8");
+  }
+  const receipt = { round, alias, pass, started, requestedModel: planned.model, score: null, blockers: null,
+    characters, bytes, responseTokenLimit, blueprintSha256,
     content: null, submissionSha256: sha256(combined) };
   try {
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -128,7 +135,7 @@ async function run() {
     } else if (receipt.finishReason !== "stop" || !receipt.content?.trim()) {
       receipt.error = "The review did not complete.";
     } else {
-      const verdict = v6QualificationOf(receipt.content);
+      const verdict = v7QualificationOf(receipt.content);
       if (!verdict) receipt.error = "The response did not satisfy the mandatory-blocker scoring contract.";
       else {
         receipt.score = verdict.score;

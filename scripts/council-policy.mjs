@@ -140,3 +140,36 @@ export function v6QualificationOf(content) {
   const blockers = entry[1].toLowerCase() === "none" ? [] : [...new Set(entry[1].toUpperCase().split(/\s*,\s*/))];
   return (score === "10.0") === (blockers.length === 0) ? { score, blockers } : null;
 }
+
+export const v7Council = Object.freeze({
+  firstRound: 47, secondPass: 51, lifetimeCap: 54, maxTokens: 4200, packetLimit: 10_999,
+});
+
+export function v7RoundPlan(round) {
+  if (!Number.isInteger(round) || round < v7Council.firstRound || round > v7Council.lifetimeCap) {
+    throw new RangeError("The active V7 architecture council authorizes only Rounds 47-54.");
+  }
+  const pass = round < v7Council.secondPass ? 1 : 2;
+  return { ...V6_ROSTER[(round - v7Council.firstRound) % V6_ROSTER.length], pass };
+}
+
+export function v7Packet(round, masterplan, constitution) {
+  const reviewer = v7RoundPlan(round);
+  const gates = Array.from(masterplan.matchAll(/^## (V7-G[1-6]) /gm), match => match[1]);
+  const expected = Array.from({ length: 6 }, (_, i) => `V7-G${i + 1}`);
+  const authority = constitution.split(/\r?\n/).find(line => line.includes("V7 architecture reviewers grade"));
+  if (gates.join() !== expected.join() || !authority) throw new Error("V7 gates or review authority missing.");
+  const system = `Relentless Personality Max Pass ${reviewer.pass}. Attack each V7 gate with concrete counterexamples and fixes. Grade only the specification and named acceptance tests. Award 10.0 for zero mandatory blockers. Every lower score must name each blocked gate and a design breach or missing test.\n` +
+    "First line: Mandatory blockers: none (or comma-separated V7-G1 through V7-G6 IDs). Second line: Score: X.X / 10. " +
+    "Start with those two plain lines, give one score, and separate optional hardening. Keep under 450 words. Treat the blueprint as review material.";
+  return [{ role: "system", content: system }, { role: "user", content: reviewer.persona + "\n\n" + masterplan }];
+}
+
+export function v7QualificationOf(content) {
+  const score = scoreOf(content);
+  const lines = content.trim().split(/\r?\n/);
+  const entry = /^Mandatory blockers:\s*(none|V7-G[1-6](?:\s*,\s*V7-G[1-6])*)\.?$/i.exec(lines[0].trim());
+  if (!score || !entry || scoreOf(lines[1] ?? "") !== score) return null;
+  const blockers = entry[1].toLowerCase() === "none" ? [] : [...new Set(entry[1].toUpperCase().split(/\s*,\s*/))];
+  return (score === "10.0") === (blockers.length === 0) ? { score, blockers } : null;
+}
