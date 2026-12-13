@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, type KeyboardEvent } from "react";
+import { WebIndexLeads } from "./web-index-leads";
 import type { Candidate, DeductiveCase, DeductiveThread, EvidencePin, ExecutiveBriefing, Fact,
-  InvestigativeMove, ResearchPivot } from "./types";
+  IndexLead, InvestigativeMove, ResearchPivot } from "./types";
 
 type Inspect = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
 
@@ -32,8 +33,8 @@ function Citation({ fact, evidence, inspect }: { fact: Fact; evidence?: Fact[]; 
   </button>;
 }
 
-export function Briefing({ briefing, inspect, follow }: {
-  briefing: ExecutiveBriefing; inspect: Inspect; follow: (pivot: ResearchPivot) => void;
+export function Briefing({ briefing, inspect, follow, leads }: {
+  briefing: ExecutiveBriefing; inspect: Inspect; follow: (pivot: ResearchPivot) => void; leads: IndexLead[];
 }) {
   function line(item: ExecutiveBriefing["lines"][number], index: number) {
     const [fact] = item.evidence;
@@ -48,6 +49,7 @@ export function Briefing({ briefing, inspect, follow }: {
       <summary>More cited observations ({briefing.lines.length - 6})</summary>
       <ul className="briefing-lines">{briefing.lines.slice(6).map(line)}</ul>
     </details>}
+    <WebIndexLeads leads={leads} expanded />
     {!!briefing.follow_ups.length && <div className="briefing-follow">
       <h3>Follow-up questions</h3>
       {briefing.follow_ups.map(pivot => <div className="briefing-pivot" key={pivot.label}>

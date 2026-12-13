@@ -70,6 +70,7 @@ test("analyst ranking, one-click pivot and interactive contrast", async ({ page 
 
 test("last name, full name and duplicate citations use the unified query form", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("radio", { name: "Offline fixtures" }).check();
   await page.getByRole("textbox", { name: "Last name" }).fill("Marshlark");
   await page.getByRole("textbox", { name: "City", exact: true }).fill("Boca Raton, FL");
   await page.getByRole("button", { name: "Search records" }).click();
@@ -97,6 +98,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
   test(`deductive board, conflicts and cited timeline at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/");
+    await page.getByRole("radio", { name: "Offline fixtures" }).check();
     await page.getByRole("textbox", { name: "First name", exact: true }).fill("Cora");
     await page.getByRole("textbox", { name: "Last name", exact: true }).fill("Meridian");
     await page.getByRole("textbox", { name: "City", exact: true }).fill("Lakeland");
@@ -264,6 +266,7 @@ test("sparse routes reject cross-origin POSTs and explain unsupported geography"
     data: { first_name: "Bob", city: "Boca Raton" } });
   expect(denied.status()).toBe(403);
   await page.goto("/");
+  await page.getByRole("radio", { name: "Offline fixtures" }).check();
   await page.getByRole("textbox", { name: "First name", exact: true }).fill("Alex");
   await page.getByRole("textbox", { name: "City", exact: true }).fill("Unknown City");
   await page.getByRole("button", { name: "Search records" }).click();
@@ -359,6 +362,7 @@ test("exports Markdown and JSON and reports unavailable sources", async ({ page 
 
 test("solid surfaces, live disclosure and loopback request validation", async ({ page, request }) => {
   await page.goto("/");
+  await expect(page.getByRole("radio", { name: "Live public registries + open web", exact: true })).toBeChecked();
   const control = page.getByRole("button", { name: "Solid surfaces" });
   await control.click();
   await expect(control).toHaveAttribute("aria-pressed", "true");
@@ -390,6 +394,8 @@ test("keyboard search, accessibility scans, and reduced transparency", async ({ 
   await expect(page.getByRole("textbox", { name: "Ask or Search Anything" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
+  await page.getByRole("radio", { name: "Offline fixtures" }).check();
+  await field.focus();
   await page.keyboard.type("Bob");
   await page.getByRole("textbox", { name: "City", exact: true }).fill("Boca Raton");
   await page.keyboard.press("Enter");
@@ -433,6 +439,39 @@ test("blocked APIs and official portal links are distinct from an empty live res
   await expect(page.getByRole("link", { name: "Florida Sunbiz" })).toHaveAttribute("href", /^https:\/\/search\.sunbiz\.org\//);
 });
 
+test("live index previews keep their citation in the briefing, card and graph panel", async ({ page }) => {
+  await page.route("**/api/search-stream", route => route.fulfill({
+    contentType: "text/event-stream",
+    body: "event: result\ndata: " + JSON.stringify({
+      id: "index-preview-replay", mode: "live", coverage: [],
+      candidates: [{ id: "sample", name: "Example Person", confidence: 20, records: 1, status: "provisional",
+        facts: [], factors: [], handles: [], graph: [] }],
+      briefing: { lines: [], follow_ups: [] },
+      leads: [{ url: "https://publisher.example/news/item", title: "Publisher headline", snippet: "Publisher preview.",
+        source: { provider: "Search index", url: "https://index.example/results", retrieved_at: "2026-12-08T00:00:00Z" } }],
+    }) + "\n\n",
+  }));
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "First name", exact: true }).fill("Example");
+  await page.getByRole("textbox", { name: "City", exact: true }).fill("Boynton Beach");
+  await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();
+  await page.getByRole("button", { name: "Preview live search" }).click();
+  await page.getByRole("button", { name: "Start live discovery" }).click();
+  const card = page.getByRole("article", { name: "Example Person" });
+  const briefing = page.getByRole("region", { name: "AI Executive Intelligence Briefing" });
+  await card.getByText("Live web leads for this search (1)").click();
+  const cardLead = card.locator(":scope > details.index-shortcuts");
+  await card.getByRole("tab", { name: "Connect the Dots" }).click();
+  const graph = card.getByRole("tabpanel", { name: "Connect the Dots" });
+  await graph.getByText("Live web leads for this search (1)").click();
+  for (const panel of [briefing, cardLead, graph]) {
+    await expect(panel.getByRole("link", { name: "Publisher headline" })).toHaveAttribute("href", "https://publisher.example/news/item");
+    await expect(panel.getByRole("link", { name: "Search index" })).toHaveAttribute("href", "https://index.example/results");
+    await expect(panel.getByText("Publisher preview.")).toBeVisible();
+    await expect(panel.locator("time").first()).toHaveText("2026-12-08 00:00:00 UTC");
+  }
+});
+
 test("handle-only search shows distinct public accounts and manual social links", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   const thirdParty: string[] = [];
@@ -440,6 +479,7 @@ test("handle-only search shows distinct public accounts and manual social links"
     if (!request.url().startsWith("http://127.0.0.1:4319/")) thirdParty.push(request.url());
   });
   await page.goto("/");
+  await page.getByRole("radio", { name: "Offline fixtures" }).check();
   await page.getByRole("textbox", { name: "@Username / Social Handle" }).fill("@publicscope-example");
   await page.getByRole("button", { name: "Search records" }).click();
   await page.getByRole("button", { name: "Search DEV Community" }).click();
@@ -532,6 +572,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
       if (!request.url().startsWith("http://127.0.0.1:4319/")) outbound.push(request.url());
     });
     await page.goto("/");
+    await page.getByRole("radio", { name: "Offline fixtures" }).check();
     await expect(page.getByText("Built-In AI Strategist Active — Add OPENAI_API_KEY anytime for live GPT-6.1 Terra synthesis")).toBeVisible();
     const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
     await command.fill(width === 320 ? "Boynton" : "Alex in Boynton");
@@ -582,6 +623,7 @@ test("provider status distinguishes configuration from a successful OpenAI respo
     await route.fulfill({ response, json: plan });
   });
   await page.goto("/");
+  await page.getByRole("radio", { name: "Offline fixtures" }).check();
   await page.getByRole("combobox", { name: "AI Analyst Mode" }).selectOption("auto");
   await expect(page.getByText("OpenAI GPT-6.1 Terra configured")).toBeVisible();
   const command = page.getByRole("textbox", { name: "Ask or Search Anything" });

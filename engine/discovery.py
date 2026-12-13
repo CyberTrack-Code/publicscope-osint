@@ -23,10 +23,10 @@ from .geography import VERSION as GEOGRAPHY_VERSION, Place, locality
 from .models import (DEVELOPER_PROVIDERS, DISCOVERY_POLICY, NICKNAME_VERSION, Coverage, EvidenceField, IndexLead, Observation, Record,
                      ResearchPivot, ResearchPlan, Search, SearchResult, SmartSearch, Source, SparseSearch, folded)
 from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, DiscoveryBatch, batch,
-                         county_parcels, courtlistener, devto, github, smart_npi,
+                         brave_policy, county_parcels, courtlistener, devto, github, live_news, smart_npi,
                          edgar, gravatar, npi, orange_parcels, orcid, palm_beach_situs,
                          smart_dbpr, smart_dbpr_extracts, smart_fec, smart_parcels,
-                         sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
+                         sparse_brave, sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
 from .resolve import discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
 from .record_policy import public_record
 from .storage import Storage
@@ -218,7 +218,6 @@ class Discovery:
             "fec": "H1 given name, state and ZIP when evaluation is enabled", "sec": "H2 public CIK and filing ID",
             "github": "H2 reported full name; H3 explicit public handle", "orcid": "H2 reported name; H3 explicit ORCID iD",
             "court": "H2 reported full name in the civil case-name filter", "dev": "H3 explicit public handle",
-            "brave": "H2 reported full name and city if provider authorization is enabled",
         }
         if isinstance(query, SmartSearch):
             permissions.update(parcel="Parcel situs and bounded tax-roll owner / keyword filters",
@@ -226,7 +225,6 @@ class Discovery:
                                fec="Entered contributor name, state, city and ZIP; local display only",
                                sec="Issuer keyword or full name, followed by bounded public filings",
                                github="Entered handle or full name; bounded publisher profile lookups",
-                               brave="Entered name or handle and city, if explicitly authorized",
                                wikipedia="Entered name or handle", wikidata="Entered name or handle",
                                gravatar="Entered handle", npi="Entered given name, surname and state")
             if place.fips == "12095" and query.keyword and not (query.given or query.surname or query.handle):
@@ -241,15 +239,18 @@ class Discovery:
                 wikipedia="Entered name, keyword or handle, or a full name from an admitted public record",
                 dev="Entered handle or a publisher-specific handle from an admitted record",
                 court="Civil docket captions for the entered subject or an admitted full name",
-                brave="Entered subject and city if explicitly authorized for transient display",
             )
             if place.fips in COUNTY_LAYERS:
                 permissions[COUNTY_LAYERS[place.fips].provider] = "Locality, name or keyword, and admitted parcel IDs"
             if query.handle_provider:
                 permissions = {query.handle_provider: "Exact public identifier from the selected publisher"}
         selected = getattr(query, "handle_provider", "")
+        if isinstance(query, SmartSearch) and not selected and place.name and self._index_subject(query):
+            permissions["gdelt"] = "Entered subject and city for published news coverage"
+            if brave_policy(now) == "ok":
+                permissions["brave"] = "Entered subject and city for authorized transient index display"
         permissions = {key: value for key, value in permissions.items()
-                       if key != "brave" and (key not in DEVELOPER_PROVIDERS or key == selected)
+                       if (key not in DEVELOPER_PROVIDERS or key == selected)
                        and (place.fips or key != "parcel")}
         return {"id": run.id, "variants": query.variants(), "city": place.name, "county": place.county, "state": place.state,
                 "county_fips": place.fips, "zip_code": place.zip_code, "geography": GEOGRAPHY_VERSION,
@@ -310,7 +311,7 @@ class Discovery:
         counts = Counter()
         for job in jobs:
             selected = getattr(run.query, "handle_provider", "")
-            if job.provider == "brave" or (selected and selected != job.provider) or (
+            if (selected and selected != job.provider) or (
                     job.provider in DEVELOPER_PROVIDERS and not selected
                     and (isinstance(run.query, SmartSearch) or run.query.mode == "live")):
                 continue
@@ -400,6 +401,10 @@ class Discovery:
                 Job("dbpr", lambda: sparse_dbpr(self.client, run.place, variants)),
                 Job("fec", lambda: sparse_fec(self.client, run.place, variants))]
 
+    @staticmethod
+    def _index_subject(query: SmartSearch):
+        return query.person or query.given or query.surname or query.keyword or query.handle
+
     def _smart_jobs(self, run):
         query, place = run.query, run.place
         if query.handle_provider:
@@ -423,8 +428,15 @@ class Discovery:
                             smart_dbpr(self.client, query, place, filename, specialty)))
         jobs.append(Job("fec", lambda: smart_fec(self.client, query, place)))
         jobs.append(Job("npi", lambda: smart_npi(self.client, query, place)))
+        if subject := self._index_subject(query):
+            if place.name:
+                jobs.insert(0, Job("gdelt", lambda: live_news(self.client, subject, place.name)))
+                if brave_policy(run.as_of) == "ok":
+                    jobs.insert(1, Job("brave", lambda: sparse_brave(self.client, subject, place.name, run.as_of, hop=1)))
         if query.keyword:
             jobs.append(self._direct_job(query, "sec"))
+        elif run.research and query.person:
+            jobs.extend(self._direct_job(query, provider) for provider in ("sec", "court"))
         return jobs
 
     def _research_jobs(self, run):
@@ -441,7 +453,7 @@ class Discovery:
                   "Corporations": strategist.BUSINESS, "Campaign finance": strategist.FINANCE, "Open indexes": strategist.PROFILES}
         priorities = {angle: index for index, angle in enumerate(run.research.angles)}
         def priority(job):
-            angle = {"brave": strategist.WEB, "court": strategist.DOCKETS}.get(job.provider,
+            angle = {"brave": strategist.WEB, "gdelt": strategist.WEB, "court": strategist.DOCKETS}.get(job.provider,
                          angles[DISCOVERY_SOURCES[job.provider][1]])
             return priorities.get(angle, len(priorities))
         return sorted(jobs, key=priority)
@@ -725,7 +737,6 @@ class Discovery:
                 parents = self._h3_frontier(candidates, seed_order)
                 h3 = self.replay.jobs(run, fixture, 3, {row.record.key for row in parents}) if offline else self._expand_jobs(parents)
                 self._admit(candidates, await self._phase(run, 3, h3), run.duplicates)
-            run.leads.clear()
             run.stage = "Resolve"
             run.progress_event()
             cards = await asyncio.to_thread(sparse_cards, run.query, run.place, list(candidates.values()),

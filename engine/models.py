@@ -544,6 +544,8 @@ class ExecutiveBriefing(BaseModel):
 
 class IndexLead(BaseModel):
     url: str
+    title: str = Field(default="", max_length=240)
+    snippet: str = Field(default="", max_length=400)
     source: Source
     provenance: Provenance
 

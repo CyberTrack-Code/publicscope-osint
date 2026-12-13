@@ -11,16 +11,17 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from html import unescape
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree
 
 from pydantic import ValidationError
 
-from .geography import CLERK_DIRECTORY, CLERK_PORTALS, DATA, DOR_COUNTIES, Place, county_key
+from .geography import CLERK_DIRECTORY, CLERK_PORTALS, DATA, DOR_COUNTIES, Place, county_key, place_key
 from .models import (COUNTY_NUMBERS, DEVELOPER_PROVIDERS, DISCOVERY_POLICY, Coverage, EvidenceField, IndexLead, Observation,
                      Provenance, Record, Search, SmartSearch, Source, folded, normalized, public_url)
-from .record_policy import public_record
+from .record_policy import allowed_value, public_record
 from .resolve import NICKNAMES, county_name, middle_conflicts, name_similarity, parts, smart_criteria
 from .storage import Storage
 from .transport import DISPATCH, Page, RegistryClient, UpstreamBlocked, UpstreamCapped, UpstreamError, UpstreamNotFound
@@ -33,6 +34,8 @@ POLK_PARCEL = "https://gis.polkfl.gov/hosting/rest/services/Accela/APO_Layer_Map
 PINELLAS_PARCEL = "https://egisportal.pinellas.gov/portalagsfed/rest/services/Accela/AccelaMobile/MapServer/2"
 PALM_BEACH_PARCEL = "https://gis.pbcgov.org/hosting/rest/services/Parcels/PARCELS_DETAILS/MapServer/14"
 PALM_BEACH_SITUS = "https://gis.pbcgov.org/hosting/rest/services/Parcels/PARCEL_Data/MapServer/7"
+HILLSBOROUGH_PARCEL = "https://gisdextweb1.hillsboroughcounty.org/arcgis/rest/services/Accela_GIS/MapServer/1"
+VOLUSIA_PARCEL = "https://maps5.vcgov.org/arcgis/rest/services/MarketAreaMap/MapServer/6"
 CMS = "https://npiregistry.cms.hhs.gov"
 FL_ELECTIONS = "https://dos.elections.myflorida.com"
 GITHUB = "https://api.github.com"
@@ -40,6 +43,7 @@ DBPR = "https://www2.myfloridalicense.com"
 OPEN_FEC = "https://api.open.fec.gov/v1/schedules/schedule_a/"
 ORCID = "https://pub.orcid.org/v3.0/expanded-search"
 COURTLISTENER = "https://www.courtlistener.com"
+GDELT = "https://api.gdeltproject.org/api/v2/doc/doc"
 MAX_ROWS = 12
 
 CORPORATIONS = "Corporations"
@@ -107,19 +111,27 @@ def source(provider: str, page: Page, *, url=None, kind="official", record_id=""
 
 async def edgar(client: RegistryClient, query: Search) -> list[Record]:
     # Form 3/4/5 reporting-owner names can be used as identity evidence. Issuer keyword is an explicit scope.
-    index_page = await client.get("https://www.sec.gov/files/company_tickers.json")
-    ticker_index = index_page.json()
     keyword = normalized(query.keyword)
     if not keyword:
         return []
-    companies = [item for item in ticker_index.values() if isinstance(item, dict)]
-    exact = [item for item in companies
-             if keyword in (normalized(text(item.get("ticker"))), normalized(text(item.get("title"))))]
-    companies = exact or [item for item in companies if len(keyword) >= 3 and
-                          f" {keyword} " in f" {normalized(text(item.get('title')))} "]
-    if not companies:
-        return []
-    cik = str(companies[0].get("cik_str", "")).zfill(10)
+    index_page, ticker = None, ""
+    if match := re.fullmatch(r"cik ([0-9]{1,10})", keyword):
+        cik = match[1].zfill(10)
+    else:
+        index_page = await client.get("https://www.sec.gov/files/company_tickers.json")
+        companies = [item for item in index_page.json().values() if isinstance(item, dict)]
+        if not companies:
+            raise UpstreamError("EDGAR returned an unrecognized issuer index.")
+        exact = [item for item in companies
+                 if keyword in (normalized(text(item.get("ticker"))), normalized(text(item.get("title"))))]
+        companies = exact or [item for item in companies if len(keyword) >= 3 and
+                              f" {keyword} " in f" {normalized(text(item.get('title')))} "]
+        if not companies:
+            return []
+        if len(companies) != 1:
+            raise UpstreamError("EDGAR lists multiple matching issuers. Enter an exact ticker or CIK.")
+        cik = str(companies[0].get("cik_str", "")).zfill(10)
+        ticker = text(companies[0].get("ticker"))
     if not re.fullmatch(r"0*[1-9][0-9]*", cik) or len(cik) != 10:
         raise UpstreamError("EDGAR returned an invalid issuer identifier.")
     if query.full_name:
@@ -131,7 +143,6 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
         raise UpstreamError("EDGAR returned an unrecognized issuer submission.")
     recent = (data.get("filings") or {}).get("recent") or {}
     reports = []
-    ticker = text(companies[0].get("ticker"))
     for accession, form, date, document in zip(*(recent.get(key, [])[:5] for key in
             ("accessionNumber", "form", "filingDate", "primaryDocument"))):
         if not re.fullmatch(r"[0-9]{10}-[0-9]{2}-[0-9]{6}", str(accession)):
@@ -142,7 +153,7 @@ async def edgar(client: RegistryClient, query: Search) -> list[Record]:
                                                ("Primary document as filed", document), ("Issuer ticker", ticker)])
         reports.append(Record(key=f"edgar:{accession}", name=issuer, subject_kind="organization", stable_id=cik, fields=public_fields,
                               source=source("SEC EDGAR", page, url=url, record_id=accession),
-                              field_sources={"Issuer ticker": source("SEC EDGAR", index_page)}))
+                              field_sources={"Issuer ticker": source("SEC EDGAR", index_page)} if ticker and index_page else {}))
     return reports
 
 
@@ -270,7 +281,7 @@ async def parcels(client: RegistryClient, query: Search) -> list[Record]:
     return parse_parcels(page, query)
 
 
-def parse_npi(page: Page, query: Search) -> list[Record]:
+def parse_npi(page: Page, query: Search, place: Place | None = None) -> list[Record]:
     data = page.json()
     if data.get("Errors"):
         raise UpstreamError("CMS rejected the search parameters.")
@@ -284,7 +295,15 @@ def parse_npi(page: Page, query: Search) -> list[Record]:
         if not re.fullmatch(r"\d{10}", number) or (not isinstance(query, SmartSearch) and not matching(query, name)):
             continue
         addresses = objects(row.get("addresses") or [])
-        practice = next((item for item in addresses if item.get("address_purpose") == "LOCATION"), {})
+        practice = next((item for item in addresses if item.get("address_purpose") == "LOCATION"
+                         and (not place or (
+                             (not place.name or place_key(text(item.get("city"))) == place_key(place.name))
+                             and (not place.state or text(item.get("state")).upper() == place.state)
+                             and (not place.zip_code or text(item.get("postal_code")).startswith(place.zip_code))
+                         ))), None)
+        if place and practice is None:
+            continue
+        practice = practice or {}
         address = " ".join(filter(None, (text(practice.get("address_1")), text(practice.get("address_2")))))
         specialties = []
         for taxonomy in objects(row.get("taxonomies") or []):
@@ -310,27 +329,32 @@ def parse_npi(page: Page, query: Search) -> list[Record]:
 
 async def npi(client: RegistryClient, query: Search) -> list[Record]:
     first, last = names(query)
-    page = await client.get(f"{CMS}/api/", params={
-        "version": "2.1", "enumeration_type": "NPI-1", "first_name": NICKNAMES.get(first.casefold(), first),
-        "last_name": last, "use_first_name_alias": "True", "state": query.state, "limit": MAX_ROWS,
-    })
+    params = npi_params(first, last, query.city, query.state, query.zip_code)
+    page = await client.get(f"{CMS}/api/", params=params)
     return parse_npi(page, query)
+
+
+def npi_params(first, last, city, state, zip_code, *, aliases=True):
+    params = {"version": "2.1", "enumeration_type": "NPI-1", "limit": MAX_ROWS}
+    if first:
+        params.update(first_name=first, use_first_name_alias=str(aliases))
+    params.update({key: value for key, value in (("last_name", last), ("city", city), ("state", state),
+                                                ("postal_code", zip_code)) if value})
+    return params
 
 
 async def smart_npi(client, query: SmartSearch, place: Place):
     if not (query.given or query.surname or re.fullmatch(r"[0-9]{10}", query.keyword)):
         return DiscoveryBatch(status="skipped", detail="Use a name or a ten-digit provider identifier.")
-    params = {"version": "2.1", "enumeration_type": "NPI-1",
-              "use_first_name_alias": "False" if query.excluded_aliases else "True", "limit": MAX_ROWS}
+    params = npi_params(query.given, query.surname, place.name, place.state, place.zip_code,
+                        aliases=not query.excluded_aliases)
     if re.fullmatch(r"[0-9]{10}", query.keyword):
         params["number"] = query.keyword
-    params.update({field: value for field, value in (
-        ("first_name", query.given), ("last_name", query.surname), ("city", place.name),
-        ("state", place.state), ("postal_code", place.zip_code),
-    ) if value})
-    rows = parse_npi(await client.get(f"{CMS}/api/", params=params), query)
+    page = await client.get(f"{CMS}/api/", params=params)
+    rows = parse_npi(page, query, place)
     return batch([Observation(row, "practice", 1, row.key) for row in rows
-                  if smart_criteria(query, row) and place.match(row, role="practice")], capped=len(rows) == MAX_ROWS)
+                  if smart_criteria(query, row) and place.match(row, role="practice")],
+                 capped=len(page.json()["results"]) >= MAX_ROWS)
 
 
 def parse_dbpr(page: Page, query: Search, specialty: str) -> list[Record]:
@@ -759,6 +783,8 @@ DISCOVERY_SOURCES = {
     "polk-parcel": ("Polk County Property GIS", PROPERTY, POLK_PARCEL),
     "pinellas-parcel": ("Pinellas County Property GIS", PROPERTY, PINELLAS_PARCEL),
     "palm-beach-parcel": ("Palm Beach County Property Appraiser", PROPERTY, PALM_BEACH_PARCEL),
+    "hillsborough-parcel": ("Hillsborough County Property GIS", PROPERTY, HILLSBOROUGH_PARCEL),
+    "volusia-parcel": ("Volusia County Property GIS", PROPERTY, VOLUSIA_PARCEL),
     "dbpr": ("Florida DBPR", LICENSES, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"),
     "fec": ("Federal Election Commission", FINANCE, "https://www.fec.gov/data/receipts/individual-contributions/"),
     "sec": ("SEC EDGAR", CORPORATIONS, "https://www.sec.gov/edgar/search/"),
@@ -770,6 +796,7 @@ DISCOVERY_SOURCES = {
     "orcid": ("ORCID", INDEXES, "https://orcid.org/orcid-search/search"),
     "court": ("CourtListener", INDEXES, "https://www.courtlistener.com/recap/"),
     "brave": ("Brave Search", INDEXES, "https://brave.com/search/api/"),
+    "gdelt": ("GDELT Project news index", INDEXES, "https://www.gdeltproject.org/"),
     "index": ("Public web search", INDEXES, "https://duckduckgo.com/"),
     "npi": ("CMS NPI Registry", LICENSES, CMS + "/search"),
     "sunbiz": ("Florida Sunbiz", CORPORATIONS, SUNBIZ + "/Inquiry/CorporationSearch/ByName"),
@@ -972,13 +999,18 @@ async def sparse_edgar(client: RegistryClient, query: Search) -> list[Record]:
         raise UpstreamError("SEC returned an unrecognized CIK list.")
     want = parts(query.full_name)
     found = set()
-    for line in page.body.decode("latin-1").splitlines():
+    valid = 0
+    for line in io.StringIO(page.body.decode("latin-1")):
+        line = line.rstrip("\r\n")
         match = re.fullmatch(r"(.+):([0-9]{10}):", line)
         if not match:
             continue
+        valid += 1
         candidate = person_name(match[1], surname_leads=True)
         if candidate and parts(candidate) == want:
             found.add(match[2])
+    if not valid:
+        raise UpstreamError("SEC returned an unrecognized CIK list.")
     if len(found) > 1:
         raise UpstreamError("SEC lists multiple exact CIKs; use the official lookup to disambiguate.")
     return await edgar_ownership(client, query, next(iter(found)), limit=1) if found else []
@@ -1119,6 +1151,8 @@ def pinellas_fields(*names):
 
 
 COUNTY_LAYERS = {
+    "12057": CountyLayer("hillsborough-parcel", "PIN", ("OWNER",), ("ADDR_1", "ADDR_2", "CITY", "STATE", "ZIP"),
+                         ("SITE_ADDR",), "SITE_CITY", "SITE_ZIP", protected="acc_Protect"),
     "12099": CountyLayer("palm-beach-parcel", "PARID", ("OWNER_NAME1", "OWNER_NAME2"),
                          ("PADDR1", "PADDR2", "PADDR3", "CITYNAME", "STATE", "ZIP1"),
                          ("SITE_ADDR_STR",), "MUNICIPALITY", "", protected="CONFID_FLG"),
@@ -1133,6 +1167,9 @@ COUNTY_LAYERS = {
                          pinellas_fields("OWNADD_1", "OWNADD_2", "OWNCITY", "OWNSTATE", "OWNZIP"),
                          pinellas_fields("SITE_NUM", "SITE_ST"), *pinellas_fields("SITE_CITY", "SITE_ZIP"),
                          object_id="PGIS.PGIS.Parcels.OBJECTID", street_search=pinellas_fields("SITE_ST")[0]),
+    "12127": CountyLayer("volusia-parcel", "PARID", ("OWNER1", "OWNER2"),
+                         ("MAILADDR1", "MAILADDR2", "MAILADDR3", "MAILCITY", "MAILSTATE", "MAILZIP"),
+                         ("ADDRFULL",), "CITYNAME", "ZIP1"),
 }
 
 
@@ -1287,10 +1324,14 @@ def parse_smart_dbpr(page: Page, query: SmartSearch, place: Place, specialty: st
     dataset = csv.reader(io.StringIO(page.body.decode("windows-1252", errors="replace")))
     records = []
     valid_rows = 0
+    locality_key = place_key(place.name)
     for line, row in enumerate(dataset, 1):
         if not row or len(row) < 18 or not row[0].strip().isdecimal():
             continue
         valid_rows += 1
+        city, state = text(row[8]), text(row[9]).upper()
+        if (place.state and place.state != state) or (locality_key and place_key(city) != locality_key):
+            continue
         reported, dba = text(row[2]), text(row[3])
         individual = person_name(reported)
         name = individual or (reported if query.keyword or place.name or place.zip_code else "")
@@ -1298,7 +1339,7 @@ def parse_smart_dbpr(page: Page, query: SmartSearch, place: Place, specialty: st
         if not name or not number:
             continue
         record = Record(key=f"dbpr:{row[0]}:{number}", source=source("Florida DBPR", page, record_id=number), name=name,
-                        reported_name=reported, city=text(row[8]), state=text(row[9]).upper(),
+                        reported_name=reported, city=city, state=state,
                         subject_kind="person" if individual else "organization",
                         zip_code=text(row[10]), address_kind="mailing", stable_id=f"{row[0]}:{number}",
                         address=safe_street(" ".join(filter(None, map(text, row[5:8])))),
@@ -1355,6 +1396,43 @@ async def smart_fec(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
 BRAVE = "https://api.search.brave.com/res/v1/web/search"
 
 
+def index_text(value, limit):
+    value = text(re.sub(r"<[^>]*>", " ", unescape(value)), limit) if isinstance(value, str) else ""
+    return value if allowed_value(value) else ""
+
+
+def index_batch(page, rows, provider, locator, *, hop, limit, snippet_field="", show_title=True):
+    if not isinstance(rows, list):
+        raise UpstreamError("The index response did not contain the expected result list.")
+    leads = {}
+    for i, row in enumerate(rows[:limit]):
+        if not isinstance(row, dict):
+            continue
+        url = optional_url(row.get("url"))
+        title = index_text(row.get("title"), 240) if show_title else ""
+        if url and url not in leads:
+            leads[url] = IndexLead(
+                url=url, title=title, snippet=index_text(row.get(snippet_field), 400) if snippet_field else "",
+                source=source(provider, page, kind="open index").model_copy(update={"retrieval_url": page.url}),
+                provenance=Provenance(hop=hop, locator=f"{locator}[{i}]", policy=DISCOVERY_POLICY,
+                                      lineage=page.sha256, status="live", export=False),
+            )
+    return DiscoveryBatch(status="capped" if len(rows) >= limit else "ok" if leads else "empty",
+                          detail="Live publisher index leads for operator review.", leads=tuple(leads.values()))
+
+
+def index_terms(*values):
+    return " ".join('"' + value.replace('"', "") + '"' for value in values if value)
+
+
+async def live_news(client, subject, city, *, hop=1):
+    if not (subject and city):
+        return DiscoveryBatch(status="skipped", detail="Enter a subject and city for the news index.")
+    page = await client.get(GDELT, params={"query": index_terms(subject, city), "mode": "artlist",
+                                         "format": "json", "maxrecords": 5, "timespan": "3months"})
+    return index_batch(page, page.json().get("articles"), "GDELT Project", "articles", hop=hop, limit=5)
+
+
 def brave_policy(now: datetime) -> str:
     """An opt-in requires a recorded provider authorization, free plan and explicit transient display rights."""
     raw = os.getenv("PUBLICSCOPE_BRAVE_AUTHORIZATION", "")
@@ -1378,7 +1456,7 @@ async def sparse_brave(client, name, city, now, *, hop=2, site=""):
         status = brave_policy(datetime.now(timezone.utc))
     if status != "ok":
         return DiscoveryBatch(status=status, detail="Operator-opened searches are available. A key alone grants no permission.")
-    terms = " ".join('"' + value.replace('"', '') + '"' for value in (name, city) if value)
+    terms = index_terms(name, city)
     if not terms:
         return DiscoveryBatch(status="skipped", detail="Enter a subject or locality for the index.")
     if site in {"wlrn.org", "wusf.org"}:
@@ -1386,10 +1464,11 @@ async def sparse_brave(client, name, city, now, *, hop=2, site=""):
     page = await client.get(BRAVE, params={"q": terms, "count": 5, "result_filter": "web"},
                             headers={"X-Subscription-Token": os.environ["BRAVE_SEARCH_API_KEY"]},
                             permit=lambda: brave_policy(datetime.now(timezone.utc)) == "ok")
-    results = (page.json().get("web") or {}).get("results")
-    lead_source = source("Brave Search", page, kind="open index").model_copy(update={"retrieval_url": page.url})
-    leads = tuple(IndexLead(url=url, source=lead_source,
-                            provenance=Provenance(hop=hop, locator=f"web.results[{i}].url", policy=DISCOVERY_POLICY,
-                                                  lineage=page.sha256, status="live", export=False))
-                  for i, row in enumerate(objects(results, limit=5)) if (url := optional_url(row.get("url"))))
-    return DiscoveryBatch(status="ok" if leads else "empty", detail="Transient index links; absent from SQLite and dossiers.", leads=leads)
+    data = page.json()
+    if data.get("type") != "search" and "web" not in data:
+        raise UpstreamError("Brave returned an unrecognized search response.")
+    results = (data.get("web") or {}).get("results", [])
+    # Existing permits cover links. Display provider text only with explicit rights for all three fields.
+    display_text = json.loads(os.environ.get("PUBLICSCOPE_BRAVE_AUTHORIZATION", "{}")).get("fields") == "title-url-snippet"
+    return index_batch(page, results, "Brave Search", "web.results", hop=hop, limit=5,
+                       snippet_field="description" if display_text else "", show_title=display_text)

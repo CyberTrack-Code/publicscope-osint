@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } fro
 import { indexShortcuts, socialLinks } from "./social-links.mjs";
 import { EvidenceBoard } from "./evidence-board";
 import { SocialInvestigation } from "./social-investigation";
-import type { Candidate, Fact, GraphEdge } from "./types";
+import { WebIndexLeads } from "./web-index-leads";
+import type { Candidate, Fact, GraphEdge, IndexLead } from "./types";
 
 type Inspector = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
 type SearchContext = { handle: string; full_name: string; city: string; state: string };
@@ -55,12 +56,13 @@ function graphLabel(edge: GraphEdge) {
   return `${edge.label}: ${edge.target}`;
 }
 
-function RelationshipGraph({ candidate, inspect }: { candidate: Candidate; inspect: Inspector }) {
+function RelationshipGraph({ candidate, inspect, leads }: { candidate: Candidate; inspect: Inspector; leads: IndexLead[] }) {
   const edges = candidate.graph || [];
   const preview = edges.slice(0, 9);
   const height = Math.max(85, 19 + preview.length * 42);
   return <div className="dossier-panel">
     <h4>Connect the Dots</h4>
+    <WebIndexLeads leads={leads} />
     {edges.length === 0 ? <p className="candidate-note">This candidate has no source-supported relationships.</p> : <>
       <p className="candidate-note">Select an edge to inspect its reporting record.</p>
       <svg className="relationship-svg" viewBox={`0 0 420 ${height}`} role="group" aria-label="Source-cited relationship graph">
@@ -217,8 +219,8 @@ function ReferencePhoto({ candidate, inspect }: { candidate: Candidate; inspect:
   </div>;
 }
 
-export function DossierTools({ candidate, context, inspect }: {
-  candidate: Candidate; context: SearchContext; inspect: Inspector;
+export function DossierTools({ candidate, context, inspect, leads }: {
+  candidate: Candidate; context: SearchContext; inspect: Inspector; leads: IndexLead[];
 }) {
   const [tab, setTab] = useState<Tab>();
   const base = `dossier-${candidate.id}`;
@@ -241,7 +243,7 @@ export function DossierTools({ candidate, context, inspect }: {
     {tabs.map((label, index) => <section key={label} role="tabpanel" hidden={tab !== label}
       id={`${base}-panel-${index}`} aria-labelledby={`${base}-tab-${index}`}>
       {tab === label && (index === 0 ? <SocialPresence candidate={candidate} context={context} inspect={inspect} /> :
-        index === 1 ? <RelationshipGraph candidate={candidate} inspect={inspect} /> :
+        index === 1 ? <RelationshipGraph candidate={candidate} inspect={inspect} leads={leads} /> :
         index === 2 ? <EvidenceBoard candidate={candidate} inspect={inspect} /> : <ReferencePhoto candidate={candidate} inspect={inspect} />)}
       {tab === label && (index === 1 || index === 2) &&
         <SocialInvestigation candidate={candidate} handle={context.handle} city={context.city ||

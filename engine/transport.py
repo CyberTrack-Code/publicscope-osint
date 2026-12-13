@@ -24,8 +24,9 @@ from httpcore._backends.auto import AutoBackend
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/6.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
-SEC_USER_AGENT = AGENT + "/6.0"
+USER_AGENT = AGENT + "/8.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+SEC_USER_AGENT = AGENT + "/8.0"
+SEC_CONTACT = "publicscope-osint@users.noreply.github.com"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
 HOSTS = frozenset({
     *SEC_HOSTS, "services9.arcgis.com",
@@ -34,7 +35,7 @@ HOSTS = frozenset({
     "en.wikipedia.org", "www.wikidata.org", "avatars.githubusercontent.com",
     "gravatar.com", "secure.gravatar.com", "www.gravatar.com",
     "api.search.brave.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov", "egisportal.pinellas.gov",
-    "gis.pbcgov.org",
+    "gis.pbcgov.org", "api.gdeltproject.org", "gisdextweb1.hillsboroughcounty.org", "maps5.vcgov.org",
 })
 ROUTES = {
     "www.sec.gov": r"/(?:files/company_tickers\.json|Archives/edgar/cik-lookup-data\.txt|Archives/edgar/data/[0-9]+/[0-9]{18}/[A-Za-z0-9_.-]+\.xml)",
@@ -45,7 +46,10 @@ ROUTES = {
     "gis.polkfl.gov": r"/hosting/rest/services/Accela/APO_Layer_Map/MapServer/7/query",
     "egisportal.pinellas.gov": r"/portalagsfed/rest/services/Accela/AccelaMobile/MapServer/2/query",
     "gis.pbcgov.org": r"/hosting/rest/services/Parcels/(?:PARCELS_DETAILS/MapServer/14|PARCEL_Data/MapServer/7)/query",
+    "gisdextweb1.hillsboroughcounty.org": r"/arcgis/rest/services/Accela_GIS/MapServer/1/query",
+    "maps5.vcgov.org": r"/arcgis/rest/services/MarketAreaMap/MapServer/6/query",
     "npiregistry.cms.hhs.gov": r"/api/?",
+    "api.gdeltproject.org": r"/api/v2/doc/doc",
     "www2.myfloridalicense.com": r"/sto/file_download/extracts/(?:lic08el|lic48auc|RE_rgn(?:[1-9]|10|12|13)|RealEstateCorpLicense)\.csv",
     "api.open.fec.gov": r"/v1/schedules/schedule_a/",
     "api.github.com": r"/(?:search/users|users/[A-Za-z0-9][A-Za-z0-9-]{0,38})",
@@ -62,10 +66,11 @@ GIS_PARAMETERS = frozenset({"where", "outFields", "orderByFields", "resultRecord
 QUERY_PARAMETERS = {
     **{host: GIS_PARAMETERS for host in (
         "services9.arcgis.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov",
-        "egisportal.pinellas.gov", "gis.pbcgov.org",
+        "egisportal.pinellas.gov", "gis.pbcgov.org", "gisdextweb1.hillsboroughcounty.org", "maps5.vcgov.org",
     )},
     "npiregistry.cms.hhs.gov": frozenset({"version", "number", "enumeration_type", "first_name", "last_name",
                                         "use_first_name_alias", "state", "city", "postal_code", "limit"}),
+    "api.gdeltproject.org": frozenset({"query", "mode", "format", "maxrecords", "timespan"}),
     "api.open.fec.gov": frozenset({"contributor_name", "contributor_state", "contributor_city", "contributor_zip",
                                   "per_page", "is_individual"}),
     "api.github.com": frozenset({"q", "per_page"}),
@@ -214,9 +219,9 @@ class RegistryClient:
         if host not in SEC_HOSTS:
             return USER_AGENT
         contact = os.environ.get("PUBLICSCOPE_SEC_CONTACT", "").strip()
-        if re.fullmatch(r"[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", contact):
-            return f"{SEC_USER_AGENT} ({contact})"
-        return SEC_USER_AGENT
+        if not re.fullmatch(r"[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", contact):
+            contact = SEC_CONTACT
+        return f"{SEC_USER_AGENT} (contact: {contact})"
 
     def _cooldown(self, host, seconds, reason):
         group = self.group(host)
@@ -336,9 +341,11 @@ class RegistryClient:
                     r"^\s*(?:user-agent|sitemap)\s*:", text, re.I | re.M):
                 raise UpstreamBlocked("The provider's robots policy does not have a recognized layout.")
             rules = Protego.parse(text)
-        elif page.status in {404, 410} and host in ABSENT_ROBOTS:
+        elif page.status in {404, 410} and page.url == f"https://{host}/robots.txt" and host in ABSENT_ROBOTS:
             rules = Protego.parse("")
         else:
+            if page.status == 200:
+                raise UpstreamBlocked("The provider returned non-text content for the robots.txt policy (HTTP 200).")
             raise UpstreamBlocked(f"The provider's robots policy could not be checked (HTTP {page.status}).")
         self._rules[key] = (self.steady() + ROBOTS_TTL, rules)
         return self._rules[key]
@@ -371,8 +378,6 @@ class RegistryClient:
             allowed_headers.add("x-subscription-token")
         if set(supplied.keys()) - allowed_headers:
             raise UpstreamError("Provider headers are outside the registry allowlist.")
-        if host in SEC_HOSTS and self.agent(host) == SEC_USER_AGENT:
-            raise UpstreamBlocked("Set a monitored SEC contact address to enable EDGAR automation.")
         target = httpx.URL(url) if params is None else httpx.URL(url, params=params)
         if len(str(target)) > 4500 or not set(target.params).issubset(QUERY_PARAMETERS.get(host, ())):
             raise UpstreamError("Provider parameters are outside the request manifest.")
@@ -397,7 +402,7 @@ class RegistryClient:
                 agent = self.agent(host)
                 if not rules.can_fetch(str(target), agent):
                     raise UpstreamBlocked("The provider disallows automated access to this path in robots.txt.")
-                delay = max(1.0, rules.crawl_delay(agent) or 0)
+                delay = max(5.0 if host == "api.gdeltproject.org" else 1.0, rules.crawl_delay(agent) or 0)
                 rate = rules.request_rate(agent)
                 if rate and rate.requests:
                     delay = max(delay, rate.seconds / rate.requests)

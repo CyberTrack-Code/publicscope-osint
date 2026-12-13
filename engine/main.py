@@ -157,7 +157,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "7.0.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "8.0.0", "ready": True}
 
     @app.post("/local-index")
     async def local_index(request: Request):

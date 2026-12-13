@@ -16,6 +16,7 @@ for (const width of [320, 1440]) {
       if (!request.url().startsWith("http://127.0.0.1:4319/")) external.push(request.url());
     });
     await page.goto("/");
+    await page.getByRole("radio", { name: "Offline fixtures" }).check();
     await page.getByText("Official Florida public records").click();
     const county = page.getByLabel("County directory");
     await expect(county.locator("option")).toHaveCount(68);

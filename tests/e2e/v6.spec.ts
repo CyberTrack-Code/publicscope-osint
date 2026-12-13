@@ -102,6 +102,7 @@ test("disconnecting an observer preserves the run and disconnecting its owner st
 
 test("every Executive Briefing line opens the same atomic citation carried in both dossier formats", async ({ page, request }) => {
   await page.goto("/");
+  await page.getByRole("radio", { name: "Offline fixtures" }).check();
   const streamed = page.waitForRequest(request => request.url().endsWith("/api/search-stream"));
   const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
   await command.fill("Alex in Boynton");

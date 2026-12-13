@@ -7,6 +7,7 @@ import { Briefing, CasePanels } from "./evidence-board";
 import { indexShortcuts } from "./social-links.mjs";
 import { readSearchStream } from "./search-stream.mjs";
 import { LocalEvidence } from "./local-evidence";
+import { WebIndexLeads } from "./web-index-leads";
 import type { AnalystMode, AnalystPivot, Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
   Fact, IndexLead, Mode, SearchResult, Section } from "./types";
 
@@ -144,9 +145,10 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
 
 type QueryContext = { full_name: string; handle: string; city: string; state: string; county?: string; keyword?: string };
 
-function CandidateCard({ candidate, context, inspect, follow }: {
+function CandidateCard({ candidate, context, inspect, follow, leads }: {
   candidate: Candidate;
   context: QueryContext;
+  leads: IndexLead[];
   inspect: (fact: Fact, button: HTMLElement | SVGElement, related?: Fact[]) => void;
   follow: (pivot: Pick<AnalystPivot, "query">) => void;
 }) {
@@ -161,6 +163,8 @@ function CandidateCard({ candidate, context, inspect, follow }: {
     ["Reported city", "Reported state"].includes(fact.label)).map(fact => fact.value).join(", ");
   const trail = new Map(candidate.facts.filter(fact => fact.provenance).reverse().map(fact => [fact.record_key, fact]));
   const canExport = !candidate.status || Boolean(source?.provenance?.export);
+  const liveSources = [...new Map(candidate.facts.filter(fact => fact.provenance?.status === "live")
+    .map(fact => [fact.source.provider, fact.source])).values()];
 
   async function exportDossier() {
     setExporting(true);
@@ -196,6 +200,12 @@ function CandidateCard({ candidate, context, inspect, follow }: {
       </div>
       <div className="score"><strong>{candidate.confidence}{candidate.status ? "" : "%"}</strong><span>{candidate.status ? "of 100" : "Match"}</span></div>
     </div>
+    {!!liveSources.length && <div className="analyst-citations" aria-label="Live record sources">
+      <strong className="resolution-badge">Live records</strong>
+      {liveSources.map(source => <span key={source.provider}>{sourceLink(source.url, source.provider)}
+        {" · "}{formatTimestamp(source.retrieved_at)}</span>)}
+    </div>}
+    <WebIndexLeads leads={leads} />
     {candidate.reasons?.map(reason => <p className="candidate-note" key={reason}>{reason}</p>)}
     {candidate.ai_rank && <section className="analyst-callout" aria-label="AI evidence summary">
       <div className="analyst-badges"><strong>AI Rank #{candidate.ai_rank}</strong><span>{candidate.ai_signal_badge}</span></div>
@@ -237,7 +247,7 @@ function CandidateCard({ candidate, context, inspect, follow }: {
       </details>
     </div>
     {candidate.deduction && <CasePanels deduction={candidate.deduction} identityStatus={candidate.status} inspect={inspect} follow={follow} />}
-    <DossierTools candidate={candidate} context={context} inspect={inspect} />
+    <DossierTools candidate={candidate} context={context} inspect={inspect} leads={leads} />
     {canExport && <div className="export-controls">
       <label className="sr-only" htmlFor={`format-${candidate.id}`}>Dossier format for {candidate.name}</label>
       <select id={`format-${candidate.id}`} value={format} onChange={event => setFormat(event.target.value as "md" | "json")}>
@@ -269,7 +279,7 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
 }
 
 export default function Workstation() {
-  const [mode, setMode] = useState<Mode>("offline");
+  const [mode, setMode] = useState<Mode>("live");
   const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
   const [openAI, setOpenAI] = useState({ configured: false, model: "gpt-6.1-terra" });
   const [given, setGiven] = useState("");
@@ -398,7 +408,12 @@ export default function Workstation() {
           setStreamCoverage(update.coverage);
           setLeads([]);
         } else if (event === "coverage") setStreamCoverage(rows => [...rows, data as Coverage]);
-        else if (event === "result") { terminal = true; setResult(data as SearchResult); setLeads([]); }
+        else if (event === "result") {
+          terminal = true;
+          const snapshot = data as SearchResult;
+          setResult(snapshot);
+          setLeads(snapshot.leads ?? []);
+        }
         else if (event === "error") { terminal = true; throw new Error((data as { detail: string }).detail); }
       }
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -679,7 +694,7 @@ export default function Workstation() {
               <legend>Search mode</legend>
               <div>
                 <label><input type="radio" name="mode" checked={mode === "offline"} onChange={() => setMode("offline")} /> Offline fixtures</label>
-                <label><input type="radio" name="mode" checked={mode === "live"} onChange={() => setMode("live")} /> Live public registries</label>
+                <label><input type="radio" name="mode" checked={mode === "live"} onChange={() => setMode("live")} /> Live public registries + open web</label>
               </div>
             </fieldset>
             <div className="search-actions">
@@ -775,7 +790,7 @@ export default function Workstation() {
           <h3>Ready to search</h3><p>Load the sample to see how one name can lead to several distinct candidates.</p>
         </div>}
         {result && <>
-          {result.briefing && <Briefing briefing={result.briefing} inspect={inspect} follow={follow} />}
+          {result.briefing && <Briefing briefing={result.briefing} inspect={inspect} follow={follow} leads={leads} />}
           {scopeNote && <p className="results-note">{scopeNote}</p>}
           <p className="results-note" role="status">{result.status ? <><strong>{statuses[result.status]}</strong> · {result.partial ?
             `Partial snapshot (${result.partial}). ` : ""}{result.status === "abstained ambiguous" ? "Add a surname, ZIP or employer to narrow the search." :
@@ -790,15 +805,12 @@ export default function Workstation() {
             <ul className="social-matrix">{shortcuts.map(shortcut => <li key={shortcut.label}><strong>{shortcut.label}</strong>
               <code>{shortcut.terms}</code>{sourceLink(shortcut.url, "Open " + shortcut.label + " index search")}</li>)}</ul>
           </details>}
-          {!!leads.length && <section className="surface discovery-panel" aria-label="Transient web index leads">
-            <h3>Web index leads</h3>
-            {leads.map(lead => <div key={lead.url}>{sourceLink(lead.url, lead.url)}<p className="candidate-note">
-              {sourceLink(lead.source.url, lead.source.provider)} · {formatTimestamp(lead.source.retrieved_at)}
-            </p></div>)}
+          {!result.briefing && !!leads.length && <section className="surface discovery-panel" aria-label="Live web index leads">
+            <WebIndexLeads leads={leads} expanded />
           </section>}
           <div className="candidate-grid">{[...result.candidates].sort((a, b) =>
             (a.ai_rank ?? Infinity) - (b.ai_rank ?? Infinity) || b.confidence - a.confidence).map(candidate =>
-            <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} follow={follow} />)}</div>
+            <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} follow={follow} leads={leads} />)}</div>
         </>}
       </section>
       <details className="surface discovery-panel purge-panel">

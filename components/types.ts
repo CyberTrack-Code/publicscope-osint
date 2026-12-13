@@ -41,7 +41,7 @@ export type Provenance = {
 };
 
 export type DiscoveryStatus = "corroborated" | "provisional" | "abstained ambiguous" | "abstained no-match";
-export type IndexLead = { url: string; source: Source; provenance: Provenance };
+export type IndexLead = { url: string; title?: string; snippet?: string; source: Source; provenance: Provenance };
 export type ResearchPlan = {
   query: string; subject: string; intent: "person" | "handle" | "keyword" | "locality";
   alternate_surname: string; location_hint: string; note: string; zip_hints: string[]; angles: string[];

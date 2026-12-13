@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import re
+import time
 from collections import deque
 from secrets import token_hex
 
@@ -44,6 +45,7 @@ class RunStream:
         self.observers = 0
         self.timer = None
         self.task = None
+        self.leads_until = 0.0
 
     @classmethod
     def issue(cls, run_id, stop):
@@ -91,6 +93,8 @@ class RunStream:
         if name in {"result", "error"}:
             # Keep a result marker. Each delivery reopens the committed, policy-filtered snapshot.
             self.terminal = (name, data)
+            if name == "result":
+                self.leads_until = time.monotonic() + 120
             if self.timer:
                 self.timer.cancel()
         else:
@@ -111,7 +115,9 @@ class RunStream:
                 for sequence, name, frame in tuple(self.events):
                     if sequence > cursor:
                         cursor = sequence
-                        yield event_frame(sequence, name, self.progress) if name == "progress" and sequence == self.sequence else frame
+                        yield event_frame(sequence, name, self.progress) if (
+                            generation and name == "progress" and sequence == self.sequence
+                        ) else frame
                 if self.terminal is not None:
                     if cursor < self.sequence - 1:
                         continue
@@ -120,12 +126,14 @@ class RunStream:
                         data = await read()
                         if data is None:
                             name, data = "error", {"detail": "This snapshot was removed by local retention policy."}
+                        elif generation and self.progress["leads"] and time.monotonic() < self.leads_until:
+                            data = data.model_copy(update={"leads": self.progress["leads"]})
                     yield event_frame(self.sequence, name, data)
                     return
                 if self.sequence > cursor:
                     continue
                 # A live subscriber sees the most recent state, never an old transient link.
-                yield event_frame(cursor, "progress", self.progress)
+                yield event_frame(cursor, "progress", self.progress if generation else {**self.progress, "leads": []})
                 if self.sequence > cursor or (generation and generation != self.generation):
                     continue
                 try:
