@@ -226,7 +226,7 @@ class Discovery:
                                sec="Issuer keyword or full name, followed by bounded public filings",
                                github="Entered handle or full name; bounded publisher profile lookups",
                                wikipedia="Entered name or handle", wikidata="Entered name or handle",
-                               gravatar="Entered handle", npi="Entered given name, surname and state")
+                               gravatar="Entered handle", npi="Entered given name, surname, city, state and ZIP")
             if place.fips == "12095" and query.keyword and not (query.given or query.surname or query.handle):
                 permissions["orange-parcel"] = "Entered street or parcel keyword and Orange County locality"
             if place.fips in COUNTY_LAYERS:
@@ -431,8 +431,11 @@ class Discovery:
         if subject := self._index_subject(query):
             if place.name:
                 jobs.insert(0, Job("gdelt", lambda: live_news(self.client, subject, place.name)))
-                if brave_policy(run.as_of) == "ok":
+                status = brave_policy(run.as_of)
+                if status == "ok":
                     jobs.insert(1, Job("brave", lambda: sparse_brave(self.client, subject, place.name, run.as_of, hop=1)))
+                else:
+                    self._coverage_event(run, "brave", status, "Requires a free plan, operator key and provider authorization.")
         if query.keyword:
             jobs.append(self._direct_job(query, "sec"))
         elif run.research and query.person:
@@ -716,7 +719,7 @@ class Discovery:
             candidates = {row.record.key: row for row in seeds}
             seed_order = {row.record.key: i for i, row in enumerate(seeds)}
             if blocked and not run.research:
-                self._coverage_event(run, "index", "capped", "Equally ranked leads crossed the five-branch cap.")
+                self._coverage_event(run, "candidate-selection", "capped", "Equally ranked records crossed the five-branch cap.")
             research_options = []
             if run.research and not run.query.handle_provider:
                 research_options = await self._research_pivots(run, seeds, candidates, fixture, blocked)

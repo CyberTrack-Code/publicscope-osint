@@ -34,8 +34,9 @@ HOSTS = frozenset({
     "api.github.com", "pub.orcid.org", "www.courtlistener.com", "api.gravatar.com", "dev.to",
     "en.wikipedia.org", "www.wikidata.org", "avatars.githubusercontent.com",
     "gravatar.com", "secure.gravatar.com", "www.gravatar.com",
-    "api.search.brave.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov", "egisportal.pinellas.gov",
+    "api.search.brave.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov", "maps.pinellas.gov",
     "gis.pbcgov.org", "api.gdeltproject.org", "gisdextweb1.hillsboroughcounty.org", "maps5.vcgov.org",
+    "gismapserver.leegov.com",
 })
 ROUTES = {
     "www.sec.gov": r"/(?:files/company_tickers\.json|Archives/edgar/cik-lookup-data\.txt|Archives/edgar/data/[0-9]+/[0-9]{18}/[A-Za-z0-9_.-]+\.xml)",
@@ -44,10 +45,11 @@ ROUTES = {
     "vgispublic.ocpafl.org": r"/server/rest/services/Nearby_Amenities_MIL1/MapServer/14/query",
     "gisweb.miamidade.gov": r"/arcgis/rest/services/MD_LandInformation/MapServer/24/query",
     "gis.polkfl.gov": r"/hosting/rest/services/Accela/APO_Layer_Map/MapServer/7/query",
-    "egisportal.pinellas.gov": r"/portalagsfed/rest/services/Accela/AccelaMobile/MapServer/2/query",
+    "maps.pinellas.gov": r"/gis/rest/services/PublicWebGIS/Parcels/MapServer/1/query",
     "gis.pbcgov.org": r"/hosting/rest/services/Parcels/(?:PARCELS_DETAILS/MapServer/14|PARCEL_Data/MapServer/7)/query",
     "gisdextweb1.hillsboroughcounty.org": r"/arcgis/rest/services/Accela_GIS/MapServer/1/query",
     "maps5.vcgov.org": r"/arcgis/rest/services/MarketAreaMap/MapServer/6/query",
+    "gismapserver.leegov.com": r"/gisserver910/rest/services/Layers/ParcelAddress/MapServer/0/query",
     "npiregistry.cms.hhs.gov": r"/api/?",
     "api.gdeltproject.org": r"/api/v2/doc/doc",
     "www2.myfloridalicense.com": r"/sto/file_download/extracts/(?:lic08el|lic48auc|RE_rgn(?:[1-9]|10|12|13)|RealEstateCorpLicense)\.csv",
@@ -66,16 +68,18 @@ GIS_PARAMETERS = frozenset({"where", "outFields", "orderByFields", "resultRecord
 QUERY_PARAMETERS = {
     **{host: GIS_PARAMETERS for host in (
         "services9.arcgis.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov",
-        "egisportal.pinellas.gov", "gis.pbcgov.org", "gisdextweb1.hillsboroughcounty.org", "maps5.vcgov.org",
+        "maps.pinellas.gov", "gis.pbcgov.org", "gisdextweb1.hillsboroughcounty.org", "maps5.vcgov.org",
+        "gismapserver.leegov.com",
     )},
     "npiregistry.cms.hhs.gov": frozenset({"version", "number", "enumeration_type", "first_name", "last_name",
-                                        "use_first_name_alias", "state", "city", "postal_code", "limit"}),
+                                        "use_first_name_alias", "state", "city", "postal_code", "limit",
+                                        "address_purpose"}),
     "api.gdeltproject.org": frozenset({"query", "mode", "format", "maxrecords", "timespan"}),
     "api.open.fec.gov": frozenset({"contributor_name", "contributor_state", "contributor_city", "contributor_zip",
                                   "per_page", "is_individual"}),
     "api.github.com": frozenset({"q", "per_page"}),
     "pub.orcid.org": frozenset({"q", "rows"}),
-    "www.courtlistener.com": frozenset({"type", "case_name", "page_size"}),
+    "www.courtlistener.com": frozenset({"type", "q", "page_size"}),
     "dev.to": frozenset({"url"}),
     **{host: frozenset({"action", "list", "ususers", "usprop", "titles", "prop", "inprop", "format",
                         "formatversion", "search", "language", "limit", "utf8"})
@@ -330,7 +334,7 @@ class RegistryClient:
         if cached and cached[0] > self.steady():
             return cached
         if await self._blocked_route(host + "/robots.txt"):
-            raise UpstreamBlocked("The provider's robots route is closed pending review.")
+            raise UpstreamBlocked("The provider's robots.txt route is closed pending review.")
         page = await self._request(host, httpx.URL(f"https://{host}/robots.txt"))
         if page.status == 200 and page.content_type.casefold().startswith("text/plain"):
             try:

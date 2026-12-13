@@ -3,7 +3,7 @@ import type { IndexLead } from "./types";
 export function WebIndexLeads({ leads, expanded = false }: { leads: IndexLead[]; expanded?: boolean }) {
   if (!leads.length) return null;
   return <details className="index-shortcuts" open={expanded || undefined}>
-    <summary>Live web leads for this search ({leads.length})</summary>
+    <summary><span className="resolution-badge">Live web leads for this search ({leads.length})</span></summary>
     <p className="candidate-note">Review publisher links before attributing them to a candidate.</p>
     <ul className="social-matrix">{leads.map(lead => <li key={lead.source.provider + lead.url}>
       <a href={lead.url} target="_blank" rel="noopener noreferrer">{lead.title || new URL(lead.url).hostname}</a>

@@ -81,7 +81,12 @@ def test_county_gis_primary_receipt(fips):
         assert request.url.params["outFields"].split(",")[0] == layer.object_id
         attributes = {layer.object_id: 170, layer.parcel: "SAMPLE-1", layer.owners[0]: "EXAMPLEFERN, TESS",
                       layer.street[-1]: "EXAMPLE WAY", layer.mailing[0]: "PO BOX 100"}
-        return httpx.Response(200, json={"features": [{"attributes": attributes}]})
+        features = [attributes]
+        if layer.protected:
+            features.extend(({**attributes, layer.object_id: 171},
+                             {**attributes, layer.object_id: 172, layer.protected: "Y"}))
+            attributes[layer.protected] = None
+        return httpx.Response(200, json={"features": [{"attributes": row} for row in features]})
     async def run():
         client = RegistryClient(transport=httpx.MockTransport(reply))
         try:

@@ -445,13 +445,17 @@ test("live index previews keep their citation in the briefing, card and graph pa
     body: "event: result\ndata: " + JSON.stringify({
       id: "index-preview-replay", mode: "live", coverage: [],
       candidates: [{ id: "sample", name: "Example Person", confidence: 20, records: 1, status: "provisional",
-        facts: [], factors: [], handles: [], graph: [] }],
+        facts: [{ section: "identity", label: "Name as reported", value: "Example Person", weight: 0,
+          record_key: "example:1", factors: [], provenance: { status: "live" },
+          source: { provider: "Example registry", url: "https://registry.example/records/1", retrieved_at: "2026-12-08T00:00:00Z" } }],
+        factors: [], handles: [], graph: [] }],
       briefing: { lines: [], follow_ups: [] },
       leads: [{ url: "https://publisher.example/news/item", title: "Publisher headline", snippet: "Publisher preview.",
         source: { provider: "Search index", url: "https://index.example/results", retrieved_at: "2026-12-08T00:00:00Z" } }],
     }) + "\n\n",
   }));
   await page.goto("/");
+  await expect(page.getByRole("radio", { name: "Live public registries + open web" })).toBeChecked();
   await page.getByRole("textbox", { name: "First name", exact: true }).fill("Example");
   await page.getByRole("textbox", { name: "City", exact: true }).fill("Boynton Beach");
   await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();
@@ -459,11 +463,11 @@ test("live index previews keep their citation in the briefing, card and graph pa
   await page.getByRole("button", { name: "Start live discovery" }).click();
   const card = page.getByRole("article", { name: "Example Person" });
   const briefing = page.getByRole("region", { name: "AI Executive Intelligence Briefing" });
-  await card.getByText("Live web leads for this search (1)").click();
   const cardLead = card.locator(":scope > details.index-shortcuts");
+  await expect(card.locator(":scope > [aria-label='Live record sources']")).toContainText("1 live record");
   await card.getByRole("tab", { name: "Connect the Dots" }).click();
   const graph = card.getByRole("tabpanel", { name: "Connect the Dots" });
-  await graph.getByText("Live web leads for this search (1)").click();
+  await expect(graph.getByRole("link", { name: "Example registry" })).toHaveAttribute("href", "https://registry.example/records/1");
   for (const panel of [briefing, cardLead, graph]) {
     await expect(panel.getByRole("link", { name: "Publisher headline" })).toHaveAttribute("href", "https://publisher.example/news/item");
     await expect(panel.getByRole("link", { name: "Search index" })).toHaveAttribute("href", "https://index.example/results");

@@ -56,13 +56,30 @@ function graphLabel(edge: GraphEdge) {
   return `${edge.label}: ${edge.target}`;
 }
 
+export function LiveRecordSources({ facts }: { facts: Fact[] }) {
+  const live = facts.filter(fact => fact.provenance?.status === "live");
+  const count = new Set(live.map(fact => fact.record_key)).size;
+  const sources = new Map(live.map(fact => [fact.source.provider, fact.source]));
+  if (!count) return null;
+  return <div className="analyst-citations" aria-label="Live record sources">
+    <strong className="resolution-badge">{count} live {count === 1 ? "record" : "records"}</strong>
+    {[...sources.values()].map(source => <span key={source.provider}>
+      <a href={source.url} target="_blank" rel="noopener noreferrer">{source.provider}</a>
+      {" · "}<time dateTime={source.retrieved_at}>
+        {source.retrieved_at.replace("T", " ").replace(/(?:Z|\+00:00)$/, " UTC")}
+      </time>
+    </span>)}
+  </div>;
+}
+
 function RelationshipGraph({ candidate, inspect, leads }: { candidate: Candidate; inspect: Inspector; leads: IndexLead[] }) {
   const edges = candidate.graph || [];
   const preview = edges.slice(0, 9);
   const height = Math.max(85, 19 + preview.length * 42);
   return <div className="dossier-panel">
     <h4>Connect the Dots</h4>
-    <WebIndexLeads leads={leads} />
+    <LiveRecordSources facts={candidate.facts} />
+    <WebIndexLeads leads={leads} expanded />
     {edges.length === 0 ? <p className="candidate-note">This candidate has no source-supported relationships.</p> : <>
       <p className="candidate-note">Select an edge to inspect its reporting record.</p>
       <svg className="relationship-svg" viewBox={`0 0 420 ${height}`} role="group" aria-label="Source-cited relationship graph">

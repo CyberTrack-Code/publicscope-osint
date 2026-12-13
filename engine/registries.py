@@ -31,10 +31,11 @@ PARCEL = "https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Flo
 ORANGE_PARCEL = "https://vgispublic.ocpafl.org/server/rest/services/Nearby_Amenities_MIL1/MapServer/14"
 MIAMI_PARCEL = "https://gisweb.miamidade.gov/arcgis/rest/services/MD_LandInformation/MapServer/24"
 POLK_PARCEL = "https://gis.polkfl.gov/hosting/rest/services/Accela/APO_Layer_Map/MapServer/7"
-PINELLAS_PARCEL = "https://egisportal.pinellas.gov/portalagsfed/rest/services/Accela/AccelaMobile/MapServer/2"
+PINELLAS_PARCEL = "https://maps.pinellas.gov/gis/rest/services/PublicWebGIS/Parcels/MapServer/1"
 PALM_BEACH_PARCEL = "https://gis.pbcgov.org/hosting/rest/services/Parcels/PARCELS_DETAILS/MapServer/14"
 PALM_BEACH_SITUS = "https://gis.pbcgov.org/hosting/rest/services/Parcels/PARCEL_Data/MapServer/7"
 HILLSBOROUGH_PARCEL = "https://gisdextweb1.hillsboroughcounty.org/arcgis/rest/services/Accela_GIS/MapServer/1"
+LEE_PARCEL = "https://gismapserver.leegov.com/gisserver910/rest/services/Layers/ParcelAddress/MapServer/0"
 VOLUSIA_PARCEL = "https://maps5.vcgov.org/arcgis/rest/services/MarketAreaMap/MapServer/6"
 CMS = "https://npiregistry.cms.hhs.gov"
 FL_ELECTIONS = "https://dos.elections.myflorida.com"
@@ -340,6 +341,8 @@ def npi_params(first, last, city, state, zip_code, *, aliases=True):
         params.update(first_name=first, use_first_name_alias=str(aliases))
     params.update({key: value for key, value in (("last_name", last), ("city", city), ("state", state),
                                                 ("postal_code", zip_code)) if value})
+    if city or state or zip_code:
+        params["address_purpose"] = "LOCATION"
     return params
 
 
@@ -395,12 +398,16 @@ async def dbpr(client: RegistryClient, query: Search) -> list[Record]:
     return await asyncio.to_thread(parse_dbpr, await client.get(f"{directory}/{dataset}"), query, specialty)
 
 
-async def open_fec(client: RegistryClient, query: Search) -> list[Record]:
+async def fec_page(client, name, state, city, zip_code, *, limit):
     key = os.environ.get("OPENFEC_API_KEY", "").strip() or "DEMO_KEY"
-    params = {"contributor_name": query.full_name, "per_page": MAX_ROWS}
-    if query.state:
-        params["contributor_state"] = query.state
-    page = await client.get(OPEN_FEC, params=params, headers={"X-Api-Key": key})
+    params = {"contributor_name": name, "per_page": limit, "is_individual": "true"}
+    params.update({field: value for field, value in (("contributor_state", state), ("contributor_city", city),
+                                                      ("contributor_zip", zip_code)) if value})
+    return await client.get(OPEN_FEC, params=params, headers={"X-Api-Key": key})
+
+
+async def open_fec(client: RegistryClient, query: Search) -> list[Record]:
+    page = await fec_page(client, query.full_name, query.state, query.city, query.zip_code, limit=MAX_ROWS)
     return parse_open_fec(page, query)
 
 
@@ -652,7 +659,7 @@ def parse_courtlistener(page: Page, query: Search) -> list[Record]:
 async def courtlistener(client: RegistryClient, query: Search) -> list[Record]:
     headers = {"Accept": "application/json"}
     page = await client.get(f"{COURTLISTENER}/api/rest/v4/search/", headers=headers, params={
-        "type": "r", "case_name": query.full_name, "page_size": MAX_ROWS,
+        "type": "d", "q": "caseName:" + index_terms(query.full_name), "page_size": MAX_ROWS,
     })
     return parse_courtlistener(page, query)
 
@@ -781,9 +788,10 @@ DISCOVERY_SOURCES = {
     "orange-parcel": ("Orange County Property Appraiser", PROPERTY, ORANGE_PARCEL),
     "miami-parcel": ("Miami-Dade County Property GIS", PROPERTY, MIAMI_PARCEL),
     "polk-parcel": ("Polk County Property GIS", PROPERTY, POLK_PARCEL),
-    "pinellas-parcel": ("Pinellas County Property GIS", PROPERTY, PINELLAS_PARCEL),
+    "pinellas-public-parcel": ("Pinellas County Property GIS", PROPERTY, PINELLAS_PARCEL),
     "palm-beach-parcel": ("Palm Beach County Property Appraiser", PROPERTY, PALM_BEACH_PARCEL),
     "hillsborough-parcel": ("Hillsborough County Property GIS", PROPERTY, HILLSBOROUGH_PARCEL),
+    "lee-parcel": ("Lee County Property GIS", PROPERTY, LEE_PARCEL),
     "volusia-parcel": ("Volusia County Property GIS", PROPERTY, VOLUSIA_PARCEL),
     "dbpr": ("Florida DBPR", LICENSES, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"),
     "fec": ("Federal Election Commission", FINANCE, "https://www.fec.gov/data/receipts/individual-contributions/"),
@@ -798,6 +806,8 @@ DISCOVERY_SOURCES = {
     "brave": ("Brave Search", INDEXES, "https://brave.com/search/api/"),
     "gdelt": ("GDELT Project news index", INDEXES, "https://www.gdeltproject.org/"),
     "index": ("Public web search", INDEXES, "https://duckduckgo.com/"),
+    "candidate-selection": ("Candidate selection", "Local analysis",
+                            "https://github.com/CyberTrack-Code/publicscope-osint/blob/main/PUBLICSCOPE_V6_MASTERPLAN.md"),
     "npi": ("CMS NPI Registry", LICENSES, CMS + "/search"),
     "sunbiz": ("Florida Sunbiz", CORPORATIONS, SUNBIZ + "/Inquiry/CorporationSearch/ByName"),
     "faa-airmen": ("FAA Airmen", LICENSES, "https://aircraft.faa.gov/airmeninquiry/"),
@@ -967,8 +977,7 @@ async def sparse_fec(client, place, variants):
     records = []
     capped = len(variants) > 2
     for alias in variants[:2]:
-        page = await client.get(OPEN_FEC, params={"contributor_name": alias, "contributor_state": "FL",
-            "contributor_zip": place.zip_code, "per_page": 50}, headers={"X-Api-Key": "DEMO_KEY"})
+        page = await fec_page(client, alias, "FL", "", place.zip_code, limit=50)
         payload = page.json()
         if not isinstance(payload.get("results"), list):
             raise UpstreamError("OpenFEC returned an unrecognized Schedule A response.")
@@ -1146,13 +1155,11 @@ class CountyLayer:
     protected: str = ""
 
 
-def pinellas_fields(*names):
-    return tuple("PGIS.PGIS.PAOGENERAL." + name for name in names)
-
-
 COUNTY_LAYERS = {
     "12057": CountyLayer("hillsborough-parcel", "PIN", ("OWNER",), ("ADDR_1", "ADDR_2", "CITY", "STATE", "ZIP"),
                          ("SITE_ADDR",), "SITE_CITY", "SITE_ZIP", protected="acc_Protect"),
+    "12071": CountyLayer("lee-parcel", "STRAP", ("O_NAME",), ("O_ADDR1", "O_ADDR2", "O_CITY", "O_STATE", "O_ZIP"),
+                         ("SITEADDR",), "SITECITY", "SITEZIP", protected="HIDE_STRAP"),
     "12099": CountyLayer("palm-beach-parcel", "PARID", ("OWNER_NAME1", "OWNER_NAME2"),
                          ("PADDR1", "PADDR2", "PADDR3", "CITYNAME", "STATE", "ZIP1"),
                          ("SITE_ADDR_STR",), "MUNICIPALITY", "", protected="CONFID_FLG"),
@@ -1163,10 +1170,9 @@ COUNTY_LAYERS = {
     "12105": CountyLayer("polk-parcel", "PARCELID", ("NAME",), ("MAIL_ADDR_1", "MAIL_ADDR_2", "MAIL_ADDR_3", "MAIL_ZIP"),
                          ("PROP_ADRNO", "PROP_ADRDIR", "PROP_ADRSTR", "PROP_ADRSUF", "PROP_UNITNO"),
                          "PROP_CITY", "PROP_ZIP", street_search="PROP_ADRSTR"),
-    "12103": CountyLayer("pinellas-parcel", pinellas_fields("PIN_NUM")[0], pinellas_fields("OWNER1", "OWNER2"),
-                         pinellas_fields("OWNADD_1", "OWNADD_2", "OWNCITY", "OWNSTATE", "OWNZIP"),
-                         pinellas_fields("SITE_NUM", "SITE_ST"), *pinellas_fields("SITE_CITY", "SITE_ZIP"),
-                         object_id="PGIS.PGIS.Parcels.OBJECTID", street_search=pinellas_fields("SITE_ST")[0]),
+    "12103": CountyLayer("pinellas-public-parcel", "PARCELID", ("OWNER1", "OWNER2"),
+                         ("OWNADD_1", "OWNADD_2", "OWNCITY", "OWNSTATE", "OWNZIP"),
+                         ("SITE_ADDRESS",), "SITE_CITY", "SITE_ZIP"),
     "12127": CountyLayer("volusia-parcel", "PARID", ("OWNER1", "OWNER2"),
                          ("MAILADDR1", "MAILADDR2", "MAILADDR3", "MAILCITY", "MAILSTATE", "MAILZIP"),
                          ("ADDRFULL",), "CITYNAME", "ZIP1"),
@@ -1262,7 +1268,7 @@ async def county_parcels(client, query: SmartSearch, place: Place) -> DiscoveryB
         row = feature.get("attributes") or {}
         parcel, oid = text(row.get(layer.parcel)), row.get(layer.object_id)
         if (not parcel or type(oid) is not int or oid < 0 or postal_join and parcel not in postal
-                or layer.protected and text(row.get(layer.protected)).upper() not in {"", "N"}):
+                or layer.protected and (layer.protected not in row or text(row[layer.protected]).upper() not in {"", "N"})):
             continue
         owners = [(column, text(row.get(column))) for column in layer.owners if safe_street(text(row.get(column)))]
         for slot, (column, label) in enumerate(owners or [("", "")]):
@@ -1366,13 +1372,8 @@ async def smart_fec(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
         return DiscoveryBatch(status="policy disabled", detail="Enable the noncommercial, non-solicitation evaluation scope to admit Schedule A fields.")
     if not (query.person or query.given or query.surname) or not (place.state or place.zip_code):
         return DiscoveryBatch(status="skipped", detail="Schedule A needs a name and state or ZIP.")
-    params = {"contributor_name": query.person or query.given or query.surname, "per_page": 50, "is_individual": "true"}
-    for filter_name, value in (("contributor_state", place.state), ("contributor_city", place.name),
-                               ("contributor_zip", place.zip_code)):
-        if value:
-            params[filter_name] = value
-    key = os.getenv("OPENFEC_API_KEY", "").strip() or "DEMO_KEY"
-    page = await client.get(OPEN_FEC, params=params, headers={"X-Api-Key": key})
+    page = await fec_page(client, query.person or query.given or query.surname, place.state, place.name,
+                          place.zip_code, limit=50)
     hits = objects(page.json().get("results"), limit=50)
     rows = []
     for raw in hits:
@@ -1417,6 +1418,8 @@ def index_batch(page, rows, provider, locator, *, hop, limit, snippet_field="", 
                 provenance=Provenance(hop=hop, locator=f"{locator}[{i}]", policy=DISCOVERY_POLICY,
                                       lineage=page.sha256, status="live", export=False),
             )
+    if rows and not leads:
+        raise UpstreamError("The index returned results without usable publisher URLs.")
     return DiscoveryBatch(status="capped" if len(rows) >= limit else "ok" if leads else "empty",
                           detail="Live publisher index leads for operator review.", leads=tuple(leads.values()))
 

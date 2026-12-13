@@ -184,7 +184,7 @@ def test_courtlistener_replay_only_reads_explicit_civil_captions(monkeypatch):
             assert "authorization" not in request.headers
             return httpx.Response(404)
         assert request.url.path == "/api/rest/v4/search/"
-        assert request.url.params["type"] == "r" and request.url.params["case_name"] == QUERY.full_name
+        assert request.url.params["type"] == "d" and request.url.params["q"] == f'caseName:"{QUERY.full_name}"'
         assert "authorization" not in request.headers
         return httpx.Response(200, json={"results": [
             {"docket_id": 1, "docketNumber": "1:24-cv-00001", "caseName": "Robert M. Valefinch v. Example Services",

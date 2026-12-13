@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { DossierTools } from "./dossier-tools";
+import { DossierTools, LiveRecordSources } from "./dossier-tools";
 import { Briefing, CasePanels } from "./evidence-board";
 import { indexShortcuts } from "./social-links.mjs";
 import { readSearchStream } from "./search-stream.mjs";
@@ -163,8 +163,6 @@ function CandidateCard({ candidate, context, inspect, follow, leads }: {
     ["Reported city", "Reported state"].includes(fact.label)).map(fact => fact.value).join(", ");
   const trail = new Map(candidate.facts.filter(fact => fact.provenance).reverse().map(fact => [fact.record_key, fact]));
   const canExport = !candidate.status || Boolean(source?.provenance?.export);
-  const liveSources = [...new Map(candidate.facts.filter(fact => fact.provenance?.status === "live")
-    .map(fact => [fact.source.provider, fact.source])).values()];
 
   async function exportDossier() {
     setExporting(true);
@@ -200,12 +198,8 @@ function CandidateCard({ candidate, context, inspect, follow, leads }: {
       </div>
       <div className="score"><strong>{candidate.confidence}{candidate.status ? "" : "%"}</strong><span>{candidate.status ? "of 100" : "Match"}</span></div>
     </div>
-    {!!liveSources.length && <div className="analyst-citations" aria-label="Live record sources">
-      <strong className="resolution-badge">Live records</strong>
-      {liveSources.map(source => <span key={source.provider}>{sourceLink(source.url, source.provider)}
-        {" · "}{formatTimestamp(source.retrieved_at)}</span>)}
-    </div>}
-    <WebIndexLeads leads={leads} />
+    <LiveRecordSources facts={candidate.facts} />
+    <WebIndexLeads leads={leads} expanded />
     {candidate.reasons?.map(reason => <p className="candidate-note" key={reason}>{reason}</p>)}
     {candidate.ai_rank && <section className="analyst-callout" aria-label="AI evidence summary">
       <div className="analyst-badges"><strong>AI Rank #{candidate.ai_rank}</strong><span>{candidate.ai_signal_badge}</span></div>
@@ -262,9 +256,10 @@ function CandidateCard({ candidate, context, inspect, follow, leads }: {
 }
 
 function CoveragePanel({ rows }: { rows: Coverage[] }) {
-  const available = rows.filter(row => ["ok", "empty", "cached", "fixture"].includes(row.status)).length;
+  const available = rows.filter(row => ["ok", "empty", "cached", "fixture"].includes(row.status) ||
+    row.status === "capped" && row.count > 0).length;
   const labels: Record<Coverage["status"], string> = {
-    ok: "Live records", cached: "From cache", fixture: "Offline fixture", empty: "No matches",
+    ok: "Live hits", cached: "From cache", fixture: "Offline fixture", empty: "No matches",
     manual: "Direct lookup", blocked: "Automated access blocked", unavailable: "Service unavailable", skipped: "Skipped",
     "rate-limited": "Rate limited", capped: "Bounded coverage", "policy disabled": "Policy disabled", "terms unreviewed": "Terms unreviewed",
   };
@@ -273,7 +268,8 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
     <ul>{rows.map((row, index) => <li key={`${row.provider}-${index}`}>
       <div>{sourceLink(row.url, row.provider)}<span>{row.family}</span></div>
       <div><strong className={`coverage-badge coverage-${row.status.replaceAll(" ", "-")}`}><span aria-hidden="true">{row.status === "blocked" ? "⊘" : "•"}</span> {labels[row.status]}
-        {["ok", "empty", "cached", "fixture", "capped"].includes(row.status) && ` · ${row.count}`}</strong><span>{row.detail}</span></div>
+        {(["ok", "empty", "cached", "fixture"].includes(row.status) || row.status === "capped" && row.count > 0) &&
+          ` · ${row.count}`}</strong><span>{row.detail}</span></div>
     </li>)}</ul>
   </details>;
 }

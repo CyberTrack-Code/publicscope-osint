@@ -1,13 +1,18 @@
-"""Run with python -m tests.v8_live_check. Uses real HTTPS and prints counts only."""
+"""Print real HTTPS counts. Use --workstation for the preview and owner stream path."""
 
 import asyncio
+import json
 import os
+import secrets
 import sys
 from collections.abc import Awaitable
 from datetime import datetime, timezone
 
+import httpx
+
 from engine.geography import locality
-from engine.models import SmartSearch
+from engine.main import create_app
+from engine.models import SearchResult, SmartSearch
 from engine.registries import (BRAVE, CMS, COUNTY_LAYERS, COURTLISTENER, DBPR, DISCOVERY_SOURCES, GDELT, OPEN_FEC,
                                ORANGE_PARCEL, PARCEL, DiscoveryBatch, county_parcels, courtlistener, edgar, live_news,
                                orange_parcels, smart_dbpr, smart_dbpr_extracts, smart_fec, smart_npi, smart_parcels,
@@ -25,6 +30,11 @@ def report(label, endpoint, count, status, detail=""):
           f"{status} | {endpoint} | {detail}", flush=True)
 
 
+def cite(sources):
+    assert all(item.kind != "synthetic fixture" and item.retrieved_at.utcoffset().total_seconds() == 0
+               and item.url.startswith("https://") and item.response_sha256 for item in sources)
+
+
 async def probe(label: str, endpoint: str, lookup: Awaitable):
     try:
         result = await lookup
@@ -37,11 +47,11 @@ async def probe(label: str, endpoint: str, lookup: Awaitable):
         else:
             cited = [record.source for record in result]
             status, detail = "ok" if cited else "empty", ""
-        assert all(item.kind != "synthetic fixture" and item.retrieved_at.utcoffset().total_seconds() == 0
-                   and item.url.startswith("https://") and item.response_sha256 for item in cited)
+        cite(cited)
         report(label, endpoint, len(cited), status, detail)
+        return len(cited)
     except UpstreamNotFound as error:
-        report(label, endpoint, 0, "not found", str(error))
+        report(label, endpoint, None, "HTTP 404", str(error))
     except UpstreamRateLimited as error:
         report(label, endpoint, None, "rate-limited", str(error))
     except UpstreamBlocked as error:
@@ -75,22 +85,54 @@ async def search(client, query):
     else:
         report("SEC EDGAR reporting owner", sec, None, "not applicable", "Full name or issuer required.")
         report("CourtListener civil captions", court, None, "not applicable", "Full caption name required.")
-    await asyncio.gather(*jobs)
+    counts = await asyncio.gather(*jobs)
     for key in ("sunbiz-officer", "clerk-directory", "index"):
         name, _, endpoint = DISCOVERY_SOURCES[key]
         report(name, endpoint, None, "operator opened")
     print("Scope: other counties, developer indexes and the seven social sites receive no automated request for this query.",
           flush=True)
+    return sum(count or 0 for count in counts)
+
+
+async def workstation(queries):
+    token = secrets.token_hex(32)
+    app = create_app(ROOT / ".runtime", token=token)
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:4320",
+        headers={"X-PublicScope-Internal": token},
+    ) as browser:
+        for query in queries:
+            print(f'\nWorkstation | "{query.person or query.given}" "{query.city}, {query.state}"', flush=True)
+            plan = (await browser.post("/smart-plan", json=query.model_dump(mode="json"))).raise_for_status().json()
+            response = await browser.post("/search-stream", json={"run_id": plan["id"], "owner_token": plan["owner_token"]})
+            response.raise_for_status()
+            results = [json.loads(frame.split("data: ", 1)[1]) for frame in response.text.split("\n\n")
+                       if "\nevent: result\n" in frame]
+            assert len(results) == 1, "The live stream did not return a terminal result."
+            result, = results
+            assert result["mode"] == "live"
+            snapshot = SearchResult.model_validate(result)
+            cite(fact.source for candidate in snapshot.candidates for fact in candidate.facts)
+            cite(lead.source for lead in snapshot.leads)
+            for row in snapshot.coverage:
+                assert row.status not in {"fixture", "cached"}
+                report(row.provider, row.url, row.count if row.status in {"ok", "empty"} or row.count else None,
+                       row.status, row.detail)
+            print(f"Candidate cards={len(snapshot.candidates)} | web leads={len(snapshot.leads)}", flush=True)
 
 
 async def main():
     # Make the default credential-free path reproducible even on a configured workstation.
     for key in ("OPENFEC_API_KEY", "BRAVE_SEARCH_API_KEY", "OPENAI_API_KEY", "PUBLICSCOPE_SEC_CONTACT"):
         os.environ.pop(key, None)
+    queries = [SmartSearch(mode="live", confirm_public_research=True, full_name="John Smith", city="Miami", state="FL"),
+               SmartSearch(mode="live", confirm_public_research=True, first_name="Alex", city="Boynton Beach", state="FL")]
+    if "--workstation" in sys.argv[1:]:
+        await workstation(queries)
+        return
     client = RegistryClient(quota=Storage(ROOT / ".runtime" / "v8-live-check"))
     try:
-        await search(client, SmartSearch(mode="live", full_name="John Smith", city="Miami", state="FL"))
-        await search(client, SmartSearch(mode="live", first_name="Alex", city="Boynton Beach", state="FL"))
+        counts = [await search(client, query) for query in queries]
         print("\nSeparate EDGAR issuer connectivity control (Apple Inc., CIK 320193)", flush=True)
         await probe("SEC EDGAR public submissions", "https://data.sec.gov/submissions/CIK0000320193.json",
                     edgar(client, SmartSearch(mode="live", keyword="CIK 320193")))
@@ -98,12 +140,14 @@ async def main():
         orange = SmartSearch(mode="live", keyword="Orange Ave", city="Orlando", state="FL")
         checks = [probe("Orange County situs control", ORANGE_PARCEL + "/query",
                         orange_parcels(client, orange, locality(orange)))]
-        for entity, city in (("City of Tampa", "Tampa"), ("City of DeLand", "DeLand"), ("City of Clearwater", "Clearwater")):
-            query = SmartSearch(mode="live", keyword=entity, city=city, state="FL")
+        for term, city in (("City of Tampa", "Tampa"), ("City of DeLand", "DeLand"),
+                           ("Myrtle Ave", "Clearwater"), ("City of Fort Myers", "Fort Myers")):
+            query = SmartSearch(mode="live", keyword=term, city=city, state="FL")
             place = locality(query)
             title, _, endpoint = DISCOVERY_SOURCES[COUNTY_LAYERS[place.fips].provider]
-            checks.append(probe(title + " (" + entity + ")", endpoint + "/query", county_parcels(client, query, place)))
+            checks.append(probe(title + " (" + term + ")", endpoint + "/query", county_parcels(client, query, place)))
         await asyncio.gather(*checks)
+        assert any(counts), "Neither named search returned a positive live result."
     finally:
         await client.close()
 
