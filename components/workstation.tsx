@@ -9,6 +9,8 @@ import { readSearchStream } from "./search-stream.mjs";
 import { LocalEvidence } from "./local-evidence";
 import { WebIndexLeads } from "./web-index-leads";
 import { LicensedSearchSetup, SnapshotWorkspace } from "./access-tools";
+import { OperatorSocialEvidence, QuickPin, SocialMatrix } from "./social-command";
+import { CaseShelf, CopyText, citeFact, deskAction } from "./workstation-tools";
 import type { AnalystMode, AnalystPivot, Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
   Fact, IndexLead, Mode, SearchResult, Section } from "./types";
 
@@ -50,8 +52,9 @@ async function requestError(response: Response) {
   return typeof data?.detail === "string" ? data.detail : "The workstation could not complete the request.";
 }
 
-function post(operation: string, body: unknown, signal?: AbortSignal) {
-  return fetch(`/api/${operation}`, { method: "POST", signal, headers: { "Content-Type": "application/json" },
+function post(operation: string, body: unknown, signal?: AbortSignal, capability?: string) {
+  return fetch(`/api/${operation}`, { method: "POST", signal, headers: { "Content-Type": "application/json",
+    ...(capability ? { "X-PublicScope-Run-Capability": capability } : {}) },
     body: JSON.stringify(body) });
 }
 
@@ -144,7 +147,7 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
   </button>;
 }
 
-type QueryContext = { full_name: string; handle: string; city: string; state: string; county?: string; keyword?: string };
+type QueryContext = { full_name: string; handle: string; city: string; state: string; county?: string; keyword?: string; zip?: string };
 
 function CandidateCard({ candidate, context, inspect, follow, leads, captureOwner }: {
   candidate: Candidate;
@@ -237,12 +240,18 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
         </details> : null;
       })}
       <details className="fact-group">
-        <summary><span>{candidate.status ? "Uncalibrated match factors" : "Candidate confidence factors"}</span><span className="count">{candidate.factors.length}</span></summary>
+        <summary><span>Why this matched / What is missing</span><span className="count">{candidate.factors.length}</span></summary>
+        <p className="candidate-note">These points rank the available records. Check an authoritative subject identifier and resolve any conflicting fields before linking records.</p>
         <ul className="candidate-factors">{candidate.factors.map(factor =>
           <li key={factor.label}>{factor.label} <b>{factor.weight >= 0 ? "+" : ""}{factor.weight} pts</b></li>)}</ul>
       </details>
     </div>
     {candidate.deduction && <CasePanels deduction={candidate.deduction} identityStatus={candidate.status} inspect={inspect} follow={follow} />}
+    {canExport && source && <div className="command-actions">
+      <CopyText text={`${candidate.name}\n${citeFact(source)}`}>Copy summary</CopyText>
+      <CopyText text={citeFact(source)}>Copy citation</CopyText>
+    </div>}
+    {candidate.status && canExport && <QuickPin entityId={candidate.id} ownerToken={captureOwner} />}
     <DossierTools candidate={candidate} context={context} inspect={inspect} leads={leads} captureOwner={captureOwner} />
     {canExport && <div className="export-controls">
       <label className="sr-only" htmlFor={`format-${candidate.id}`}>Dossier format for {candidate.name}</label>
@@ -307,6 +316,11 @@ export default function Workstation() {
   const [selected, setSelected] = useState<Fact>();
   const [related, setRelated] = useState<Fact[]>([]);
   const [solid, setSolid] = useState(false);
+  const [view, setView] = useState<"records" | "social" | "timeline">("records");
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [transferCode, setTransferCode] = useState("");
+  const [claimCode, setClaimCode] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const owner = useRef<HTMLElement | SVGElement>(null);
   const running = useRef(false);
@@ -382,6 +396,19 @@ export default function Workstation() {
     setMode("offline");
   }
 
+  function loadExample(value: string) {
+    if (!form.current) return;
+    form.current.reset();
+    setGiven("");
+    setFull("");
+    setExcluded([]);
+    setPlan(undefined);
+    setInterpretation(undefined);
+    const command = form.current.elements.namedItem("query") as HTMLInputElement;
+    command.value = value;
+    command.focus();
+  }
+
   async function runDiscovery(prepared: Pick<DiscoveryPlan, "id"> & Partial<Pick<DiscoveryPlan, "owner_token">>) {
     setActive(prepared.id);
     runOwner.current = prepared.owner_token;
@@ -393,6 +420,7 @@ export default function Workstation() {
     setStreamCoverage([]);
     setLeads([]);
     setStopping(false);
+    setTransferCode("");
     setPending(true);
     setError("");
     try {
@@ -419,9 +447,7 @@ export default function Workstation() {
         else if (event === "error") { terminal = true; throw new Error((data as { detail: string }).detail); }
       }
       for (let attempt = 0; attempt < 3; attempt++) {
-        const response = await post("search-stream", {
-          run_id: prepared.id, owner_token: prepared.owner_token, cursor,
-        });
+        const response = await post("search-stream", { run_id: prepared.id, cursor }, undefined, prepared.owner_token);
         if (response.status === 204) {
           const snapshot = await post("discovery-read", { run_id: prepared.id });
           if (!snapshot.ok) throw new Error(await requestError(snapshot));
@@ -454,11 +480,39 @@ export default function Workstation() {
     if (!active || !runOwner.current) return;
     setStopping(true);
     try {
-      const response = await post("discovery-stop", { run_id: active, owner_token: runOwner.current });
+      const response = await post("discovery-stop", { run_id: active }, undefined, runOwner.current);
       if (!response.ok) throw new Error(await requestError(response));
     } catch (error) {
       setStopping(false);
       setError(error instanceof Error ? error.message : "The local Stop request failed.");
+    }
+  }
+
+  async function offerTransfer() {
+    if (!active || !runOwner.current) return;
+    const response = await post("discovery-transfer", { run_id: active }, undefined, runOwner.current);
+    if (response.ok) setTransferCode((await response.json() as { code: string }).code);
+    else setError(await requestError(response));
+  }
+
+  async function claimTransfer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (running.current) return;
+    running.current = true;
+    try {
+      const status = await post("active-discovery", {});
+      if (!status.ok) throw new Error(await requestError(status));
+      const { run_id } = await status.json() as { run_id: string | null };
+      if (!run_id) throw new Error("There is no active run to transfer.");
+      const response = await post("discovery-transfer", { run_id, code: claimCode.trim() });
+      if (!response.ok) throw new Error(await requestError(response));
+      const { owner_token } = await response.json() as { owner_token: string };
+      setClaimCode("");
+      await runDiscovery({ id: run_id, owner_token });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The transfer could not be completed.");
+    } finally {
+      running.current = false;
     }
   }
 
@@ -504,6 +558,12 @@ export default function Workstation() {
     if (running.current || purgePending) return;
     running.current = true;
     submitted.current = criteria;
+    const recent = (criteria.query || [criteria.full_name || [criteria.first_name, criteria.last_name].filter(Boolean).join(" "),
+      criteria.handle, criteria.city, criteria.county, criteria.zip_code, criteria.keyword].filter(Boolean).join(" ")).trim();
+    if (recent) void deskAction("recent", { query: recent }).then(() => {
+      setHistoryQuery(recent);
+      setHistoryRevision(value => value + 1);
+    }).catch(() => {});
     setPending(true);
     setPlan(undefined);
     setInterpretation(undefined);
@@ -512,7 +572,7 @@ export default function Workstation() {
     setResult(undefined);
     setLeads([]);
     setStreamCoverage([]);
-    const { age_min, age_max, confirm_public_research, ...fields } = criteria;
+    const { age_min, age_max, confirm_public_research, confirm_model_cost, ...fields } = criteria;
     setScopeNote("");
     if (fields.city?.includes(",") && !fields.county && !fields.state && !fields.zip_code) {
       fields.locality = fields.city;
@@ -531,7 +591,8 @@ export default function Workstation() {
         ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)),
         ...(research ? { query: query || "" } : {}),
         age_min: age_min ? Number(age_min) : null, age_max: age_max ? Number(age_max) : null,
-        excluded_aliases: deselected, mode, analyst_mode: analystMode, allow_remote_analyst: analystMode === "openrouter",
+        excluded_aliases: deselected, mode, analyst_mode: analystMode,
+        allow_remote_analyst: analystMode === "openrouter" || analystMode === "openai" && confirm_model_cost === "on",
         confirm_public_research: confirm_public_research === "on",
       });
       if (!response.ok) {
@@ -548,7 +609,7 @@ export default function Workstation() {
         fields.full_name || [fields.first_name, fields.last_name].filter(Boolean).join(" "),
         handle: prepared.research?.intent === "handle" ? subject || "" : fields.handle || "",
         keyword: prepared.research?.intent === "keyword" ? subject : fields.keyword,
-        city: prepared.city, county: prepared.county, state: prepared.state });
+        city: prepared.city, county: prepared.county, state: prepared.state, zip: prepared.zip_code });
       if (mode === "live") setPlan(prepared);
       else await runDiscovery(prepared);
     } catch (error) {
@@ -605,7 +666,7 @@ export default function Workstation() {
           </select>
         </label>
         <button type="button" className="button subtle display-toggle" aria-pressed={solid} onClick={() => setSolid(value => !value)}>
-          Solid surfaces
+          <span className="sr-only">Solid surfaces. </span>High-Contrast Solid Mode
         </button>
       </div>
     </header>
@@ -625,6 +686,10 @@ export default function Workstation() {
                 onChange={() => setInterpretation(undefined)} />
             </label>
             <p className="strategist-status">{providerStatus}</p>
+            <div className="command-actions" aria-label="Quick-start examples">
+              {["Alex in Boynton", "33498 West Boca", "Miami LLC", "@handle"].map(example =>
+                <button key={example} type="button" className="button subtle" onClick={() => loadExample(example)}>{example}</button>)}
+            </div>
           </div>
           {interpretation?.research && <section className="query-interpretation" aria-label="AI query interpretation" aria-live="polite">
             <h2>AI query interpretation</h2>
@@ -707,6 +772,9 @@ export default function Workstation() {
               <button type="submit" className="button primary"><span className="search-icon" aria-hidden="true" /> {mode === "live" ? "Preview live search" : "Search records"}</button>
             </div>
           </div>
+          {analystMode === "openai" && <label className="social-attestation">
+            <input name="confirm_model_cost" type="checkbox" required /> Allow one optional OpenAI briefing call, up to $0.02. Only anonymous options leave this workstation.
+          </label>}
           {mode === "live" && <div className="social-investigation">
             <p className="live-note">Live mode sends search terms to the approved registries in the preview.</p>
             <label className="live-note social-attestation">
@@ -717,6 +785,7 @@ export default function Workstation() {
           {analystMode === "openrouter" && <p className="live-note">OpenRouter receives anonymous signal categories for this search. Record links, names and photos stay on this workstation.</p>}
         </fieldset>
       </form>
+      <CaseShelf query={historyQuery} revision={historyRevision} load={loadExample} />
       {!!countyDirectory.length && <details className="surface discovery-panel">
         <summary>Official Florida public records</summary>
         <div className="social-investigation">
@@ -746,7 +815,12 @@ export default function Workstation() {
 
       {plan && <section className="surface discovery-panel" aria-label="Live query preview">
         <h2>Live query preview</h2>
-        {plan.neighborhood && <p>{plan.neighborhood} uses the {plan.city} municipal search area.</p>}
+        {plan.neighborhood && <p>{plan.neighborhood}{plan.city ? ` uses ${plan.city} for search context.` : " is postal context. No municipality is inferred."}</p>}
+        {plan.postal_status === "fallback" && <p>ZIP coverage is unverified. The search can continue with the ZIP and the selected county or Florida scope.</p>}
+        {!!plan.county_options?.length && !plan.county_fips && <div className="command-actions">
+          {plan.county_options.map(([fips, name]) => <button type="button" key={fips} className="button secondary"
+            onClick={() => void submit({ ...submitted.current, county: fips, zip_code: plan.zip_code }, excluded)}>Use {name} County</button>)}
+        </div>}
         <p>{[plan.variants.join(", ") || context.full_name || context.handle, plan.city,
           plan.county ? plan.county + " County" + (plan.county_fips ? " (" + plan.county_fips + ")" : "") : "",
           plan.state, plan.zip_code].filter(Boolean).join(" · ")}</p>
@@ -763,6 +837,26 @@ export default function Workstation() {
       <section className="results" aria-labelledby="results-title">
         <SnapshotWorkspace />
         <LicensedSearchSetup key={accessEpoch} />
+        <nav className="command-actions" aria-label="Investigation views">
+          <button type="button" className="button secondary" aria-pressed={view === "records"} onClick={() => setView("records")}>Evidence Board</button>
+          <button type="button" className="button secondary" aria-pressed={view === "social"} onClick={() => setView("social")}>Social Matrix</button>
+          <button type="button" className="button secondary" aria-pressed={view === "timeline"} onClick={() => setView("timeline")}>Timeline</button>
+        </nav>
+        {view === "social" && <SocialMatrix context={{ ...context, name: context.full_name, zip: context.zip,
+          neighborhood: (interpretation || plan)?.neighborhood }} />}
+        {view === "timeline" && <section className="surface discovery-panel" aria-label="Chronological Timeline">
+          <h2>Chronological Timeline</h2>
+          <p>Compare dated observations across the current results.</p>
+          <ol className="case-timeline">{(result?.candidates || []).flatMap(candidate => (candidate.deduction?.timeline || [])
+            .map((event, index) => ({ ...event, key: candidate.id + index, candidate: candidate.name })))
+            .sort((left, right) => left.date.localeCompare(right.date)).map(event => <li key={event.key}>
+              <time dateTime={event.date}>{event.date}</time><strong>{event.candidate} · {event.label}</strong>
+              {event.evidence[0] && event.evidence[0].provenance?.export !== false &&
+                <CopyText text={citeFact(event.evidence[0])}>Copy citation</CopyText>}
+            </li>)}</ol>
+          {(result?.candidates || []).slice(0, 8).filter(candidate => candidate.status).map(candidate =>
+            <OperatorSocialEvidence key={candidate.id} entityId={candidate.id} ownerToken={captureOwner} />)}
+        </section>}
         <div className="section-header">
           <h2 id="results-title">Candidates {result && <span>{result.candidates.length}</span>}</h2>
           {result && <span className="mode-label">{result.mode === "offline" ? "Synthetic fixtures" : "Live public records"}</span>}
@@ -770,6 +864,13 @@ export default function Workstation() {
             Watch active search
           </button>}
         </div>
+        {!pending && <details className="surface discovery-panel"><summary>Take over a search from another tab</summary>
+          <form className="command-actions" onSubmit={claimTransfer}>
+            <label className="field">One-use transfer code<input autoComplete="off" pattern="[a-f0-9]{32}" maxLength={32}
+              required value={claimCode} onChange={event => setClaimCode(event.target.value)} /></label>
+            <button type="submit" className="button secondary">Take over search</button>
+          </form>
+        </details>}
         {error && <div className="empty surface" role="alert"><h3>Search could not complete</h3><p>{error}</p>
           {localities.length > 0 && <ul className="localities">{localities.map(place => <li key={place}>{place}</li>)}</ul>}</div>}
         {(pending || result) && <SummaryStrip rows={result?.coverage ?? streamCoverage} pending={pending} />}
@@ -780,6 +881,9 @@ export default function Workstation() {
           {watching && <p>Read-only view</p>}
           {active && !watching && <button className="button secondary" type="button" disabled={stopping} onClick={() => void stopDiscovery()}>
             {stopping ? "Stopping…" : "Stop discovery"}</button>}
+          {active && !watching && <button className="button subtle" type="button" onClick={() => void offerTransfer()}>
+            Create tab transfer code</button>}
+          {transferCode && <p>Copy this code into the other tab within one minute. <code>{transferCode}</code></p>}
         </div>}
         {pending && progress && progress.outgoing.length > 0 &&
           <details className="surface discovery-panel" aria-label="Outbound requests">

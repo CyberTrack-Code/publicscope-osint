@@ -1,6 +1,7 @@
 """Deterministic, explainable record ranking and conservative clustering."""
 
 from collections import Counter, defaultdict
+from dataclasses import replace
 from datetime import date, timedelta
 from itertools import combinations
 from hashlib import sha256
@@ -8,9 +9,12 @@ import re
 import unicodedata
 from uuid import uuid4
 
+from metaphone import doublemetaphone
+
 from .geography import Place
 from .models import (DISCOVERY_POLICY, Candidate, DuplicateObservation, EvidenceField, Fact, Factor, GraphEdge,
                      Observation, Provenance, Record, Search, SmartSearch, SparseSearch, folded, normalized)
+from .postal_address import unit_conflicts
 
 NICKNAMES = {
     alias: formal
@@ -22,6 +26,8 @@ NICKNAMES = {
         "richard": ("rick", "dick", "rich"), "joseph": ("joe", "joey"),
         "margaret": ("meg", "maggie", "peggy"), "jennifer": ("jen", "jenny"),
         "patrick": ("pat",), "thomas": ("tom", "tommy"),
+        "benjamin": ("ben", "benny"), "daniel": ("dan", "danny"), "anthony": ("tony",),
+        "christopher": ("chris",), "samantha": ("sam", "sammy"), "christina": ("tina", "christy"),
     }.items()
     for alias in (formal, *aliases)
 }
@@ -73,7 +79,7 @@ def jaro_winkler(left: str, right: str) -> float:
         if a != b:
             break
         prefix += 1
-    return jaro + 0.1 * prefix * (1 - jaro) if jaro >= 0.7 else jaro
+    return jaro + 0.1 * prefix * (1 - jaro) if jaro > 0.7 else jaro
 
 
 def name_similarity(a: str, b: str) -> tuple[float, float, bool]:
@@ -82,6 +88,12 @@ def name_similarity(a: str, b: str) -> tuple[float, float, bool]:
     first = jaro_winkler(NICKNAMES.get(first_a, first_a), NICKNAMES.get(first_b, first_b))
     last = jaro_winkler(last_a, last_b) if last_a and last_b else 0
     return first, last, first_a != first_b and first == 1
+
+
+def phonetic_surname(left: str, right: str) -> bool:
+    if not left or not right:
+        return False
+    return bool((set(doublemetaphone(left)) & set(doublemetaphone(right))) - {""})
 
 
 def ages(record: Record, *, current_year: int) -> tuple[int, int] | None:
@@ -355,8 +367,9 @@ def smart_criteria(query: SmartSearch, record: Record) -> bool:
     if not (exact_handle and record.name.startswith("@")):
         if query.given and given not in {folded(variant) for variant in query.variants()}:
             return False
-        if query.surname and folded(query.surname) != surname:
-            return False
+        if query.surname and (expected := folded(query.surname)) != surname:
+            if not query.given or jaro_winkler(expected, surname) < 0.82 or not phonetic_surname(expected, surname):
+                return False
         if query.person:
             _, expected_middle, _, expected_suffix = discovery_tokens(query.person)
             if middle_conflicts(folded(query.middle) or expected_middle, middle) or (
@@ -402,25 +415,46 @@ def identity_fields(row: Observation):
 def field_conflicts(a, b):
     return (
         bool(a[0] and b[0] and a[0] != b[0]),
-        bool(a[1] and b[1] and a[1] != b[1]),
+        middle_conflicts(a[1], b[1]),
         bool(a[2] and b[2] and a[2] != b[2]),
         a[3] is not None and b[3] is not None and a[3] != b[3],
         bool(a[4] and b[4] and a[4][0] == b[4][0] and a[4][1] != b[4][1]),
     )
 
 
+def unit_veto(left: Observation, right: Observation) -> bool:
+    return ((right.record.key, right.record.source.retrieved_at) in left.unit_vetoes
+            or (left.record.key, left.record.source.retrieved_at) in right.unit_vetoes)
+
+
 def identity_conflicts(left: Observation, right: Observation) -> tuple[str, ...]:
     names = ("Published subject types conflict", "Published middle names conflict", "Published suffixes conflict",
              "Published birth years conflict", "Published IDs differ in the same authority")
-    return tuple(name for name, conflict in zip(names, field_conflicts(identity_fields(left), identity_fields(right)))
-                 if conflict)
+    conflicts = tuple(name for name, conflict in zip(names, field_conflicts(identity_fields(left), identity_fields(right)))
+                      if conflict)
+    return (*conflicts, "Published units conflict in the same building and period") if unit_veto(left, right) else conflicts
 
 
 def identity_pair(left: Observation, right: Observation) -> bool:
     a, b = identity_fields(left), identity_fields(right)
-    if (not left.lineage or not right.lineage or left.lineage == right.lineage or any(field_conflicts(a, b))):
+    if (not left.lineage or not right.lineage or left.lineage == right.lineage
+            or any(field_conflicts(a, b)) or unit_veto(left, right)):
         return False
     return bool(a[4] and a[4] == b[4] or left.record.key in right.references or right.record.key in left.references)
+
+
+def discard_address_windows(rows: list[Observation]) -> list[Observation]:
+    """Project approved parser observations to pair vetoes before retaining them."""
+    vetoes = defaultdict(set)
+    windows = [(i, row) for i, row in enumerate(rows) if row.address_window is not None]
+    if not windows:
+        return rows
+    for (i, left), (j, right) in combinations(windows, 2):
+        if identity_pair(left, right) and unit_conflicts(left.address_window, right.address_window):
+            vetoes[i].add((right.record.key, right.record.source.retrieved_at))
+            vetoes[j].add((left.record.key, left.record.source.retrieved_at))
+    return [replace(row, address_window=None, unit_vetoes=row.unit_vetoes | vetoes[i])
+            if row.address_window is not None else row for i, row in enumerate(rows)]
 
 
 def paired_components(rows: list[Observation]) -> list[list[Observation]]:
@@ -437,7 +471,7 @@ def paired_components(rows: list[Observation]) -> list[list[Observation]]:
     def connect(a, b):
         if a == b or not ordered[a].lineage or not ordered[b].lineage or ordered[a].lineage == ordered[b].lineage:
             return
-        if not any(field_conflicts(fields[a], fields[b])):
+        if not any(field_conflicts(fields[a], fields[b])) and not unit_veto(ordered[a], ordered[b]):
             adjacency[a] |= bits[b]
             adjacency[b] |= bits[a]
     for bucket in buckets.values():
@@ -472,7 +506,7 @@ def sparse_factors(query: SparseSearch | SmartSearch, place: Place, row: Observa
     name = discovery_tokens(row.record.name)
     anchor = discovery_tokens(seed.record.name)
     variants = tuple(map(folded, query.variants()))
-    multiplier = (10, 8, 6)[row.hop - 1]
+    multiplier = 0.75 ** (row.hop - 1)
     direct = [("Literal given name", 20)] if variants and name[0] == variants[0] else (
         [("Selected alias: " + name[0], 12)] if name[0] in variants[1:] else [])
     if place.scoped and place.match(row.record, role=row.role):
@@ -482,18 +516,20 @@ def sparse_factors(query: SparseSearch | SmartSearch, place: Place, row: Observa
     if isinstance(query, SmartSearch):
         if query.surname and folded(query.surname) == name[2]:
             direct.append(("Exact requested surname", 25))
+        elif query.surname and phonetic_surname(folded(query.surname), name[2]):
+            direct.append(("Similar surname sound (Double Metaphone)", 6))
         if query.handle and row.record.handle and folded(query.handle) == folded(row.record.handle):
             direct.append(("Exact publisher handle", 25))
         if query.keyword and smart_criteria(query, row.record):
             direct.append(("Publisher field contains keyword", 15))
     if row.hop == 3 and not row.standalone:
-        return [Factor(label=f"Inherited context: {label}", weight=weight * multiplier // 10) for label, weight in direct]
+        return [Factor(label=f"Inherited context: {label}", weight=int(weight * multiplier)) for label, weight in direct]
     if corroborated and row is not seed:
         direct.append(("Direct subject evidence", 25))
         if name[2] and name[2] == anchor[2] and not (isinstance(query, SmartSearch) and query.surname):
-            direct.append(("Corroborated surname", 25 * multiplier // 10))
+            direct.append(("Corroborated surname", int(25 * multiplier)))
         if (len(name[1]) > 1 and name[1] == anchor[1]) or (name[3] and name[3] == anchor[3]):
-            direct.append(("Corroborated middle name or suffix", 10 * multiplier // 10))
+            direct.append(("Corroborated middle name or suffix", int(10 * multiplier)))
     return [Factor(label=label, weight=weight) for label, weight in direct]
 
 

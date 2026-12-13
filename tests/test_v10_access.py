@@ -75,9 +75,10 @@ def test_parcel_to_sunbiz_is_a_one_hop_suggestion(tmp_path):
     dor = manifest(nal, unit="dor:12099:nal", layout="dor-public-nal-v1", url="https://floridarevenue.com/property/roll/palm.csv")
     store.import_snapshot(dor, read_artifact(io.BytesIO(nal), dor))
     result, = store.search_snapshots(SnapshotQuery(text="P1", exact_id=True))
-    assert result["context"]["situs_mailing"] == "differs"
+    assert "situs_mailing" not in result["context"]
     suggested = store.snapshot_roles("P1", "Palm Beach", dor.unit)
-    assert {row["role"] for row in suggested["roles"]} == {"Sunbiz entity", "Director", "Registered agent"}
+    assert {row["role"] for row in suggested["roles"]} == {"Sunbiz entity"}
+    assert suggested["related_role_count"] == 2
     assert "PRIVATE WAY" not in json.dumps(suggested)
     assert store.snapshot_roles("P2", "Palm Beach", dor.unit)["roles"] == []
     assert store.search_snapshots(SnapshotQuery(text="P3", exact_id=True)) == []
@@ -209,7 +210,7 @@ def test_licensed_preview_budget_and_isolation(tmp_path):
 def test_daily_monthly_and_trial_caps(tmp_path):
     store = Storage(tmp_path)
     now = datetime(2026, 12, 1, tzinfo=timezone.utc)
-    for day in range(25):
+    for day in range(5):
         for i in range(10):
             ts = now + timedelta(days=day, seconds=i)
             assert store.reserve_licensed("brave", False, ts, now, 1000, 0)

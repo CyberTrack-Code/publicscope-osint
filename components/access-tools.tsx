@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { IndexLead } from "./types";
 import { WebIndexLeads } from "./web-index-leads";
+import { captureCapability } from "./social-command";
 
 async function read<T>(response: Response): Promise<T> {
   const data = await response.json();
@@ -34,25 +35,25 @@ function ReceiptLine({ record }: { record: SnapshotRecord }) {
 }
 
 function SnapshotResult({ record }: { record: SnapshotRecord }) {
-  const [related, setRelated] = useState<{ status: string; roles: SnapshotRecord[] }>();
+  const [related, setRelated] = useState<{ status: string; roles: SnapshotRecord[]; related_role_count?: number }>();
   const [busy, setBusy] = useState(false);
   const context = record.context;
   return <li><strong>{record.name || record.publisher_id}</strong>
     <div>{[record.role, record.organization, record.city, record.county, record.status].filter(Boolean).join(" · ")}</div>
     <ReceiptLine record={record} />
-    {context.owner_kind && <div>Roll cue {context.owner_kind} · Situs/mailing {context.situs_mailing} · Occupancy unknown</div>}
-    {context.homestead_code && <div>Published homestead value {context.homestead_code}</div>}
+    {context.owner_kind && <div>Roll cue {context.owner_kind}{context.situs_mailing ? ` · Situs and mailing ${context.situs_mailing}` : ""}</div>}
     {(context.instrument || context.book || context.sale_month) && <div>Reported sale or instrument
       {` ${[context.sale_month, context.instrument, context.book && `Book ${context.book}`, context.page && `Page ${context.page}`].filter(Boolean).join(" · ")}`}
     </div>}
     {context.owner_kind === "corporate label" && <button type="button" className="button secondary" disabled={busy}
       onClick={() => {
         setBusy(true);
-        void post<{ status: string; roles: SnapshotRecord[] }>("snapshot-roles", {
+        void post<{ status: string; roles: SnapshotRecord[]; related_role_count?: number }>("snapshot-roles", {
           parcel_id: record.publisher_id, county: record.county, unit: record.source.unit,
         }).then(setRelated).catch((error: Error) => setRelated({ status: error.message, roles: [] })).finally(() => setBusy(false));
-      }}>Check exact Sunbiz roles</button>}
-    {related && <div><p role="status">{related.status}</p><ul>{related.roles.map(role => <li key={role.locator}>
+      }}>Check exact Sunbiz entity name</button>}
+    {related && <div><p role="status">{related.status}{related.related_role_count != null &&
+      ` · ${related.related_role_count} public roles available in the separate Sunbiz index.`}</p><ul>{related.roles.map(role => <li key={role.locator}>
       <strong>{role.name}</strong> · {role.role}<ReceiptLine record={role} /></li>)}</ul></div>}
   </li>;
 }
@@ -146,7 +147,7 @@ export function SnapshotWorkspace() {
   </details>;
 }
 
-const CAPTURE_FIELDS = ["Civil docket caption", "Case status", "Court division", "Entity name", "Filing status",
+const CAPTURE_FIELDS = ["Case status", "Court division", "Entity name", "Filing status",
   "Registered agent", "Officer as listed", "Parcel classification", "Municipality", "Assessment year",
   "Grantor as listed", "Grantee as listed", "Trustee as listed"];
 type Draft = { url: string; record_id: string; field: string; value: string; publisher_date: string;
@@ -155,7 +156,6 @@ type Pin = Omit<Draft, "observed_public"> & { id: string; publisher: string; obs
 type CapturePreview = { preview_token: string; capture: Pin; draft: Draft };
 
 export function AssistedCapture({ entityId, ownerToken }: { entityId: string; ownerToken: string }) {
-  const owner = useRef("");
   const [preview, setPreview] = useState<CapturePreview>();
   const [pins, setPins] = useState<Pin[]>([]);
   const [state, setState] = useState("");
@@ -164,12 +164,7 @@ export function AssistedCapture({ entityId, ownerToken }: { entityId: string; ow
   const [deed, setDeed] = useState(false);
 
   async function capture<T>(operation: string, data: object = {}) {
-    if (!owner.current) {
-      const key = "publicscope.capture." + entityId;
-      owner.current = ownerToken || sessionStorage.getItem(key) || token();
-      sessionStorage.setItem(key, owner.current);
-    }
-    return post<T>("capture-record", { operation, entity_id: entityId, owner_token: owner.current, ...data });
+    return post<T>("capture-record", { operation, entity_id: entityId, owner_token: captureCapability(entityId, ownerToken), ...data });
   }
 
   async function review(event: FormEvent<HTMLFormElement>) {

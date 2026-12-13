@@ -42,7 +42,7 @@ for (const width of [320, 1440]) {
     const contrast = (pair[1] + 0.05) / (pair[0] + 0.05);
     expect(contrast).toBeGreaterThanOrEqual(7);
     await card.getByText("Pin Verified Public Social URL").click();
-    await card.getByLabel("Public profile URL").fill("https://www.instagram.com/SyntheticProfile?tracking=1");
+    await card.getByLabel("Public profile URL", { exact: true }).fill("https://www.instagram.com/SyntheticProfile?tracking=1");
     await card.getByRole("button", { name: "Preview canonical profile URL" }).click();
     await expect(card.getByRole("link", { name: "https://www.instagram.com/SyntheticProfile" })).toBeVisible();
     const save = card.getByRole("button", { name: "Pin public profile observation" });

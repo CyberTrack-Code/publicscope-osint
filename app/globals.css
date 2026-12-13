@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --ink: #102640;
+  --ink: #0c2d48;
   --muted: #20394f;
   --accent: #0284c7;
   --sky: #38bdf8;
@@ -14,7 +14,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; color: var(--ink); background: #edf6fe; }
+body { margin: 0; color: var(--ink); background: #e0f2fe; }
 h1, h2, h3, p, dl, dd { margin: 0; }
 button, input, select { font: inherit; }
 button, summary { cursor: pointer; }
@@ -298,3 +298,20 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
 .access-dialog { color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 16px;
   width: min(48rem, calc(100% - 24px)); max-height: 90vh; padding: 16px; }
 .access-dialog::backdrop { background: rgba(9, 40, 68, .45); }
+
+.command-actions { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; margin-block: 8px; }
+.command-actions .button { min-width: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.command-actions .button[aria-pressed="true"] { background: #bae6fd; border-color: #174567; }
+.matrix-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 8px; margin-block: 12px; }
+.matrix-fields > *, .bio-link-drawer > * { min-width: 0; }
+.matrix-fields input, .matrix-fields select, .bio-link-drawer input, .bio-link-drawer textarea {
+  width: 100%; min-height: 44px; color: var(--ink); background: #fff; border: 1px solid #7695ad; border-radius: 8px; padding: 8px;
+}
+.bio-link-drawer { display: block; max-height: min(580px, calc(100dvh - 88px)); overflow: auto; }
+.bio-link-drawer > :not(summary) { margin-block: 8px; }
+.bio-link-drawer textarea { font: inherit; min-height: 90px; resize: vertical; }
+.copy-control { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.case-shelf-list { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; }
+.case-shelf-list > li { min-width: 0; max-width: 100%; }
+.case-shelf-list .button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.social-matrix code, .bio-link-drawer code, .case-timeline code { overflow-wrap: anywhere; }

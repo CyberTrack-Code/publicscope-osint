@@ -318,9 +318,12 @@ async def brief(query, cards, options, *, allow_provider=True):
                 for fact in thread.evidence:
                     add(fact, thread.kind + " comparison premise")
     # Rank opening highlights while keeping the remaining cited candidate and timeline entries available.
-    order, provider = await order_options(query.analyst_mode if allow_provider else "offline", "publicscope_briefing",
-        "Choose the strongest opening highlights of an executive briefing. Include candidate, timeline and comparison signals.",
-        [{"type": category, "citations": len(line.evidence)} for line, category in zip(lines[:24], categories[:24])], limit=6)
+    mode = query.analyst_mode if allow_provider else "offline"
+    signal_limit = 6 if mode == "openai" else 24
+    order, provider = await order_options(mode, "publicscope_briefing",
+        "Order the strongest cited categories for the executive briefing.",
+        [{"type": category, "citations": len(line.evidence)}
+         for line, category in zip(lines[:signal_limit], categories[:signal_limit])], limit=6)
     front = set(order)
     return ExecutiveBriefing(strategist=provider, model_id=VERIFIED_MODEL.get() if provider == "openai" else "",
         lines=[*(lines[index] for index in order), *(line for index, line in enumerate(lines) if index not in front)],

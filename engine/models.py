@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
+
+from .postal_address import AddressWindow
 
 Mode = Literal["offline", "live"]
 ModelProvider = Literal["openai", "ollama", "openrouter"]
@@ -357,6 +359,8 @@ class Observation:
     cached: bool = False
     standalone: bool = False
     pivot_ceiling: int = 100
+    unit_vetoes: frozenset[tuple[str, datetime]] = field(default_factory=frozenset, repr=False)
+    address_window: AddressWindow | None = field(default=None, repr=False, compare=False)
 
 
 class Coverage(BaseModel):

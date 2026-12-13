@@ -91,8 +91,8 @@ def test_g3_veto_over_id_normalized_cliques_and_500_record_budget():
     unknown = observation(2, middle="")
     initial = observation(3, middle="A.")
     assert identity_pair(a, b) and identity_pair(a, unknown)
-    assert not identity_pair(a, initial) and identity_pair(unknown, initial)
-    assert len(paired_components([initial, unknown, a])) == 3
+    assert identity_pair(a, initial) and identity_pair(unknown, initial)
+    assert len(paired_components([initial, unknown, a])) == 1
     bridge = [
         replace(a, authority=None, references=(b.record.key,)),
         replace(b, authority=None, references=(unknown.record.key,)),
@@ -113,11 +113,11 @@ def test_g3_veto_over_id_normalized_cliques_and_500_record_budget():
     stable_seeds = (71, 99, 103, 222)
     fixtures = {
         "mixed": [observation(index, identifier=str(index // 10)) for index in range(500)],
-        "collision": [observation(index, middle=("Ann", "", "A.")[index % 3]) for index in range(500)],
+        "collision": [observation(index, middle=("Ann", "", "B.")[index % 3]) for index in range(500)],
     }
     digests = {
         "mixed": "9db95371a20bfb9a938cce08459e13f3f5f6af0537daf24884745a9453b1309e",
-        "collision": "7b4ee8fcd137cbdae219f76997def419512f62c5bde9558dfea6f30652aef202",
+        "collision": "7d69aa85fbaa8758e7781506c6f087dd2146b2f3af5902354e6a3d26792b6266",
     }
     for name, records in fixtures.items():
         digest = sha256(json.dumps([(r.record.key, r.authority, r.record.name) for r in records]).encode()).hexdigest()
@@ -374,13 +374,15 @@ def test_g5_g6_owner_epoch_passive_cursor_and_terminal_barriers():
         assert hub.connect(False) == 0
         readers = [hub.frames(0, second, None), *(hub.frames(0, 0, None) for _ in range(7))]
         assert all("event: progress" in frame for frame in await asyncio.gather(*(anext(reader) for reader in readers)))
-        for index in range(60):
+        from engine.run_stream import HISTORY_LENGTH
+        end = HISTORY_LENGTH + 12
+        for index in range(end):
             hub.publish("coverage", {"count": index})
-        assert len(hub.events) == 48
-        assert all("id: 60\nevent: snapshot" in frame for frame in await asyncio.gather(*(anext(reader) for reader in readers)))
+        assert len(hub.events) == HISTORY_LENGTH
+        assert all(f"id: {end}\nevent: snapshot" in frame for frame in await asyncio.gather(*(anext(reader) for reader in readers)))
         hub.publish("error", {"detail": "test terminal"})
         hub.publish("coverage", {"count": 999})
-        assert all("id: 61\nevent: error" in frame for frame in await asyncio.gather(*(anext(reader) for reader in readers)))
+        assert all(f"id: {end + 1}\nevent: error" in frame for frame in await asyncio.gather(*(anext(reader) for reader in readers)))
         ended = await asyncio.gather(*(anext(reader) for reader in readers), return_exceptions=True)
         assert all(isinstance(result, StopAsyncIteration) for result in ended) and hub.observers == 0
         hub.owner_expired(second)

@@ -211,7 +211,8 @@ test("live coverage renders during the SSE stream and Stop yields a partial snap
     state: "FL", county: "Palm Beach", county_fips: "12099", zip_code: "33432",
     recipients: [{ provider: "Florida DBPR", fields: "H1 public CSV" }] } }));
   await page.route("**/api/discovery-stop", route => {
-    expect(route.request().postDataJSON()).toEqual({ run_id: id, owner_token: owner });
+    expect(route.request().postDataJSON()).toEqual({ run_id: id });
+    expect(route.request().headers()["x-publicscope-run-capability"]).toBe(owner);
     return route.fulfill({ json: { stopped: true } });
   });
   await page.addInitScript(runId => {
@@ -393,6 +394,8 @@ test("keyboard search, accessibility scans, and reduced transparency", async ({ 
   for (let index = 0; index < 4; index++) await page.keyboard.press("Tab");
   await expect(page.getByRole("textbox", { name: "Ask or Search Anything" })).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(page.locator('[aria-label="Quick-start examples"]').getByRole("button").first()).toBeFocused();
+  for (let index = 0; index < 4; index++) await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
   await page.getByRole("radio", { name: "Offline fixtures" }).check();
   await field.focus();

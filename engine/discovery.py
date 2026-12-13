@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from . import ai_strategist as strategist
 from .deduction import reconstruct
-from .geography import VERSION as GEOGRAPHY_VERSION, Place, locality
+from .geography import DATA as GEOGRAPHY_DATA, VERSION as GEOGRAPHY_VERSION, Place, locality
 from .models import (DEVELOPER_PROVIDERS, DISCOVERY_POLICY, NICKNAME_VERSION, Coverage, EvidenceField, IndexLead, Observation, Record,
                      ResearchPivot, ResearchPlan, Search, SearchResult, SmartSearch, Source, SparseSearch, folded)
 from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, DiscoveryBatch, batch,
@@ -27,7 +27,7 @@ from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, Disco
                          edgar, gravatar, npi, orange_parcels, orcid, palm_beach_situs,
                          smart_dbpr, smart_dbpr_extracts, smart_fec, smart_parcels,
                          sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
-from .resolve import discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
+from .resolve import discard_address_windows, discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
 from .record_policy import public_record
 from .storage import Storage
 from .transport import (DISPATCH, DISPATCH_RETRY, QUEUE, RegistryClient, UpstreamBlocked, UpstreamCapped,
@@ -253,6 +253,8 @@ class Discovery:
         return {"id": run.id, "variants": query.variants(), "city": place.name, "county": place.county, "state": place.state,
                 "county_fips": place.fips, "zip_code": place.zip_code, "geography": GEOGRAPHY_VERSION,
                 "neighborhood": place.neighborhood,
+                "county_options": [(code, GEOGRAPHY_DATA["counties"][code]) for code in place.county_options],
+                "postal_status": place.postal_status,
                 "nicknames": NICKNAME_VERSION, "policy": DISCOVERY_POLICY, "research": research,
                 "selected_profile_provider": selected,
                 "developer_choices": strategist.developer_choices(query, research) if isinstance(query, SmartSearch) else [],
@@ -354,6 +356,7 @@ class Discovery:
                     if run.query.mode == "live" or run.research:
                         rows = [replace(row, record=record) for row in rows if (record := public_record(row.record, run.as_of))]
                     rows = rows[:MAX_ROWS - run.admitted]
+                    rows = discard_address_windows(rows)
                     run.admitted += len(rows)
                     accepted.extend(rows)
                     run.leads.extend(result.leads)
@@ -510,7 +513,8 @@ class Discovery:
             offered = [option for option in offered if option.kind != "name" or option.parent.record.key not in blocked]
             offered = [option for option in offered if option.publisher not in DEVELOPER_PROVIDERS]
             offline_query = run.query.model_copy(update={"analyst_mode": "offline"})
-            chosen = await self._model_step(run, lambda: strategist.choose_pivots(run.query, offered),
+            pivot_query = offline_query if getattr(run.query, "analyst_mode", "") == "openai" else run.query
+            chosen = await self._model_step(run, lambda: strategist.choose_pivots(pivot_query, offered),
                                             lambda: strategist.choose_pivots(offline_query, offered), until=until)
             if run.stop.is_set() or time.monotonic() >= until:
                 break
@@ -768,7 +772,8 @@ class Discovery:
                 run.stage = "Analyze"
                 run.progress_event()
                 summary["analyst"] = await self._model_step(run,
-                    lambda: analyze(run.query, run.place, cards, status, allow_provider=not run.partial),
+                    lambda: analyze(run.query, run.place, cards, status,
+                                    allow_provider=not run.partial and getattr(run.query, "analyst_mode", "") != "openai"),
                     lambda: analyze(run.query, run.place, cards, status, allow_provider=False))
             if smart:
                 loop = asyncio.get_running_loop()

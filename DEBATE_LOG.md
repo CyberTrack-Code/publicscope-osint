@@ -3534,3 +3534,204 @@ The Pass 2 blueprint incorporated Round 74’s requested HTTP lifecycle, per-ent
 Architecture sign-off remains open. The publication revision was amended after Round 78 and received no council vote. Implementation remains unqualified pending V12-G8 receipts. The council exercised neither actual subject searches nor the workstation feature set. The official [OpenAI model catalog](https://developers.openai.com/api/docs/models/gpt-6.1-terra) identifies the Terra model questioned by Round 78. The optional connector still needs its model, tokenizer, price and live authorization receipts.
 
 Publication blueprint LF-normalized SHA-256: 1ebbc55fc0c8fa53ff386e658d7b5af25d71c56ea94f8613d7861ceabd137327.
+
+
+## V12 implementation council receipts
+
+Exactly this receipt text was supplied to the four implementation reviewers. Gate summaries identify missing launch and live-source evidence.
+
+~~~text
+PublicScope-OSINT V12.0 implementation review. Blueprint 2609ea2, PUBLICSCOPE_V12_MASTERPLAN.md. Grade implementation, not the V12 architecture publication. These are bounded workstation test receipts, not fabricated live coverage.
+
+V12-G1 — Existing Census crosswalk and sourced 33498 postal context now support deterministic straddle options and unresolved ZIP continuation. The county seed sweep is a geographic replay. No authorized complete active USPS inventory, USPS delivery type equality, or current HUD ranking receipt. V12-G1 statewide ZIP certification remains blocked.
+V12-G2 — Operator-opened social routes (15 profile plus 3 hub families), eight quoted vectors, quota checks, Quick-Pin capture and pasted public hub targets. Legacy manual search links are distinct. Fixture/browser replay shows zero automatic fetch during capture. No live rights or cutoffs for Brave/Tavily/Serper, approved custom personal-site manifest, or complete live social-platform coverage. No claim of provider qualification.
+V12-G3 — Deterministic vetoes over authority and incomplete components, Pub 28 unit proof from authorized parser windows, surname phonetics and 0.75 context weighting. Two records must have overlapping publisher-asserted address validity for the unit veto. No qualifying live address-window source, independent per-mask calibration corpus, or confidence interval receipt. Scores remain uncalibrated.
+V12-G4 — Reviewed local publisher import, fixed layouts for DBPR/Sunbiz/DOR, SQLite WAL/FTS transaction and continuity checks. Timings below are the existing 152,803-row four-artifact official DBPR pilot. They do not cover a fully populated DBPR/Sunbiz/DOR warehouse. No approved live baseline/daily snapshot for all partitions, nor independent OS network isolation. Local socket audit observed zero events.
+V12-G5 — Parcel owner cues, exact-name entity suggestion and role counts, no person-name join inside the parcel detail. Sensitive address comparison requires separately authorized publisher entity type/ID fields. Public field capture and role-separation checks use fixtures. Missing 67-county live deed/docket and eligibility receipts. No rental/residence or beneficial-interest claim.
+V12-G6 — Environment-only OpenAI runtime configuration with default gpt-6.1-terra. Keyless built-in default, optional explicitly consented billable single-call briefing with preflight, no automatic Ollama. OpenAI mock only. OPENAI_API_KEY was absent from the shell, so the live Terra connectivity smoke did not send a request. Neither tokenizer/rate authorization nor live feature qualification is certified.
+V12-G7 — Chromium verifies command chips, 320x800 and 1440x900, body clearance, contrast, modal provenance, hub attestations and cross-tab Stop/transfer/reconnect. Cursor replay and stale-generation checks run in Python. Complete deployment-grade restart/reset and auth receipt still required.
+V12-G8 — See exact selected stdout below. Core frozen fixture recall and negative abstention passed. The larger independent blinded holdout and full-warehouse OS-isolated benchmark are absent. Existing fault storms use mocked endpoints. A qualified statewide release is not established.
+
+Selected verbatim stdout receipts follow. Commands and aggregate results are authentic workstation executions. Runtime subject datasets, credentials and search output are excluded.
+
+TypeScript, ESLint, Node (successful exit)
+> eslint .
+> node --test tests/*.test.mjs
+V12-G2 fixtures: 18 route families × 8 vectors; year egress excluded; hub dedupe and unsafe URL refusal.
+PS5 WCAG 1.4.6 min 7.10:1 across glass 0.82 over #ffffff, #38bdf8, #0284c7, #0c2d48, #c4e6ff, #000000 and solid/hover/selected palettes
+ℹ tests 13
+ℹ pass 13
+ℹ fail 0
+
+Python pytest (successful exit)
+...V7-G6 frozen replay top-five recall 40/40, four 10-case partitions [10, 10, 10, 10], abstention 20/20, 0 false merges across four seeds and reversal; SHA-256 b39a4e04aa046af432fdd8a10fd7bd40cff41ed700f000e131c61e6db81b06ea
+.V12-G6 mocked opt-in gpt-6.1-terra: one anonymous briefing call; model ID verified; no automatic Ollama
+...................................................................V12-G1 fixture: 67/67 county-scoped Census ZIP samples with seed 33498; 33498 Palm Beach; USPS denominator unverified.
+.V12-G3 fixture: Pub 28 unit conflict defeats shared authority; unknown unit, differing designator/building and move do not corroborate.
+.V6-G2/G6 30 mock 403/429/503 runs across GitHub and shared SEC origins, 30 healthy controls, 0 forbidden/excess sends, <=1 retry/task, durable 60s breaker/one probe, 429 hold and rollback passed
+245 passed, 1 warning in 96.85s (0:01:36)
+
+SQLite FTS5 pilot benchmark
+warm pass 1 p50=0.155 ms p95=1.053 ms p99=2.984 ms max=3.759 ms
+warm pass 2 p50=0.151 ms p95=0.877 ms p99=3.290 ms max=4.061 ms
+warm pass 3 p50=0.153 ms p95=1.297 ms p99=2.827 ms max=3.424 ms
+V12-G4/G8 pilot: 60000 warm timings, 500/query, nearest-rank p95=1.503 ms
+SQLite 3.49.1 | admitted rows=152803 | queries=120 | fresh connection p50=1.535 ms p95=2.918 ms p99=5.309 ms max=5.449 ms | socket events=0 | result sha256=acb830617339772573a8a48798525db43b2b6cee2de4c41abc080ddb14fac623
+
+Production build (successful exit)
+✓ Compiled successfully in 355ms
+  Finished TypeScript in 1926ms ...
+
+Chromium Playwright (successful exit)
+V12-G2/G7 Chromium 320x800: Quick-Pin hub attestation, no third-party requests, 8px clearance, solid 14.15:1.
+V12-G2/G7 Chromium 1440x900: Quick-Pin hub attestation, no third-party requests, 8px clearance, solid 14.15:1.
+V12-G7 Chromium: one-use transfer, replaced owner denied, destination owner stopped and received terminal snapshot.
+  34 passed (29.0s)
+
+Environment-only live model smoke
+V12-G6 live gpt-6.1-terra connectivity skipped: OPENAI_API_KEY absent from process environment.
+~~~
+
+
+<!-- publicscope-v12-implementation reservation {"round":79,"alias":"opus","pass":1,"planHash":"6a5a64c4e49eaafd094ff0ea4485eb7500c6e3c90661af8929d29773697dd894","submission":"2dbfb05a9aa2045902dc6f949b9901b26262b0c144dee3573c5c5b32f2015410","started":"2026-12-13T22:18:07.382Z","requestedModel":"anthropic/claude-opus-5.5","characters":6857,"bytes":6882,"maxTokens":4200} -->
+
+## Round 79 - opus
+
+<!-- publicscope-v12-implementation outcome {"round":79,"submission":"2dbfb05a9aa2045902dc6f949b9901b26262b0c144dee3573c5c5b32f2015410","finished":"2026-12-13T22:18:26.513Z","status":200,"model":"anthropic/claude-opus-5.5","id":"gen-1797200292-jZyanvye1stXNYnoz8Lo","finish":"stop","cost":0.048328,"words":482,"wordLimitMet":false,"verdict":{"score":"3.5","blockers":["V12-G1","V12-G2","V12-G3","V12-G4","V12-G5","V12-G6","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T22:18:07.382Z. Received 2026-12-13T22:18:26.513Z. HTTP 200. Finish stop. Cost USD 0.048328.
+
+Verbatim model response (UTF-8 SHA-256 988825aa2edc518c338d2427403c89c6b03d16f3ab14c270a38421af82c0c89e, 3202 bytes).
+
+~~~text
+# Verdict: Not Release-Qualified. All Eight Gates Blocked.
+
+The workstation receipts show disciplined fixture engineering. They do not substantiate any mandatory V12 gate. Each gate's own text lists absent required coverage, and missing required coverage is a blocker. No approvals are inferred.
+
+## Per-Gate Grade
+
+| Gate | Evidence class | Failed or missing check |
+|---|---|---|
+| **V12-G1** | Fixture and geographic replay (67/67 counties, seed 33498) | No authorized complete active USPS inventory, delivery-type equality or current HUD ranking. Stdout states "USPS denominator unverified." |
+| **V12-G2** | Fixture and browser replay (18×8, zero automatic fetch) | No live Brave/Tavily/Serper rights or cutoffs. No approved personal-site manifest. No live social-platform coverage. "No third-party requests" is fixture-scoped only. |
+| **V12-G3** | Fixture (Pub 28 veto) | No live address-window source, per-mask calibration corpus or confidence-interval receipt. Scores are explicitly uncalibrated. |
+| **V12-G4** | Publisher-derived local pilot (152,803 DBPR rows) | No Sunbiz/DOR population and no approved live baseline or daily snapshot. "Socket events=0" is an application audit, not OS network isolation. No WAL or continuity stdout was supplied. |
+| **V12-G5** | Fixture only | No stdout receipt appears at all. The 67-county live deed/docket and eligibility receipts are missing. |
+| **V12-G6** | Mock only | The live Terra smoke was skipped because `OPENAI_API_KEY` was absent. No tokenizer or rate authorization exists. |
+| **V12-G7** | Chromium fixture plus Python replay | The deployment-grade restart/reset and auth receipt is absent. |
+| **V12-G8** | Frozen replay and mock fault storms | No blinded independent holdout or full-warehouse OS-isolated benchmark. The recall line is labeled **V7-G6**, a legacy receipt reused without V12 re-attestation. |
+
+## Integrity Defects
+
+1. **Unreconciled percentile.** The pooled nearest-rank p95 is 1.503 ms. Each warm pass reports a lower p95 (1.053, 0.877 and 1.297 ms). If the 60,000 timings are those three passes, a pooled p95 above every per-pass p95 is impossible. Either the sample sets differ, which must be documented, or the computation is wrong. Required test: emit raw timing SHA-256 and recompute.
+2. **Undisclosed warning.** Pytest reports "1 warning." It must be named and triaged before any gate relies on that run.
+3. **Thin JavaScript coverage.** Only 13 Node tests exist, against claims spanning G2 and the PS5 palette work. No per-gate test-to-claim mapping is provided.
+
+## Required Decisive Tests
+
+- **Live provider and publisher receipts with signed rights:** G1, G2, G4, G5.
+- **OS-level egress denial,** such as a network namespace or firewall with packet capture: G4, G8.
+- **Calibrated confidence intervals on an independent corpus:** G3.
+- **A live keyed single-call smoke with a recorded model ID:** G6.
+- **Restart/reset/auth end-to-end:** G7.
+- **A blinded holdout:** G8.
+
+Credit is given for honest scoping, deterministic hashes and refusal behavior. That credit does not offset eight unmet mandatory gates.
+
+Mandatory blockers: V12-G1, V12-G2, V12-G3, V12-G4, V12-G5, V12-G6, V12-G7, V12-G8
+Score: 3.5 / 10
+~~~
+
+
+<!-- publicscope-v12-implementation reservation {"round":80,"alias":"grok","pass":1,"planHash":"6a5a64c4e49eaafd094ff0ea4485eb7500c6e3c90661af8929d29773697dd894","submission":"f2d818b2b17a52d8a653d6297d36cda40987cafbbedd19f386e4565942123f1d","started":"2026-12-13T22:18:26.567Z","requestedModel":"x-ai/grok-4.7","characters":6831,"bytes":6856,"maxTokens":4200} -->
+
+## Round 80 - grok
+
+<!-- publicscope-v12-implementation outcome {"round":80,"submission":"f2d818b2b17a52d8a653d6297d36cda40987cafbbedd19f386e4565942123f1d","finished":"2026-12-13T22:20:33.065Z","status":200,"model":"x-ai/grok-4.7","id":"gen-1797200311-YeQPrEZ8dJWbcIbxmdVL","finish":"stop","cost":0.083684,"words":319,"wordLimitMet":true,"verdict":{"score":"0.0","blockers":["V12-G1","V12-G2","V12-G3","V12-G4","V12-G5","V12-G6","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T22:18:26.567Z. Received 2026-12-13T22:20:33.065Z. HTTP 200. Finish stop. Cost USD 0.083684.
+
+Verbatim model response (UTF-8 SHA-256 6e87d47105f9066506fda239daaaab29f02a6e99bfdfbf47bbb5fa3de043c199, 2409 bytes).
+
+~~~text
+No gate is substantiated. Publisher-live coverage is absent. What exists is fixture, replay, unlogged manual assertion, or mock. Green aggregates do not close gaps.
+
+V12-G1 blocked. Fixture replay: 67/67 Census samples, seed 33498, Palm Beach; USPS denominator unverified. Stdout does not show straddle options or unresolved ZIP continuation. Missing complete active USPS inventory, delivery-type equality, and current HUD ranking.
+
+V12-G2 blocked. Fixture 18×8 matches 15+3. Chromium replay: Quick-Pin, no third-party fetch. Operator-open is manual and unlogged. Missing Brave/Tavily/Serper live rights and cutoffs, approved personal-site manifest, live social coverage, and provider qualification.
+
+V12-G3 blocked. Fixture: Pub 28 unit conflict defeats shared authority. Phonetics, 0.75 weight, and two-record overlap are not in stdout. No live address-window source, per-mask calibration corpus, or confidence interval. Uncalibrated.
+
+V12-G4 blocked. DBPR pilot only: 152,803 rows; warm p95 1.503 ms; fresh p95 2.918 ms; socket events=0. Local audit is not independent OS isolation. No full DBPR/Sunbiz/DOR warehouse and no approved all-partition baseline/daily snapshot.
+
+V12-G5 blocked. No named receipt among 245 passes. Missing 67-county live deed, docket, and eligibility receipts. No rental, residence, or beneficial-interest evidence.
+
+V12-G6 blocked. Mock: one gpt-6.1-terra call; no automatic Ollama. Live smoke skipped; OPENAI_API_KEY absent; no request sent. No tokenizer, rate, or live-feature certification.
+
+V12-G7 blocked. Chromium replay covers both viewports, 8px clearance, 14.15:1, hub attestation, and one transfer/stop/snapshot. Command chips, modal provenance, stale-generation, and Cursor replay are unnamed in selected stdout. Restart/reset and auth receipt still required.
+
+V12-G8 blocked. Frozen replay passed recall 40/40, abstention 20/20, zero false merges, SHA-256 b39a4e04…. Not an independent blinded holdout. Fault storms are 30 mocked 403/429/503 runs. Full-warehouse OS-isolated benchmark absent. Statewide release not established.
+
+Classes: publisher-live none; manual G2 unlogged; fixture G1–G3 plus frozen recall; replay G1 and Chromium; mock G6 and fault storms. ESLint, build, and 13 Node passes add no missing receipt. One unnamed pytest warning is unexamined.
+
+Mandatory blockers: V12-G1, V12-G2, V12-G3, V12-G4, V12-G5, V12-G6, V12-G7, V12-G8
+Score: 0.0 / 10
+~~~
+
+
+<!-- publicscope-v12-implementation reservation {"round":81,"alias":"neon","pass":1,"planHash":"6a5a64c4e49eaafd094ff0ea4485eb7500c6e3c90661af8929d29773697dd894","submission":"47859187eceb0218c3c8fd3e68717a63d50c55f6b86f7f1a6d25d96c7b12d0f9","started":"2026-12-13T22:20:33.102Z","requestedModel":"google/gemini-4-neon","characters":6862,"bytes":6887,"maxTokens":4200} -->
+
+## Round 81 - neon
+
+<!-- publicscope-v12-implementation outcome {"round":81,"submission":"47859187eceb0218c3c8fd3e68717a63d50c55f6b86f7f1a6d25d96c7b12d0f9","finished":"2026-12-13T22:21:10.219Z","status":200,"model":"google/gemini-4-neon","id":"gen-1797200438-chuvdZl9TSsGHPTWbzk0","finish":"length","cost":0.068808,"error":"The review did not complete.","words":null,"wordLimitMet":null,"verdict":null,"completionTokens":4200,"reasoningTokens":4200} -->
+
+Reserved 2026-12-13T22:20:33.102Z. Received 2026-12-13T22:21:10.219Z. HTTP 200. Finish length. Cost USD 0.068808.
+
+The review did not complete.
+
+No publishable response body was received.
+
+
+<!-- publicscope-v12-implementation reservation {"round":82,"alias":"deepseek","pass":1,"planHash":"6a5a64c4e49eaafd094ff0ea4485eb7500c6e3c90661af8929d29773697dd894","submission":"fa090bbcc2f6a31d4b100f4522be840e316f83dbf8691c38deb3041f57a2a9f0","started":"2026-12-13T22:21:10.265Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":6864,"bytes":6889,"maxTokens":4200} -->
+
+## Round 82 - deepseek
+
+<!-- publicscope-v12-implementation outcome {"round":82,"submission":"fa090bbcc2f6a31d4b100f4522be840e316f83dbf8691c38deb3041f57a2a9f0","finished":"2026-12-13T22:21:20.424Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797200475-PYdxlIXC7ijBQEyg4Rk8","finish":"stop","cost":0.00230198,"words":225,"wordLimitMet":true,"verdict":{"score":"6.0","blockers":["V12-G1","V12-G2","V12-G3","V12-G4","V12-G5","V12-G6","V12-G7","V12-G8"]}} -->
+
+Reserved 2026-12-13T22:21:10.265Z. Received 2026-12-13T22:21:20.424Z. HTTP 200. Finish stop. Cost USD 0.00230198.
+
+Verbatim model response (UTF-8 SHA-256 8cdfa77d37b0a6b49bb53067769de267e8e904ee7625d856e4ae29f979fc2ebd, 1784 bytes).
+
+~~~text
+Verdict: receipts are bounded workstation executions, not fabricated live coverage. Architecture is distinct; this grades implementation only. Publisher-live: local DBPR import/pilot only, no live baseline. Manual: operator-opened social routes and legacy links. Fixture: G1 ZIP samples, G2 route families, G3 Pub 28, G5 field capture. Replay: G1 county sweep, V7-G6 frozen replay, browser capture. Mock: G6 OpenAI, fault storms 403/429/503. Passes: TS/ESLint/Node 13/13; G2 18×8 route families, unsafe URL refusal; PS5 contrast min 7.10:1; Playwright 320×800/1440×900, 8px clearance, 14.15:1, 34 pass; pytest 245 pass; V7-G6 40/40 recall, abstention 20/20, 0 false merges; SQLite FTS 152,803 rows, p95 1.503 ms, socket events=0, result hash acb830…623; production build compiled. Missing/failed mandatory coverage: G1 lacks active USPS inventory/equality, HUD ranking, statewide ZIP certification. G2 lacks live Brave/Tavily/Serper rights/cutoffs, approved custom manifest, full social coverage/provider qualification. G3 lacks live address-window source, per-mask calibration corpus, confidence interval; scores uncalibrated. G4 lacks all-partition live baseline/daily snapshot and independent OS isolation; pilot is not full DBPR/Sunbiz/DOR warehouse. G5 lacks 67-county live deed/docket and eligibility receipts; no rental/residence or beneficial-interest claim. G6 live gpt-6.1-terra smoke skipped: OPENAI_API_KEY absent; mock only; no tokenizer/rate or live feature qualification. G7 lacks deployment-grade restart/reset and auth receipt. G8 lacks independent blinded holdout and full-warehouse OS-isolated benchmark; fault storms mocked; statewide release not established.
+
+Mandatory blockers: V12-G1, V12-G2, V12-G3, V12-G4, V12-G5, V12-G6, V12-G7, V12-G8
+Score: 6.0 / 10
+~~~
+
+## V12 implementation disposition
+
+Rounds 79–82 used the authorized roster in order and stopped at 82. All requests omitted the reasoning parameter, used a 4,200-token maximum, and fit below 10,500 UTF-8 bytes. The largest was 6,889 bytes. The reviewers received the same frozen receipts and a 400-word instruction.
+
+| Round | Reviewer | Implementation score | Receipt status |
+| --- | --- | --- | --- |
+| 79 | Opus | 3.5 / 10 | Complete. Named V12-G1–G8. The 482-word review exceeded the instruction. |
+| 80 | Grok | 0.0 / 10 | Complete. Named V12-G1–G8. |
+| 81 | Neon | No verdict | HTTP 200. The provider spent all 4,200 tokens on reasoning and supplied no review content. |
+| 82 | DeepSeek | 6.0 / 10 | Complete. Named V12-G1–G8. |
+
+The three emitted verdicts are archived verbatim. Round 81 has a finish and usage receipt because the provider returned no publishable verdict. No slot was retried. Round 13 remains unused.
+
+**Implementation qualification remains open.** TypeScript, ESLint, the production build, 13 Node tests, 245 Python tests and 34 Chromium tests passed. The frozen 40-person fixture found 40 of 40 expected records in the top five, abstained in all 20 negative cases and had zero false merges. The 152,803-row DBPR pilot measured warm FTS5 p95 of 1.503 ms across 60,000 timings. That pilot is distinct from a complete statewide warehouse. The complete authorized active USPS inventory, full live warehouse and field-rights receipts, live provider approvals, independent calibration and a blinded holdout remain unverified. Architecture qualification follows its separate review history.
+
+The workstation uses the process environment for OpenAI configuration. Its default model is `gpt-6.1-terra`. The smoke harness used for the frozen council packet observed that `OPENAI_API_KEY` was absent and sent no live request. The mocked explicit briefing path and environment selection passed. Only the Python worker receives the configured credential from the launcher.
+
+## V12 supplemental verification
+
+A separate verification run on 2026-12-13 detected the runtime OpenAI credential with `openai_configured()`. The model setting selected `gpt-6.1-terra`. A live Chat Completions request using a synthetic integer and a strict JSON schema returned the expected value and model ID. This run occurred outside the council packet. V12-G6 still requires the production tokenizer, cost and fallback replay receipts.
+
+TypeScript, ESLint, the production build, 13 Node tests, 245 pytest tests and 34 Chromium tests passed. Chromium covered both 320×800 and 1440×900, measured an 8 px example-control gap and measured 14.15:1 contrast for the tested solid-mode palette. The frozen resolver replay returned 40/40 sparse top-five recall, 20/20 abstentions and zero false merges.
+
+The 152,803-row DBPR pilot measured a warm nearest-rank p95 of 1.894 ms over 120 queries and 500 timings per query. Ten seeded query orders (0–9) returned result SHA-256 `acb830617339772573a8a48798525db43b2b6cee2de4c41abc080ddb14fac623`. The in-process Python socket audit observed zero events. V12-G4 and V12-G8 still require the full warehouse and Windows process-tree network isolation receipts.
+
+An exact-value credential scan found zero matches in the candidate repository files, browser assets, workstation SQLite files and V12 logs examined. The published council packet and verbatim reviews retain their original evidence and scores.

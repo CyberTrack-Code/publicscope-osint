@@ -56,6 +56,8 @@ export type DiscoveryPlan = {
   geography: string; recipients: { provider: string; fields: string }[];
   preview_bounds?: { hops: number; pivots_per_followup: number; requests: number };
   neighborhood?: string;
+  county_options?: [string, string][];
+  postal_status?: string;
   research?: ResearchPlan | null;
   selected_profile_provider?: string;
   developer_choices?: { provider: string; label: string }[];

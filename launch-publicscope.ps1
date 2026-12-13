@@ -82,6 +82,7 @@ try {
     $env:PUBLICSCOPE_RUNTIME = $runtimeDir
     $priorCouncilKey = [Environment]::GetEnvironmentVariable('OPENROUTER_API_KEY', 'Process')
     $priorOpenAIKey = [Environment]::GetEnvironmentVariable('OPENAI_API_KEY', 'Process')
+    $priorOpenAIModel = [Environment]::GetEnvironmentVariable('PUBLICSCOPE_OPENAI_MODEL', 'Process')
     try {
         if ($env:PUBLICSCOPE_OPENROUTER_MODEL -notlike '*:free') {
             [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
@@ -94,6 +95,7 @@ try {
           -RedirectStandardError (Join-Path $runtimeDir 'engine.stderr.log')
         [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
         [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $null, 'Process')
+        [Environment]::SetEnvironmentVariable('PUBLICSCOPE_OPENAI_MODEL', $null, 'Process')
         $uiProcess = Start-Process -FilePath $node -ArgumentList @(
             ('"{0}"' -f $nextCli), 'start', '--hostname', '127.0.0.1', '--port', '4319'
         ) -WorkingDirectory $root -WindowStyle Hidden -PassThru `
@@ -102,6 +104,7 @@ try {
     } finally {
         [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $priorCouncilKey, 'Process')
         [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $priorOpenAIKey, 'Process')
+        [Environment]::SetEnvironmentVariable('PUBLICSCOPE_OPENAI_MODEL', $priorOpenAIModel, 'Process')
     }
     Wait-PublicScope $engineProcess 'http://127.0.0.1:4320/health' @{'X-PublicScope-Internal' = $env:PUBLICSCOPE_WORKER_TOKEN}
     Wait-PublicScope $uiProcess 'http://127.0.0.1:4319/' @{} 'Public records search'

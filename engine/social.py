@@ -3,25 +3,19 @@
 import hashlib
 import json
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from typing import Literal
 
-HANDLE = r"[A-Za-z0-9_.-]{1,64}"
-PROFILES = {
-    "www.instagram.com": ("Instagram", rf"/({HANDLE})"),
-    "www.tiktok.com": ("TikTok", rf"/@({HANDLE})"),
-    "x.com": ("X", rf"/({HANDLE})"),
-    "www.facebook.com": ("Facebook", rf"/({HANDLE})"),
-    "www.linkedin.com": ("LinkedIn", rf"/in/({HANDLE})"),
-    "www.youtube.com": ("YouTube", rf"/(?:@({HANDLE})|channel/(UC[A-Za-z0-9_-]{{22}}))"),
-    "www.reddit.com": ("Reddit", rf"/user/({HANDLE})"),
-}
-RESERVED = frozenset("login accounts explore p reel reels watch groups search i home settings share help profile.php shorts video".split())
-POLICY = "publicscope-social.1:" + hashlib.sha256(
-    json.dumps([PROFILES, sorted(RESERVED)], sort_keys=True).encode()
-).hexdigest()
+MANIFEST = Path(__file__).with_name("social_routes.json").read_bytes()
+SOCIAL = json.loads(MANIFEST)
+PROFILES = {host: (name, prefix + "(" + pattern + ")", extra[0] if extra else "fold",
+                   extra[1] if len(extra) > 1 else "")
+            for name, host, prefix, pattern, *extra in SOCIAL["profiles"]}
+RESERVED = frozenset(SOCIAL["reserved"])
+POLICY = SOCIAL["version"] + ":" + hashlib.sha256(MANIFEST).hexdigest()
 
 
 def public_profile(value: str) -> tuple[str, str, str]:
@@ -34,12 +28,34 @@ def public_profile(value: str) -> tuple[str, str, str]:
     route = PROFILES.get(parsed.netloc.lower())
     if parsed.scheme != "https" or route is None:
         raise ValueError("Use an approved HTTPS public profile host without a port or user information.")
-    platform, pattern = route
+    platform, pattern, _, extra = route
     matched = re.fullmatch(pattern, parsed.path.removesuffix("/"), re.ASCII)
+    if not matched and extra:
+        matched = re.fullmatch(extra, parsed.path.removesuffix("/"), re.ASCII)
     locator = next((part for part in matched.groups() if part), "") if matched else ""
-    if not locator or locator.casefold() in RESERVED or locator in {".", ".."} or re.fullmatch(r"\d{3}-\d{2}-\d{4}", locator):
+    if (not locator or locator.casefold() in RESERVED or locator in {".", ".."}
+            or platform == "GitHub" and len(locator) > 39
+            or re.fullmatch(r"\d{3}-\d{2}-\d{4}", locator)):
         raise ValueError("Enter a profile URL. Posts, search pages, and sign-in pages are ineligible.")
     return f"https://{parsed.netloc.lower()}{parsed.path.removesuffix('/')}", platform, locator
+
+
+def profile_key(value: str) -> str:
+    url, label, locator = public_profile(value)
+    _, _, case, _ = PROFILES[urlsplit(url).netloc]
+    exact = case == "exact" or "/channel/" in url
+    return f"{label}:{locator if exact else locator.casefold()}"
+
+
+def public_hub(value: str) -> str:
+    if not re.fullmatch(r"https://[a-z0-9.-]+/(?:[a-zA-Z0-9_-]{1,80}/?)?", value, re.ASCII):
+        raise ValueError("Use an exact approved public hub URL without redirects, parameters or fragments.")
+    parsed = urlsplit(value)
+    if parsed.hostname in {"linktr.ee", "beacons.ai"} and parsed.path.strip("/").casefold() not in RESERVED | {""}:
+        return parsed.hostname
+    if re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.carrd\.co", parsed.hostname or "") and parsed.path == "/":
+        return "Carrd"
+    raise ValueError("This site is outside the approved Linktree, Beacons and Carrd routes.")
 
 
 class SocialRequest(BaseModel):

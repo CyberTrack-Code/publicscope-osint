@@ -3,10 +3,10 @@ import base64
 import csv
 import hashlib
 import hmac
+import io
 import logging
 import os
 import sqlite3
-import tempfile
 import time
 import zipfile
 from contextlib import asynccontextmanager
@@ -23,7 +23,7 @@ from .capture import CaptureRequest, approve, preview_token
 from .discovery import Discovery, PlanMissing, RunBusy
 from .geography import LocalityError
 from .licensed import LicensedRequest, LicensedSearch, WindowsCredentials
-from .model_provider import OPENAI_MODEL, openai_configured
+from .model_provider import openai_configured, openai_model
 from .models import ALIASES, ResearchRequest, Search, SearchResult, SmartSearch, SparseSearch
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
 from .registries import Registries, florida_county_directory
@@ -80,6 +80,10 @@ class StreamRequest(OwnerRequest):
     cursor: int = Field(default=0, ge=0, le=10_000, strict=True)
 
 
+class TransferRequest(OwnerRequest):
+    code: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
 class LocalIndexRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(max_length=280)
@@ -101,6 +105,13 @@ class EmptyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class DeskAction(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    operation: Literal["list", "recent", "bookmark", "remove", "purge", "social-open"]
+    query: str = Field(default="", max_length=280)
+    tab: str = Field(default="", pattern=r"^(?:[a-f0-9]{32})?$")
+
+
 async def bounded_body(request: Request, limit: int) -> bytes:
     body = bytearray()
     async for chunk in request.stream():
@@ -115,7 +126,14 @@ async def parse_request(request: Request, model: type[BaseModel]):
         raise HTTPException(415, "Submit JSON.")
     body = await bounded_body(request, BODY_LIMIT)
     try:
-        return model.model_validate_json(body)
+        result = model.model_validate_json(body)
+        if isinstance(result, OwnerRequest):
+            values = request.headers.getlist("x-publicscope-run-capability")
+            if values:
+                if len(values) != 1 or result.owner_token is not None:
+                    raise HTTPException(422, "Supply the run capability once.")
+                result.owner_token = values[0]
+        return result
     except ValidationError as error:
         errors = error.errors(include_input=False, include_context=False, include_url=False)
         raise HTTPException(422, "; ".join(dict.fromkeys(value["msg"] for value in errors))) from None
@@ -177,6 +195,21 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def health():
         return {"service": "PublicScope-OSINT", "version": "10.0.0", "ready": True}
 
+    @app.post("/workstation-state")
+    async def workstation_state(request: Request):
+        spec = await parse_request(request, DeskAction)
+        if spec.operation == "social-open":
+            if not spec.tab or spec.query:
+                raise HTTPException(422, "Provide a tab identifier for the navigation budget.")
+            if not await asyncio.to_thread(app.state.store.reserve_social_open, spec.tab):
+                raise HTTPException(429, "The local social navigation budget is exhausted for today.")
+            return {"allowed": True}
+        if spec.tab or bool(spec.query) != (spec.operation in {"recent", "bookmark", "remove"}):
+            raise HTTPException(422, "Provide only the fields required by this action.")
+        if spec.query and (not spec.query.isprintable() or not allowed_value(spec.query) or "://" in spec.query):
+            raise HTTPException(422, "Sensitive or URL-bearing input is excluded from case history.")
+        return await asyncio.to_thread(app.state.store.desk_searches, spec.operation, spec.query)
+
     @app.post("/local-index")
     async def local_index(request: Request):
         spec = await parse_request(request, LocalIndexRequest)
@@ -211,21 +244,33 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             raise HTTPException(409, "Another snapshot import is active.")
         try:
             manifest = Manifest.model_validate_json(base64.b64decode(encoded, validate=True))
+            if manifest.bytes > 128 * 1024 * 1024:
+                raise HTTPException(413, "Use the local snapshot importer for artifacts larger than 128 MiB.")
             async with lock:
-                with tempfile.TemporaryFile(dir=app.state.store.directory) as spool:
+                with io.BytesIO() as spool:
                     size = 0
-                    async for chunk in request.stream():
-                        size += len(chunk)
-                        if size > manifest.bytes:
-                            raise HTTPException(413, "Artifact exceeds the manifest byte count.")
-                        await asyncio.to_thread(spool.write, chunk)
-                    spool.seek(0)
-                    work = asyncio.create_task(asyncio.to_thread(app.state.store.import_snapshot, manifest, read_artifact(spool, manifest)))
                     try:
-                        return await asyncio.shield(work)
-                    except asyncio.CancelledError:
-                        await work
-                        raise
+                        stream = request.stream()
+                        while (chunk := await asyncio.wait_for(anext(stream, None), timeout=30)) is not None:
+                            size += len(chunk)
+                            if size > manifest.bytes:
+                                raise HTTPException(413, "Artifact exceeds the manifest byte count.")
+                            spool.write(chunk)
+                        spool.seek(0)
+                        work = asyncio.create_task(asyncio.to_thread(app.state.store.import_snapshot, manifest,
+                                                                      read_artifact(spool, manifest)))
+                        try:
+                            return await asyncio.shield(work)
+                        except asyncio.CancelledError:
+                            await work
+                            raise
+                    finally:
+                        with spool.getbuffer() as raw:
+                            for offset in range(0, len(raw), 65536):
+                                end = min(len(raw), offset + 65536)
+                                raw[offset:end] = bytes(end - offset)
+        except TimeoutError:
+            raise HTTPException(408, "Snapshot upload stalled. The previous data remains active.") from None
         except (ValueError, OSError, csv.Error, zipfile.BadZipFile) as error:
             raise HTTPException(422, f"Snapshot refused ({type(error).__name__}). Check the layout, rights and manifest.") from None
 
@@ -245,7 +290,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             secret = app.state.token_digest
             if spec.operation == "pin":
                 expiry = int(spec.preview_token.split(".")[0])
-                if not time.time() < expiry <= time.time() + 120 or not hmac.compare_digest(
+                if not time.time() < expiry <= time.time() + 300 or not hmac.compare_digest(
                     spec.preview_token, preview_token(secret, spec, approved, expiry),
                 ):
                     raise ValueError("Review this exact capture again before pinning.")
@@ -253,7 +298,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             if pins is None:
                 raise HTTPException(404, "This Evidence Board is unavailable.")
             if spec.operation == "preview":
-                return {"capture": approved, "preview_token": preview_token(secret, spec, approved, int(time.time()) + 120)}
+                return {"capture": approved, "preview_token": preview_token(secret, spec, approved, int(time.time()) + 300)}
             return pins
         except PermissionError as error:
             raise HTTPException(403, str(error)) from None
@@ -297,7 +342,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         await parse_request(request, EmptyRequest)
         return {"aliases": ALIASES, "live": app.state.discovery.live, "openai_configured": openai_configured(),
                 "counties": florida_county_directory(),
-                "openai_model": os.getenv("PUBLICSCOPE_OPENAI_MODEL", "").strip() or OPENAI_MODEL}
+                "openai_model": openai_model()}
 
     @app.post("/discovery-plan")
     @app.post("/smart-plan")
@@ -305,13 +350,21 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def discovery_plan(request: Request):
         model = {"/smart-plan": SmartSearch, "/research-plan": ResearchRequest}.get(request.url.path, SparseSearch)
         query = await parse_request(request, model)
+        if isinstance(query, SmartSearch) and (query.analyst_mode == "auto" or
+                                               query.analyst_mode == "openai" and not query.allow_remote_analyst):
+            query = query.model_copy(update={"analyst_mode": "offline"})
         require_public_research(query)
         try:
             if isinstance(query, ResearchRequest):
                 if app.state.live.locked():
                     raise RunBusy()
                 async with app.state.live:
-                    parsed, place, plan = await plan_research(query)
+                    paid = query.analyst_mode == "openai"
+                    parsed, place, plan = await plan_research(
+                        query.model_copy(update={"analyst_mode": "offline"}) if paid else query
+                    )
+                    if paid:
+                        parsed = parsed.model_copy(update={"analyst_mode": "openai"})
                     return issue_plan(app.state.discovery.prepare(parsed, place=place, research=plan))
             return issue_plan(app.state.discovery.prepare(query))
         except LocalityError as error:
@@ -418,6 +471,22 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         await parse_request(request, EmptyRequest)
         run = app.state.discovery.active
         return {"run_id": run.id if run and run.id in app.state.streams else None}
+
+    @app.post("/discovery-transfer")
+    async def transfer_discovery(request: Request):
+        spec = await parse_request(request, TransferRequest)
+        channel = app.state.streams.get(spec.run_id)
+        if not channel or not channel.task or channel.terminal is not None:
+            raise HTTPException(409, "There is no transferable active search.")
+        if spec.code is None:
+            check_owner(spec)
+            return {"code": channel.offer_transfer(), "expires_in_seconds": 60}
+        if spec.owner_token is not None:
+            raise HTTPException(422, "Use the one-use transfer code by itself.")
+        token = channel.accept_transfer(spec.code)
+        if token is None:
+            raise HTTPException(403, "The transfer code is invalid, expired or already used.")
+        return {"owner_token": token}
 
     @app.post("/discovery-status")
     async def discovery_status(request: Request):

@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlsplit
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from .record_policy import allowed_value
-from .social import PROFILES, public_profile
+from .social import PROFILES, profile_key, public_hub, public_profile
 
 POLICY = "publicscope-capture.1"
 CLERK, CORP, PARCEL, DEED = "Public civil docket", "Florida Sunbiz", "Property appraiser", "Public deed reference"
@@ -32,7 +32,7 @@ ROUTES = {
 LOCATOR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", re.ASCII)
 CASE_LOCATOR = re.compile(r"(?:[0-9]{4}[- ]?(?:CA|CC|SC)[- ]?[0-9]{4,10}(?:-[A-Z0-9]+)*|"
                           r"[0-9]{4}-[0-9]{4,10}-(?:CA|CC|SC)(?:-[A-Z0-9]+)*)", re.I)
-FIELDS = {CLERK: {"Civil docket caption", "Case status", "Court division"},
+FIELDS = {CLERK: {"Case status", "Court division"},
           CORP: {"Entity name", "Filing status", "Registered agent", "Officer as listed"},
           PARCEL: {"Parcel classification", "Municipality", "Assessment year"},
           DEED: {"Grantor as listed", "Grantee as listed", "Trustee as listed"}}
@@ -50,6 +50,7 @@ class Draft(BaseModel):
     deed_parcel: str = Field(default="", max_length=65)
     signed_date: str = Field(default="", pattern=r"^(?:\d{4}-\d{2}-\d{2})?$")
     observed_public: StrictBool
+    hub_url: str = Field(default="", max_length=500)
 
 
 class CaptureRequest(BaseModel):
@@ -87,7 +88,14 @@ def approve(draft: Draft):
         _, platform, locator = public_profile(value)
         if not allowed_value(locator):
             raise ValueError("This profile locator cannot be retained.")
-        return {"url": value, "publisher": platform, "record_id": locator, "field": "Public profile URL"}
+        hub = {}
+        if draft.hub_url:
+            public_hub(draft.hub_url)
+            hub = {"hub_url": draft.hub_url, "relationship": "operator-observed outbound link"}
+        return {"url": value, "publisher": platform, "record_id": locator, "field": "Public profile URL",
+                "canonical_key": profile_key(value), **hub}
+    if draft.hub_url:
+        raise ValueError("A hub observation can only cite a directly observed social profile.")
     route = ROUTES.get(url.netloc)
     if not route or not re.fullmatch(route[1], url.path.lower().rstrip("/")):
         raise ValueError("The publisher and path are outside the public capture allowlist.")

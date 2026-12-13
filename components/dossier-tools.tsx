@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } fro
 import { indexShortcuts, socialLinks } from "./social-links.mjs";
 import { EvidenceBoard } from "./evidence-board";
 import { SocialInvestigation } from "./social-investigation";
+import { OperatorSocialEvidence } from "./social-command";
 import { WebIndexLeads } from "./web-index-leads";
 import type { Candidate, Fact, GraphEdge, IndexLead } from "./types";
 
@@ -263,8 +264,9 @@ export function DossierTools({ candidate, context, inspect, leads, captureOwner 
         index === 1 ? <RelationshipGraph candidate={candidate} inspect={inspect} leads={leads} /> :
         index === 2 ? <EvidenceBoard candidate={candidate} inspect={inspect} captureOwner={captureOwner} /> : <ReferencePhoto candidate={candidate} inspect={inspect} />)}
       {tab === label && (index === 1 || index === 2) &&
-        <SocialInvestigation candidate={candidate} handle={context.handle} city={context.city ||
-          String(candidate.facts.find(fact => fact.label === "Reported city")?.value || "")} />}
+        <><SocialInvestigation candidate={candidate} handle={context.handle} city={context.city ||
+          String(candidate.facts.find(fact => fact.label === "Reported city")?.value || "")} />
+        {candidate.status && <OperatorSocialEvidence entityId={candidate.id} ownerToken={captureOwner} />}</>}
     </section>)}
   </div>;
 }

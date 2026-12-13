@@ -308,3 +308,36 @@ export function v12QualificationOf(content) {
   const blockers = entry[1].toLowerCase() === "none" ? [] : [...new Set(entry[1].toUpperCase().split(/\s*,\s*/))];
   return (score === "10.0") === (blockers.length === 0) ? { score, blockers } : null;
 }
+
+export const v12ImplementationCouncil = Object.freeze({ firstRound: 79, lifetimeCap: 82, maxTokens: 4200,
+  maxWords: 400, byteLimit: 10_500 });
+
+export function v12ImplementationRound(round) {
+  if (!Number.isInteger(round) || round < 79 || round > v12ImplementationCouncil.lifetimeCap) {
+    throw new RangeError("Only V12 implementation Rounds 79–82 are authorized.");
+  }
+  return { ...V6_ROSTER[round - 79], pass: 1 };
+}
+
+export function v12ImplementationRequest(round, receipts, constitution) {
+  const reviewer = v12ImplementationRound(round);
+  if (!constitution.includes("The lifetime council cap is 82.") ||
+      !Array.from({ length: 8 }, (_, index) => `V12-G${index + 1}`).every(gate => receipts.includes(gate))) {
+    throw new Error("V12 implementation authority or a gate receipt is missing.");
+  }
+  const system = "Relentless Personality Max. Grade implementation against the V12-G1 through V12-G8 receipt requirements. Distinguish publisher-live, manual, fixture, replay and mock. Missing required coverage is a blocker. No searches or invented approvals. Architecture is distinct. Target 325 words, maximum 400 including verdict. End with two consecutive plain lines: Mandatory blockers: none and Score: 10.0 / 10 only if all mandatory requirements are substantiated. Otherwise list gate IDs and exact lower score in those lines. Cite missing or failed checks.";
+  const request = JSON.stringify({
+    model: reviewer.model, max_tokens: v12ImplementationCouncil.maxTokens,
+    provider: { allow_fallbacks: false, max_price: { prompt: 10, completion: 30 } },
+    messages: [{ role: "system", content: system }, { role: "user", content: reviewer.persona + "\n\n" + receipts }],
+  });
+  if (Buffer.byteLength(request) >= v12ImplementationCouncil.byteLimit) {
+    throw new Error("The complete V12 implementation request exceeds the UTF-8 byte limit.");
+  }
+  return request;
+}
+
+export function v12ImplementationVerdict(content) {
+  const end = content.trim().split(/\r?\n/).slice(-2);
+  return v12QualificationOf(end.join("\n"));
+}

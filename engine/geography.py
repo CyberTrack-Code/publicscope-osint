@@ -10,7 +10,7 @@ from .models import STATES, Record, SmartSearch, SparseSearch, folded
 
 DATA = json.loads(Path(__file__).with_name("florida_geography.json").read_text(encoding="utf-8"))
 VERSION = DATA["version"]
-CROSSWALK_SHA256 = "cc75b893d810c499c093619cfac702ff80868f3e1175ff8688dde7f8ef41c330"
+CROSSWALK_SHA256 = "b7167372513a90f3452472a7ac116aab1a9d31ff9af22792e743b2cc3ff52785"
 if hashlib.sha256(json.dumps(DATA, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != CROSSWALK_SHA256:
     raise RuntimeError("The pinned Florida crosswalk did not match its release digest.")
 # Boca Grande is a Lee County postal locality, not a Census municipality in the pinned place layer.
@@ -35,6 +35,7 @@ ALIASES = {"ft lauderdale": "fort lauderdale", "ft myers": "fort myers", "st pet
 # Miami neighborhood GIS and the Miami-Dade District 5 city description. These
 # are parent-city search hints, never a determination of neighborhood boundaries.
 NEIGHBORHOODS = {
+    "west boca": "Boca Raton", "west boca raton": "Boca Raton",
     "brickell": "Miami", "little havana": "Miami", "wynwood": "Miami", "little haiti": "Miami",
     "overtown": "Miami", "coconut grove": "Miami", "south beach": "Miami Beach",
     "design district": "Miami", "allapattah": "Miami", "miami design district": "Miami",
@@ -126,6 +127,8 @@ class Place:
     zctas: tuple[str, ...]
     state: str = "FL"
     neighborhood: str = ""
+    county_options: tuple[str, ...] = ()
+    postal_status: str = ""
 
     @property
     def scoped(self) -> bool:
@@ -167,13 +170,26 @@ class LocalityError(ValueError):
         self.options = options
 
 
+def florida_zip_scope(zip_code: str, county: str = "", *, neighborhood: str = "") -> Place:
+    """Keep postal and geographic hints distinct from a verified delivery inventory."""
+    mapped = tuple(sorted(DATA["postal_counties"].get(zip_code, ())))
+    selected = tuple(code for code in mapped if county_matches(county, code, DATA["counties"][code]))
+    if not mapped and county:
+        selected = tuple(code for code, name in DATA["counties"].items() if county_matches(county, code, name))
+    fips = selected[0] if len(selected) == 1 else ""
+    postal = DATA["postal_context"].get(zip_code, {})
+    status = "geographic context" if mapped and selected else "fallback"
+    return Place("", fips, DATA["counties"].get(fips, ""), zip_code, (zip_code,), "FL",
+                 neighborhood or postal.get("community", ""), mapped, status)
+
+
 def locality(query: SparseSearch | SmartSearch) -> Place:
     if isinstance(query, SmartSearch):
         return smart_locality(query)
     if query.state and query.state != "FL":
         raise LocalityError("Sparse discovery uses the Florida crosswalk. Select FL for a Florida city.")
     if query.zip_code and query.zip_code not in DATA["postal_counties"]:
-        raise LocalityError("This ZIP is absent from the pinned Florida Census ZCTAs. Use city and county instead.")
+        return florida_zip_scope(query.zip_code, query.county)
     places = [
         (name, code, tuple(zips))
         for _, name, counties, zips in DATA["places"] if place_key(name) == place_key(query.city)
@@ -182,12 +198,22 @@ def locality(query: SparseSearch | SmartSearch) -> Place:
         and (not query.zip_code or query.zip_code in zips and code in DATA["postal_counties"][query.zip_code])
     ]
     if not places:
+        if query.zip_code and query.city and query.county and not any(
+            place_key(name) == place_key(query.city) for _, name, _, _ in DATA["places"]
+        ):
+            raise LocalityError("This city is unrecognized. Clear the city to continue with the ZIP and county.")
+        if query.zip_code:
+            return florida_zip_scope(query.zip_code, query.county)
         raise LocalityError("City, county and ZIP do not identify a supported Florida locality. Check the Census place name or omit the ZIP.")
     options = tuple(sorted({f"{name}, {DATA['counties'][code]} County, FL ({code})" for name, code, _ in places}))
     if len(places) != 1 or query.zip_code and len(DATA["postal_counties"][query.zip_code]) > 1 and not query.county:
+        if query.zip_code:
+            return florida_zip_scope(query.zip_code, query.county)
         raise LocalityError("This place or ZIP spans possible jurisdictions. Enter the county name or FIPS to select the locality.", options)
     name, code, zips = places[0]
-    return Place(name, code, DATA["counties"][code], query.zip_code, zips)
+    return Place(name, code, DATA["counties"][code], query.zip_code, zips,
+                 county_options=tuple(sorted(DATA["postal_counties"].get(query.zip_code, ()))),
+                 postal_status="geographic context" if query.zip_code else "")
 
 
 def smart_locality(query: SmartSearch) -> Place:
@@ -214,12 +240,14 @@ def smart_locality(query: SmartSearch) -> Place:
         city, county = "", city
     if state and state != "FL":
         return Place(city, "", county, zip_code, (), state)
-    if not state and not county and zip_code and zip_code not in DATA["postal_counties"]:
+    if not state and not county and zip_code and zip_code not in DATA["postal_counties"] and not ("32003" <= zip_code <= "34997"):
         return Place(city, "", "", zip_code, (), "")
     if not (city or county or zip_code):
         return Place("", "", "", "", (), state)
     if city:
         choices = alias_choices(city, county, zip_code, state)
+        if len(choices) > 1 and zip_code:
+            return florida_zip_scope(zip_code, county)
         if len(choices) > 1:
             raise LocalityError("Choose a county or enter the full locality.",
                                 tuple(f"{name}, {label} County, FL ({code})" for name, code, label in choices))
@@ -231,8 +259,8 @@ def smart_locality(query: SmartSearch) -> Place:
             return replace(result, zip_code=zip_code, neighborhood=city if parent else "")
         result = locality(SparseSearch(first_name="Lookup", city=parent or city, county=county, state="FL", zip_code=zip_code))
         return replace(result, neighborhood=city) if parent else result
-    if zip_code and zip_code not in DATA["postal_counties"]:
-        raise LocalityError("This ZIP is absent from the pinned Florida Census ZCTAs. Use city and county instead.")
+    if zip_code:
+        return florida_zip_scope(zip_code, county)
     matches = [(code, name) for code, name in DATA["counties"].items()
                if county_matches(county, code, name)
                and (not zip_code or code in DATA["postal_counties"][zip_code])]

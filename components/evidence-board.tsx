@@ -3,6 +3,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { WebIndexLeads } from "./web-index-leads";
 import { AssistedCapture } from "./access-tools";
+import { CopyText, citeFact } from "./workstation-tools";
 import type { Candidate, DeductiveCase, DeductiveThread, EvidencePin, ExecutiveBriefing, Fact,
   IndexLead, InvestigativeMove, ResearchPivot } from "./types";
 
@@ -80,7 +81,8 @@ export function CasePanels({ deduction, identityStatus, inspect, follow }: {
         key={event.date + event.evidence[0].record_key + index}>
           <time className="timeline-date" dateTime={event.date}>{event.date}</time>
           <div><strong>{event.label}</strong>{event.detail && <p>{event.detail}</p>}
-            <Citation fact={event.evidence[0]} evidence={event.evidence} inspect={inspect} /></div>
+            <Citation fact={event.evidence[0]} evidence={event.evidence} inspect={inspect} />
+            {event.evidence[0].provenance?.export !== false && <CopyText text={citeFact(event.evidence[0])}>Copy citation</CopyText>}</div>
         </li>)}</ol> : <p className="candidate-note">The admitted records have no supported event dates.</p>}
     </details>
     {deduction.next_moves.length > 0 && <details className="fact-group">

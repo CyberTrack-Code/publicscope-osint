@@ -39,7 +39,7 @@ test("owner confirms a public URL and the operator attestation stays out of deri
   await card.getByText("Assisted Browser Capture", { exact: true }).click();
   const capture = card.locator("details.access-tools");
   await capture.getByLabel("Public profile URL only").check();
-  await capture.getByLabel("Exact public record URL").fill("https://x.com/example_public_case");
+  await capture.getByLabel("Exact public record URL").fill("https://x.com/example_case");
   await capture.getByLabel("I saw this unrestricted public record while signed out.").check();
   const external: string[] = [];
   page.on("request", request => { if (!request.url().startsWith("http://127.0.0.1:4319/")) external.push(request.url()); });
@@ -53,7 +53,7 @@ test("owner confirms a public URL and the operator attestation stays out of deri
   expect(response.ok()).toBeTruthy();
   const exported = await response.json();
   expect(exported.operator_attested_records[0]).toMatchObject({ provenance: "operator_attested", identity_weight: 0, hops: 0 });
-  expect(JSON.stringify(exported.candidate)).not.toContain("example_public_case");
+  expect(JSON.stringify(exported.candidate)).not.toContain("example_case");
   const filename = response.headers()["content-disposition"].match(/filename="?([^";]+)/)?.[1];
   expect(filename).toMatch(/^publicscope-[a-f0-9]{32}\.json$/);
   await capture.getByRole("button", { name: "Revoke capture" }).click();

@@ -53,6 +53,9 @@ class Manifest(BaseModel):
     member: str | None = Field(default=None, max_length=100)
     encoding: Literal["cp1252", "utf-8-sig"] = "cp1252"
     public_distribution_confirmed: Literal[True]
+    previous_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    expected_records: int | None = Field(default=None, gt=0, le=2_000_000, strict=True)
+    legal_entity_fields: tuple[str, str] | None = None
 
     @property
     def family(self):
@@ -86,6 +89,10 @@ class Manifest(BaseModel):
         )
         if not allowed or bool(self.member) != url.path.lower().endswith(".zip"):
             raise ValueError("Use the official artifact URL and name the data member of a ZIP.")
+        if self.legal_entity_fields is not None and (self.layout != "dor-public-nal-v1"
+                or len(set(self.legal_entity_fields)) != 2
+                or any(not re.fullmatch(r"[A-Z][A-Z0-9_]{0,23}", item) for item in self.legal_entity_fields)):
+            raise ValueError("Pin separate publisher legal entity type and ID fields for the NAL format.")
         if (self.retrieved_at.tzinfo is None or self.expires_at.tzinfo is None or self.retrieved_at > now_utc() + timedelta(minutes=1)
                 or self.expires_at <= max(now_utc(), self.retrieved_at)
                 or self.expires_at - self.retrieved_at > timedelta(days={"dbpr": 28, "sunbiz": 125, "dor": 395}[family])
@@ -198,6 +205,8 @@ def dor_rows(lines, manifest):
     county = DATA["counties"][fips]
     sdf = manifest.layout == "dor-public-sdf-v1"
     required = {"CO_NO", "PARCEL_ID"} | ({"SALE_YR", "SALE_MO"} if sdf else {"ASMNT_YR", "OWN_NAME", "PHY_CITY", "DOR_UC"})
+    if manifest.legal_entity_fields:
+        required.update(manifest.legal_entity_fields)
     if len(set(header)) != len(header) or not required <= set(header):
         raise ValueError("Use the approved public DOR CSV header layout.")
     for line, values in enumerate(rows, 2):
@@ -226,9 +235,14 @@ def dor_rows(lines, manifest):
             continue
         name = clean(row["OWN_NAME"])
         if name:
+            context = {**refs, "owner_kind": property_owner_kind(name)}
+            if manifest.legal_entity_fields:
+                type_field, id_field = manifest.legal_entity_fields
+                if (row[type_field].strip().upper() in {"LEGAL ENTITY", "CORPORATION", "LLC"}
+                        and ID.fullmatch(row[id_field].strip().upper()) and allowed_value(row[id_field])):
+                    context.update(entity_comparison_approved=True, situs_mailing=address_comparison(row))
             yield Row(identifier, "Owner as listed on assessment roll", name, clean(row["PHY_CITY"]), county, locator=f"NAL record {line}",
-                      context={**refs, "owner_kind": property_owner_kind(name), "situs_mailing": address_comparison(row),
-                               "homestead_code": clean(row.get("AV_HMSTD", ""))})
+                      context=context)
 
 
 @contextmanager

@@ -11,7 +11,7 @@ from secrets import token_hex
 
 OWNER_LEASE_SECONDS = 2
 MAX_SUBSCRIBERS = 8
-HISTORY_LENGTH = 48
+HISTORY_LENGTH = 256
 
 
 def owner_digest(run_id: str, token: str) -> str:
@@ -46,6 +46,7 @@ class RunStream:
         self.timer = None
         self.task = None
         self.leads_until = 0.0
+        self.transfer_offer = None
 
     @classmethod
     def issue(cls, run_id, stop):
@@ -54,6 +55,28 @@ class RunStream:
 
     def owns(self, token):
         return owns_run(self.run_id, self.digest, token)
+
+    def offer_transfer(self):
+        code = token_hex(16)
+        self.transfer_offer = (hashlib.sha256(code.encode()).digest(), time.monotonic() + 60)
+        return code
+
+    def accept_transfer(self, code):
+        ticket = self.transfer_offer
+        if not ticket or time.monotonic() >= ticket[1] or self.terminal is not None or not hmac.compare_digest(
+            ticket[0], hashlib.sha256(code.encode()).digest(),
+        ):
+            return None
+        token = token_hex(32)
+        self.transfer_offer = None
+        self.digest = owner_digest(self.run_id, token)
+        self.generation += 1
+        if self.timer:
+            self.timer.cancel()
+        schedule = self.schedule or asyncio.get_running_loop().call_later
+        self.timer = schedule(OWNER_LEASE_SECONDS, self.owner_expired, self.generation)
+        self.signal.set()
+        return token
 
     def connect(self, owner):
         if owner:
@@ -113,6 +136,8 @@ class RunStream:
                     progress = {**self.progress, "leads": []}
                     yield event_frame(cursor, "snapshot", {"progress": progress, "coverage": self.coverage})
                 for sequence, name, frame in tuple(self.events):
+                    if generation and generation != self.generation:
+                        return
                     if sequence > cursor:
                         cursor = sequence
                         yield event_frame(sequence, name, self.progress) if (
@@ -124,6 +149,8 @@ class RunStream:
                     name, data = self.terminal
                     if name == "result":
                         data = await read()
+                        if generation and generation != self.generation:
+                            return
                         if data is None:
                             name, data = "error", {"detail": "This snapshot was removed by local retention policy."}
                         elif generation and self.progress["leads"] and time.monotonic() < self.leads_until:

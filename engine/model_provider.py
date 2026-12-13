@@ -5,6 +5,7 @@ import json
 import os
 import re
 from contextvars import ContextVar
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 
 import httpx
@@ -21,6 +22,13 @@ VERIFIED_SCHEMA = ContextVar("verified_model_schema", default="")
 
 def openai_configured() -> bool:
     return bool(os.getenv("OPENAI_API_KEY", "").strip())
+
+
+def openai_model() -> str:
+    name = os.getenv("PUBLICSCOPE_OPENAI_MODEL", "").strip()
+    if name == os.getenv("OPENAI_API_KEY", "").strip():
+        return OPENAI_MODEL
+    return name if re.fullmatch(r"(?:gpt-[-a-z0-9.]{1,76}|o[1-9](?:-[-a-z0-9.]{1,75})?)", name, re.ASCII) else OPENAI_MODEL
 
 
 def selected_provider(requested: AnalystMode) -> ModelProvider | None:
@@ -46,7 +54,7 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
             key = os.getenv("OPENAI_API_KEY", "").strip()
             if not key:
                 raise ValueError("OpenAI is not configured")
-            model = os.getenv("PUBLICSCOPE_OPENAI_MODEL", "").strip() or OPENAI_MODEL
+            model = openai_model()
             endpoint = "https://api.openai.com/v1/chat/completions"
             schema = {"type": "object", "properties": properties, "required": list(properties),
                       "additionalProperties": False}
@@ -67,7 +75,19 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
         headers = {"Authorization": f"Bearer {key}"}
     messages = [{"role": "system", "content": instructions},
                 {"role": "user", "content": json.dumps(signals, separators=(",", ":"))}]
-    async with asyncio.timeout(6), httpx.AsyncClient(
+    if provider == "openai" and name == "publicscope_briefing":
+        try:
+            price_in = Decimal(os.getenv("PUBLICSCOPE_OPENAI_INPUT_USD_MTOK", ""))
+            price_out = Decimal(os.getenv("PUBLICSCOPE_OPENAI_OUTPUT_USD_MTOK", ""))
+        except InvalidOperation:
+            raise ValueError("Pin verified OpenAI input and output rates before use.") from None
+        bound = len(json.dumps({"messages": messages, "response_format": settings["response_format"]},
+                               ensure_ascii=False).encode()) + 64
+        if (not price_in.is_finite() or not price_out.is_finite() or min(price_in, price_out) < 0
+                or bound > 1024 or (bound * price_in + 1024 * price_out) > 20_000
+                or not re.fullmatch(r"[0-9a-f]{64}", os.getenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256", ""))):
+            raise ValueError("The OpenAI pin or the bounded token and cost preflight is unavailable.")
+    async with asyncio.timeout(15 if provider == "openai" and name == "publicscope_briefing" else 6), httpx.AsyncClient(
         transport=transport, follow_redirects=False, trust_env=False, timeout=httpx.Timeout(5), headers=headers
     ) as client:
         async with client.stream("POST", endpoint, json={"model": model, "messages": messages, **settings}) as response:

@@ -168,6 +168,9 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
     monkeypatch.delenv("PUBLICSCOPE_OPENAI_MODEL", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", api_key)
     monkeypatch.setenv("OPENROUTER_API_KEY", "a-council-only-placeholder")
+    monkeypatch.setenv("PUBLICSCOPE_OPENAI_INPUT_USD_MTOK", "1")
+    monkeypatch.setenv("PUBLICSCOPE_OPENAI_OUTPUT_USD_MTOK", "5")
+    monkeypatch.setenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256", "0" * 64)
     original = httpx.AsyncClient
     schemas = []
     def respond(request):
@@ -201,17 +204,18 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
     discovery = Discovery(None, store, DISCOVERY_FIXTURE)
     progress = []
     async def exercise():
-        query, place, plan = await plan_research(ResearchRequest(query="Alex in Boynton", analyst_mode="auto"))
-        assert plan.strategist == ("openai" if api_key else "offline")
+        query, place, plan = await plan_research(ResearchRequest(query="Alex in Boynton", analyst_mode="offline"))
+        assert plan.strategist == "offline"
+        query = query.model_copy(update={"analyst_mode": "openai" if api_key else "offline",
+                                         "allow_remote_analyst": bool(api_key)})
         return await discovery.run(discovery.prepare(query, place=place, research=plan)["id"], analyze=analyze,
                                    emit=lambda event, data: progress.append(data["stage"]) if event == "progress" else None)
     result = asyncio.run(exercise())
-    assert result.analyst.used == ("openai" if api_key else "offline")
-    assert result.briefing.strategist == result.analyst.used
+    assert result.analyst.used == "offline"
+    assert result.briefing.strategist == ("openai" if api_key else "offline")
     assert bool(schemas) == bool(api_key)
     if api_key:
-        assert set(schemas) == {"publicscope_search_plan", "publicscope_follow_up", "publicscope_evidence_ranking",
-                                "publicscope_briefing"}
+        assert schemas == ["publicscope_briefing"]
     assert {item.hop for item in result.pivots} == {2, 3}
     assert sum(pivot.hop == 2 for pivot in result.pivots) == 2
     assert {"Seed", "Corroborate", "Expand", "Build executive briefing"} <= set(progress)
@@ -235,7 +239,7 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
     digest = sha256(saved.encode("utf-8")).hexdigest()
     if api_key:
         assert result.briefing.model_id == "gpt-6.1-terra"
-        print("V6-G1 mocked opt-in OpenAI gpt-6.1-terra model ID verified; four ordinal schemas received anonymous signals; no automatic Ollama")
+        print("V12-G6 mocked opt-in gpt-6.1-terra: one anonymous briefing call; model ID verified; no automatic Ollama")
     else:
         print("V6-G1 key unset: offline strategist, 0 model calls ($0), no automatic Ollama")
     print("V6-G4 SQLite stores canonical atomic briefing lines; withdrawn source fields drop from reloaded claims")
@@ -245,12 +249,12 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
 @pytest.mark.parametrize("response", ["valid", "invalid", "rate-limited"])
 def test_openai_model_override_and_safe_plan_fallback(monkeypatch, response):
     monkeypatch.setenv("OPENAI_API_KEY", "mock-only")
-    monkeypatch.setenv("PUBLICSCOPE_OPENAI_MODEL", "configured-test-model")
+    monkeypatch.setenv("PUBLICSCOPE_OPENAI_MODEL", "gpt-6.1-terra-test-model")
     original = httpx.AsyncClient
     def provider(request):
         assert request.url.host == "api.openai.com"
         data = json.loads(request.content)
-        assert data["model"] == "configured-test-model"
+        assert data["model"] == "gpt-6.1-terra-test-model"
         if response == "rate-limited":
             return httpx.Response(429)
         angles = json.loads(data["messages"][-1]["content"])

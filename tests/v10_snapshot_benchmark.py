@@ -30,7 +30,11 @@ def cohort(db):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True)
-    storage = Storage(parser.parse_args().runtime)
+    parser.add_argument("--warm-samples", type=int, default=0)
+    spec = parser.parse_args()
+    if not 0 <= spec.warm_samples <= 500:
+        parser.error("--warm-samples must be between 0 and 500")
+    storage = Storage(spec.runtime)
     attempts = []
 
     def reject(event, args):
@@ -67,6 +71,17 @@ def main():
             assert observed == expected
             assert stats["p95"] < 10, f"warm pass {i} {timing(stats)}"
             print(f"warm pass {i} {timing(stats)}")
+        if spec.warm_samples:
+            times = []
+            for repeat in range(spec.warm_samples):
+                order = [((index * 17) + repeat) % len(queries) for index in range(len(queries))]
+                for index in order:
+                    start = perf_counter_ns()
+                    storage.search_snapshots(queries[index], connection=db)
+                    times.append(perf_counter_ns() - start)
+            p95 = sorted(times)[math.ceil(len(times) * .95) - 1] / 1_000_000
+            print(f"V12-G4/G8 pilot: {len(times)} warm timings, {spec.warm_samples}/query, nearest-rank p95={p95:.3f} ms")
+            assert p95 < 10
     assert not attempts
     digest = hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
     print(f"SQLite {sqlite} | admitted rows={records} | queries=120 | fresh connection {timing(cold)} | socket events={len(attempts)} | result sha256={digest}")

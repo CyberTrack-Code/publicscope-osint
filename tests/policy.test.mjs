@@ -3,8 +3,26 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { declaredGates, lastAuthorizedRound, lifetimeCap, packet, qualificationOf, releaseRoundPlan, roundPlan,
   scoreOf, v6Council, v6Packet, v6QualificationOf, v6RoundPlan } from "../scripts/council-policy.mjs";
-import { indexShortcuts, socialLinks } from "../components/social-links.mjs";
+import { discoveryVectors, handleVariants, hubTargets, indexShortcuts, socialLinks, socialPlatforms } from "../components/social-links.mjs";
 import { readSearchStream } from "../components/search-stream.mjs";
+
+test("V12 social routes keep generated years local and bio-link previews validate direct URLs", () => {
+  const context = { name: "Alex Terri Example", city: "West Boca", neighborhood: "West Boca", zip: "33498",
+    county: "Palm Beach", keyword: "Example LLC", from: "2025-01-01", to: "2025-02-01", year: "1989", areaCode: "561" };
+  assert.equal(socialPlatforms.length, 18);
+  for (const platform of socialPlatforms) {
+    const { vectors, direct } = discoveryVectors(context, platform);
+    assert.equal(vectors.length, 8);
+    assert.ok(vectors.every(row => !row.url.includes("1989")));
+    assert.ok(direct.every(row => !row.url.includes("1989")));
+  }
+  assert.ok(handleVariants(context, "Instagram").localYear.includes("alexexample1989"));
+  const links = hubTargets("https://sample.carrd.co/",
+    "https://x.com/sample\nhttps://x.com/SAMPLE\nhttps://bit.ly/short\nhttps://x.com/a/../bad");
+  assert.equal(links.items.length, 1);
+  assert.equal(links.rejected, 2);
+  console.log("V12-G2 fixtures: 18 route families × 8 vectors; year egress excluded; hub dedupe and unsafe URL refusal.");
+});
 
 test("v3.1 authorizes four exact models and preserves the lifetime cap", () => {
   assert.deepEqual([31, 32, 33, 34].map(round => releaseRoundPlan(round).alias), ["opus", "grok", "neon", "deepseek"]);

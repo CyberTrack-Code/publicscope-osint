@@ -6,7 +6,8 @@ const PHOTO_BODY = 8 * 1024 * 1024;
 const OPERATIONS = new Set(["search", "dossier", "photo", "photo-preview", "photo-evidence", "avatar", "discovery-options",
   "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge", "smart-plan",
   "research-plan", "search-stream", "active-discovery", "local-index", "photo-draft", "pin-social", "snapshot-search",
-  "snapshot-inventory", "snapshot-import", "snapshot-roles", "capture-record", "licensed-provider"]);
+  "snapshot-inventory", "snapshot-import", "snapshot-roles", "capture-record", "licensed-provider", "workstation-state",
+  "discovery-transfer"]);
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
@@ -43,6 +44,9 @@ export async function POST(request: Request, context: { params: Promise<{ operat
   if (request.headers.has("forwarded") || request.headers.get("host") !== "127.0.0.1:4319" || request.headers.get("origin") !== ORIGIN) {
     return error("PublicScope requires a same-origin loopback request.", 403);
   }
+  const capability = request.headers.get("x-publicscope-run-capability");
+  if (capability && (!["search-stream", "discovery-stop", "discovery-transfer", "discovery-run"].includes(operation)
+      || !/^[a-f0-9]{64}$/.test(capability))) return error("Invalid run capability.", 403);
   const upload = operation === "photo" || operation === "photo-draft";
   const snapshot = operation === "snapshot-import";
   const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() || "";
@@ -67,6 +71,7 @@ export async function POST(request: Request, context: { params: Promise<{ operat
         operation === "discovery-run" ? 40_000 : 32_000)]),
       ...(snapshot ? { duplex: "half" } : {}),
       headers: { "Content-Type": type, "X-PublicScope-Internal": token, ...(upload ? { "X-PublicScope-Entity": entity } : {}),
+        ...(capability ? { "X-PublicScope-Run-Capability": capability } : {}),
         ...(snapshot ? { "X-PublicScope-Manifest": manifest } : {}) },
     };
     const upstream = await fetch(`http://127.0.0.1:4320/${operation}`, options);

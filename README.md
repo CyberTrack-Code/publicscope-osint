@@ -1,4 +1,8 @@
-# PublicScope-OSINT v10.0
+# PublicScope-OSINT v12.0
+
+Open **Social Matrix** to preview public search links. Use **Quick-Pin Public Social URL** after confirming a profile while signed out. The **Bio-Link Pivot Drawer** accepts links you observed on an approved hub and never fetches the hub. The **Saved case bookmarks and recent searches** panel can load a query for review or clear its local history. Use a one-use transfer code to hand an active search to another tab. [V12 design and qualification criteria](PUBLICSCOPE_V12_MASTERPLAN.md)
+
+The built-in strategist is the default. The Python worker reads `OPENAI_API_KEY` and the optional `PUBLICSCOPE_OPENAI_MODEL` from its process environment at runtime. An unset model selects `gpt-6.1-terra`. The launcher removes both variables from the browser-facing process. The optional OpenAI briefing also requires explicit run consent and reviewed tokenizer and pricing configuration.
 
 ## Official snapshots, capture and provider setup
 
@@ -12,15 +16,15 @@ For DBPR, use units such as `dbpr:RE_rgn8.csv` with layout `dbpr-license-v1` and
 .venv\Scripts\python.exe -m engine.snapshots revoke dbpr:RE_rgn8.csv PUBLIC-LICENSE-ID
 ```
 
-Parcel views show owner-label cues, a coarse mailing/situs comparison and cited sale or instrument fields where published. **Check exact Sunbiz roles** uses only admitted local business data and abstains for ambiguous names and trust-only labels. A result is a document-role suggestion. Tenancy, occupancy and beneficial ownership remain unknown. [V10 entity discovery plan](PUBLICSCOPE_V10_ENTITY_DISCOVERY_PLAN.md)
+Parcel views show owner-label cues and cited sale or instrument fields where available. The situs/mailing comparison requires explicit publisher legal-entity fields. **Check exact Sunbiz entity name** shows the entity suggestion and the related role count. Read individual roles in a separate Sunbiz lookup. [V10 entity discovery plan](PUBLICSCOPE_V10_ENTITY_DISCOVERY_PLAN.md)
 
 Use **Assisted Browser Capture** inside a candidate's Evidence Board after inspecting the exact unrestricted public record while signed out. The owner reviews and confirms the typed fields. Pins appear in their own section in Markdown and JSON with `operator_attested` provenance, UTC and an immutable revision digest. They carry zero identity and graph weight. Revoking a pin removes managed exports that included it. Copies an operator saved elsewhere are outside the workstation's control.
 
-**Connect provider** opens the optional licensed-search modal. Brave, Tavily and Serper use Windows Credential Manager. An operator must document written public-organization search scope, downstream/display rights, verified free credits and a zero-charge account before previewing a request. Each dispatch requires further confirmation, uses one provider, and counts toward 10 per UTC day and 250 per UTC month, with an additional lifetime trial limit when applicable. Setup starts with a fixed public-organization control. Licensed leads are transient. Keyless core search works independently.
+**Connect provider** opens the optional licensed-search modal. Brave, Tavily and Serper use Windows Credential Manager. An operator must document written public-organization search scope, downstream/display rights, verified free credits and a zero-charge account before previewing a request. Each dispatch requires further confirmation, uses one provider, and counts toward 10 per UTC day and 50 per UTC month, with an additional lifetime trial limit when applicable. Setup starts with a fixed public-organization control. Licensed leads are transient. Keyless core search works independently.
 
 A local-first Windows 11 research workstation for Florida and US public records. Enter a question, locality, name, public handle, company or license term in **Ask or Search Anything**. Review the interpreted query, inspect cited evidence on the Evidence Board, and export a chronological dossier.
 
-The [v7 masterplan](PUBLICSCOPE_V7_MASTERPLAN.md) defines the release gates. The [debate log](DEBATE_LOG.md) preserves the architecture review.
+The [V12 masterplan](PUBLICSCOPE_V12_MASTERPLAN.md) defines the release gates. The [debate log](DEBATE_LOG.md) preserves the architecture and implementation reviews.
 
 **Live public registries + open web** is the default. A preview lists the publishers and fields that may be sent. Search starts after adult-subject and lawful-purpose confirmation. **Official Florida public records** offers a 67-county selector for the Property Appraiser and Clerk directories and links to Sunbiz, DBPR and FDACS. GitHub, ORCID and DEV Community are optional publisher choices after entering an eligible handle, ORCID iD or provider name.
 
@@ -38,11 +42,11 @@ The first launch installs free dependencies and builds the workstation. Routine 
 
 Try `Alex in Boynton` in the command bar. The plan resolves Boynton Beach, Palm Beach County, FL (FIPS 12099) and displays postal search hints. Expand **Source coverage** to see search status and scope. Select **Offline fixtures** before a command-bar replay or **Load sample** for the structured replay. Cached searches retain their original source retrieval timestamps.
 
-The fixture sample replays a Florida case through three registry hops. A search for first name `Cora`, last name `Meridian`, city `Lakeland` and ZIP `33801` exercises the v4 timeline, address overlap and middle-name veto. You can deselect nickname variants. The pinned Census crosswalk covers all 67 Florida counties and accepts county names, full FIPS codes and three-digit county codes. It requires a county when a city or ZIP crosses jurisdictions. Miami-area neighborhood aliases disclose the parent municipal search area. Enter an explicit state for US searches outside Florida. [Census ZCTA documentation](https://www.census.gov/geographies/guidance/geo-areas/zctas.html), [Miami neighborhood GIS](https://gis.miami.gov/gis/rest/services/PublicWorks/RPW_Neighborhood/MapServer/legend)
+The fixture sample replays a Florida case through three registry hops. A search for first name `Cora`, last name `Meridian`, city `Lakeland` and ZIP `33801` exercises the timeline and middle-name veto. You can deselect nickname variants. The pinned Census crosswalk covers all 67 Florida counties and accepts county names and full or short FIPS codes. A straddling ZIP lists the available counties. An unresolved ZIP can stay in scope without claiming a verified postal mapping. Enter an explicit state for searches outside Florida. [Census ZCTA documentation](https://www.census.gov/geographies/guidance/geo-areas/zctas.html)
 
 Live searches require confirmation of a preview. The command-bar workflow sweeps independent public sources concurrently and selects up to two cited follow-ups in each of Hops 2 and 3 when eligible leads are available. Provider and hop time limits let other sources continue after a slow endpoint. The summary strip counts provider hits as responses arrive. Review queued URLs under **Outbound requests** or select **Stop discovery** to keep the admitted results.
 
-`Vance Boca` offers Boca Raton and Boca Grande and waits for a locality selection before a live sweep. **Watch active search** opens read-only telemetry from another tab. The initiating tab can reconnect using its in-memory run credential and remains the only tab that can stop the run. A two-second grace period covers lost owner connections.
+`Vance Boca` offers Boca Raton and Boca Grande and waits for a locality selection before a live sweep. **Watch active search** opens read-only telemetry from another tab. The owner can reconnect or give another tab a one-use transfer code. After transfer, the destination tab can stop the run. A two-second grace period covers lost owner connections.
 
 The **AI Executive Intelligence Briefing** opens every observation in the provenance drawer. Follow-up questions retain their supporting record, and clicking one uses the same preview and search controls. The workstation builds factual statements from admitted records and preserves publisher roles, date precision and uncertainty.
 

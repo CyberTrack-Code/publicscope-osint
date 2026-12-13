@@ -89,8 +89,8 @@ def test_alias_collisions_exclusions_and_locality_roles(tmp_path):
     # Find a real spanning ZIP and a constituent place without baking a deliverability claim into the fixture.
     choices = [(name, z) for _, name, counties, zips in DATA["places"] for z in zips
                if len(DATA["postal_counties"].get(z, ())) > 1 and counties]
-    with pytest.raises(LocalityError, match="spans"):
-        discovery.prepare(SparseSearch(first_name="Alex", city=choices[0][0], zip_code=choices[0][1]))
+    plan = discovery.prepare(SparseSearch(first_name="Alex", city=choices[0][0], zip_code=choices[0][1]))
+    assert not plan["county_fips"] and len(plan["county_options"]) > 1
     with pytest.raises(LocalityError, match="Florida"):
         discovery.prepare(SparseSearch(first_name="Alex", city="Miami", state="OH"))
     row = discovery.replay.observation(discovery.replay.cases[0]["seed"][1], 1).record
@@ -110,8 +110,8 @@ def test_pair_vetoes_and_no_transitive_identity(tmp_path):
     c = row("c", "Robert James Valefinch", authority=None, references=["b"])
     assert identity_pair(a, b) and identity_pair(b, c) and not identity_pair(a, c)
     assert max(map(len, paired_components([c, a, b]))) == 1
-    assert not identity_pair(row("initial", authority=["dbpr", "1"]),
-                             row("full", "Robert James Valefinch", authority=["dbpr", "1"]))
+    assert identity_pair(row("initial", authority=["dbpr", "1"]),
+                         row("full", "Robert James Valefinch", authority=["dbpr", "1"]))
     for conflict in ("Robert K. Valefinch", "Robert John Valefinch"):
         assert not identity_pair(b, row("m", conflict, references=["b"]))
     assert not identity_pair(row("s1", "Robert James Valefinch Jr"), row("s2", "Robert James Valefinch Sr"))
