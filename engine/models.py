@@ -179,7 +179,7 @@ class SmartSearch(Search):
     excluded_aliases: Annotated[tuple[str, ...], Field(max_length=2)] = ()
     analyst_mode: AnalystMode = "offline"
     allow_remote_analyst: bool = False
-    chrome_copilot: StrictBool = True
+    chrome_copilot: StrictBool = False
 
     @field_validator("first_name", "last_name", "locality")
     @classmethod

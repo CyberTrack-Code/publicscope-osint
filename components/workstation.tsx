@@ -335,7 +335,6 @@ function narrows(candidate: Candidate, choice: SteeringChoice) {
 
 export default function Workstation() {
   const [mode, setMode] = useState<Mode>("live");
-  const [chromeEnabled, setChromeEnabled] = useState(true);
   const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
   const [openAI, setOpenAI] = useState({ configured: false, model: "gpt-6.1-terra" });
   const [given, setGiven] = useState("");
@@ -701,7 +700,8 @@ export default function Workstation() {
     }
   }
 
-  async function submit(criteria: Record<string, string>, deselected: string[] = [], forceResearch = false) {
+  async function submit(criteria: Record<string, string>, deselected: string[] = [],
+    { forceResearch = false, chromeCopilot = false } = {}) {
     if (running.current || purgePending) return;
     criteria = Object.fromEntries(Object.entries(criteria).map(([field, value]) => [field, formatQueryField(field, value)]));
     setCaptureOwner("");
@@ -745,7 +745,7 @@ export default function Workstation() {
         ...(research ? { query: query || "" } : {}),
         age_min: age_min ? Number(age_min) : null, age_max: age_max ? Number(age_max) : null,
         excluded_aliases: deselected, mode, analyst_mode: analystMode,
-        chrome_copilot: chromeEnabled,
+        chrome_copilot: mode === "live" && chromeCopilot,
         allow_remote_analyst: analystMode === "openrouter" || analystMode === "openai" && confirm_model_cost === "on",
         confirm_public_research: confirm_public_research === "on",
       });
@@ -774,11 +774,20 @@ export default function Workstation() {
     }
   }
 
+  function submitSearch(searchForm: HTMLFormElement, chromeCopilot = false) {
+    const criteria = Object.fromEntries(Array.from(new FormData(searchForm), ([key, value]) => [key, String(value).trim()]));
+    delete criteria.mode;
+    void submit(criteria, excluded, { chromeCopilot });
+  }
+
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const criteria = Object.fromEntries(Array.from(new FormData(event.currentTarget), ([key, value]) => [key, String(value).trim()]));
-    delete criteria.mode;
-    void submit(criteria, excluded);
+    submitSearch(event.currentTarget);
+  }
+
+  function openChromeCopilot() {
+    const searchForm = form.current;
+    if (searchForm?.reportValidity()) submitSearch(searchForm, true);
   }
 
   function follow(pivot: Pick<AnalystPivot, "query">) {
@@ -792,7 +801,7 @@ export default function Workstation() {
       if (input instanceof HTMLInputElement && key !== "first_name" && key !== "full_name") input.value = formatQueryField(key, value);
     }
     form.current.scrollIntoView({ block: "start" });
-    void submit(pivot.query, [], !!interpretation?.research);
+    void submit(pivot.query, [], { forceResearch: !!interpretation?.research });
   }
 
   const shortcuts = indexShortcuts(context.full_name || context.handle || context.keyword || "", context.city, context.county);
@@ -870,7 +879,7 @@ export default function Workstation() {
             {!!interpretation.research.locality_choices?.length && <div className="discovery-actions">
               {interpretation.research.locality_choices.map(([city, county, label]) =>
                 <button type="button" className="button secondary" key={county}
-                  onClick={() => void submit({ ...submitted.current, locality: "", city, county }, excluded, true)}>
+                  onClick={() => void submit({ ...submitted.current, locality: "", city, county }, excluded, { forceResearch: true })}>
                   Use {city}, {label} County
                 </button>)}
             </div>}
@@ -888,7 +897,7 @@ export default function Workstation() {
                   const entered = input?.value.trim() || (interpretation.research?.intent === "handle" ? interpretation.research.subject : "") || submitted.current.handle;
                   if (!entered) { input?.focus(); setError("Enter the exact publisher handle or ORCID iD first."); return; }
                   void submit({ ...submitted.current, handle: entered, handle_provider: choice.provider }, excluded,
-                    !!interpretation.research);
+                    { forceResearch: !!interpretation.research });
                 }}>Search {choice.label}</button>)}
             </div>}
           <div className="search-primary">
@@ -934,6 +943,7 @@ export default function Workstation() {
             <div className="search-actions">
               <button type="button" className="button subtle" onClick={populateFixture}>Load sample</button>
               <button type="submit" className="button primary"><span className="search-icon" aria-hidden="true" /> {mode === "live" ? "Preview live search" : "Search records"}</button>
+              {mode === "live" && <button type="button" className="button secondary" onClick={openChromeCopilot}>Open in Chrome Co-Pilot</button>}
             </div>
           </div>
           {analystMode === "openai" && <label className="social-attestation">
@@ -941,10 +951,6 @@ export default function Workstation() {
           </label>}
           {mode === "live" && <div className="social-investigation">
             <p className="live-note">Live mode sends search terms to the approved registries in the preview.</p>
-            <label className="live-note social-attestation">
-              <input type="checkbox" checked={chromeEnabled} onChange={event => setChromeEnabled(event.target.checked)} />
-              Launch Chrome Co-Pilot for the public browser search
-            </label>
             <label className="live-note social-attestation">
               <input type="checkbox" name="confirm_public_research" required />
               I confirm a lawful purpose and an adult subject for this live search.

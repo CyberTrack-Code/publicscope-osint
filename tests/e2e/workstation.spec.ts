@@ -372,6 +372,9 @@ test("live Chrome pauses without blocking sources and pins public context beside
   await page.getByLabel("I confirm a lawful purpose and an adult subject for this live search.").check();
   await page.getByRole("button", { name: "Preview live search" }).click();
   const preview = page.getByRole("region", { name: "Live query preview" });
+  await expect(preview).toBeVisible();
+  await expect(preview.getByText(/WUSF · visible Chrome/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Open in Chrome Co-Pilot", exact: true }).click();
   await expect(preview.getByText(/WUSF · visible Chrome/)).toBeVisible();
   await preview.getByRole("button", { name: /Start|Run/ }).click();
   const chrome = page.getByRole("region", { name: "Live Chrome Co-Pilot" });

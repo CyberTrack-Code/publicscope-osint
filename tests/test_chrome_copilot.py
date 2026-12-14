@@ -6,7 +6,7 @@ import pytest
 from engine.ai_strategist import deterministic_plan
 from engine.chrome_copilot import ChromeSession, NEEDS_HUMAN, launch_context, target_for, use_search_input, wall
 from engine.discovery import Discovery, Job
-from engine.models import ResearchRequest
+from engine.models import ResearchRequest, SmartSearch
 from engine.registries import batch, map_point
 from engine.storage import Storage
 
@@ -116,6 +116,32 @@ def test_visible_chrome_uses_disposable_profile_and_scrubs_worker_secrets(tmp_pa
     assert calls[1]["headless"] is True
 
 
+def test_standard_live_search_skips_the_browser(tmp_path, monkeypatch):
+    def unexpected_browser(*_):
+        pytest.fail("A standard search attempted to open Chrome.")
+
+    async def evidence():
+        return batch(())
+
+    store = Storage(tmp_path)
+    discovery = Discovery(MockClient(), store, Path(__file__).parent / "fixtures/discovery.json", chrome_factory=unexpected_browser)
+    monkeypatch.setattr(discovery, "_research_jobs", lambda _: [Job("npi", evidence)])
+    assert not SmartSearch(full_name="Alex Example", city="Boynton Beach", mode="live").chrome_copilot
+    query, place, plan = deterministic_plan(ResearchRequest(query="Alex Example In Boynton Beach", mode="live"))
+    assert target_for(query, place) and not query.chrome_copilot
+
+    async def verify():
+        prepared = discovery.prepare(query, place=place, research=plan)
+        assert all("WUSF" not in row["provider"] for row in prepared["recipients"])
+        events = []
+        result = await discovery.run(prepared["id"], emit=lambda event, _: events.append(event))
+        assert any(item.provider == "CMS NPI Registry" for item in result.coverage)
+        assert discovery.chrome is None and not result.chrome_evidence
+        assert not any(event.startswith("chrome_") for event in events)
+
+    asyncio.run(verify())
+
+
 def test_live_run_completes_while_chrome_waits_then_pins_the_public_article(tmp_path, monkeypatch):
     page = Page(blocked=True)
 
@@ -125,7 +151,7 @@ def test_live_run_completes_while_chrome_waits_then_pins_the_public_article(tmp_
 
     store = Storage(tmp_path)
     discovery = Discovery(MockClient(), store, Path(__file__).parent / "fixtures/discovery.json", chrome_factory=PausedChrome)
-    query, place, plan = deterministic_plan(ResearchRequest(query="Alex Example In Boynton Beach", mode="live"))
+    query, place, plan = deterministic_plan(ResearchRequest(query="Alex Example In Boynton Beach", mode="live", chrome_copilot=True))
     terms, url = target_for(query, place)
     assert terms == "Alex Example Boynton Beach" and url.endswith("q=Alex+Example+Boynton+Beach")
     trace = []
