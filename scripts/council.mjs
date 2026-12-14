@@ -4,13 +4,11 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { v122Audit, v122AuditVerdict, v122AuditRequest, v122AuditRound } from "./council-policy.mjs";
+import { v13Council, v13Request, v13Round, v13Verdict } from "./council-policy.mjs";
 
 const root = fs.realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const history = path.join(root, "DEBATE_LOG.md");
-const plan = path.join(root, ".runtime/v12.2-audit-91-94.txt");
-const correctedPlan = path.join(root, ".runtime/v12.2-audit-93-94.txt");
-const correctionRound = 93;
+const plan = path.join(root, "PUBLICSCOPE_V13_MASTERPLAN.md");
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 
 function appendLog(value) {
@@ -24,26 +22,42 @@ function appendLog(value) {
 }
 
 function marker(kind, data) {
-  return `<!-- publicscope-v12.2-audit ${kind} ${JSON.stringify(data)} -->`;
+  return `<!-- publicscope-v13-audit ${kind} ${JSON.stringify(data)} -->`;
 }
 
 function ledger(log, kind) {
-  const entries = [...log.matchAll(new RegExp(`^<!-- publicscope-v12[.]2-audit ${kind} (.+) -->\\r?$`, "gm"))]
+  const entries = [...log.matchAll(new RegExp(`^<!-- publicscope-v13-audit ${kind} (.+) -->\\r?$`, "gm"))]
     .map(match => JSON.parse(match[1]));
-  for (const entry of entries) v122AuditRound(entry.round);
+  for (const entry of entries) {
+    const reviewer = v13Round(entry.round);
+    if (kind === "reservation" && (entry.alias !== reviewer.alias || entry.requestedModel !== reviewer.model)) {
+      throw new Error(`Unexpected V13 reservation for Round ${entry.round}.`);
+    }
+  }
   const byRound = new Map(entries.map(entry => [entry.round, entry]));
-  if (byRound.size !== entries.length) throw new Error(`Duplicate V12 ${kind} in the ledger.`);
+  if (byRound.size !== entries.length) throw new Error(`Duplicate V13 ${kind} in the ledger.`);
   return byRound;
 }
 
 function fenced(content) {
   // JSON encoding preserves exact bytes when literal text would break Markdown or diff checks.
-  if (/\r|[ \t]+(?:\n|$)|<!-- publicscope-v12/i.test(content)) {
+  if (/\r|[ \t]+(?:\n|$)|<!-- publicscope-v(?:12|13)|^## Round \d+/im.test(content)) {
     return `~~~json\n${JSON.stringify(content)}\n~~~\n`;
   }
   const length = Math.max(3, ...[...content.matchAll(/~{3,}/g)].map(match => match[0].length + 1));
   const fence = "~".repeat(length);
   return `${fence}text\n${content}\n${fence}\n`;
+}
+
+function archivedBlueprint(log, hash) {
+  const heading = new RegExp(`^Frozen blueprint for Rounds 95–98 \\(UTF-8 SHA-256 ${hash}, (\\d+) bytes\\)[.]\n\n`, "m");
+  const start = heading.exec(log);
+  const block = start && /^(~{3,})(text|json)\n([\s\S]*?)\n\1\n/.exec(log.slice(start.index + start[0].length));
+  const content = block && (block[2] === "json" ? JSON.parse(block[3]) : block[3]);
+  if (typeof content !== "string" || Buffer.byteLength(content) !== Number(start[1]) || sha256(content) !== hash) {
+    throw new Error("The frozen V13 blueprint failed its archive integrity check.");
+  }
+  return content;
 }
 
 async function acquireLock() {
@@ -60,10 +74,10 @@ async function acquireLock() {
 async function run() {
   const [roundArg, alias, check, ...extra] = process.argv.slice(2);
   if (!/^\d{2}$/.test(roundArg || "") || (check && check !== "--check") || extra.length) {
-    throw new Error("Usage: node scripts/council.mjs <91-94> <opus|grok|neon|deepseek> [--check]");
+    throw new Error("Usage: node scripts/council.mjs <95-98> <opus|grok|neon|deepseek> [--check]");
   }
   const round = Number(roundArg);
-  const reviewer = v122AuditRound(round);
+  const reviewer = v13Round(round);
   if (alias !== reviewer.alias) throw new Error(`Round ${round} requires ${reviewer.alias}.`);
   const dryRun = check === "--check";
   const lock = dryRun ? null : await acquireLock();
@@ -71,41 +85,48 @@ async function run() {
     const log = fs.readFileSync(history, "utf8");
     const reservations = ledger(log, "reservation");
     const outcomes = ledger(log, "outcome");
-    if (!/^## Round 90 - deepseek\r?$/m.test(log)) throw new Error("Historical Round 90 is missing.");
-    if (!dryRun && reservations.has(round)) throw new Error(`Round ${round} already has a durable reservation.`);
-    const original = fs.readFileSync(plan, "utf8").replace(/\r\n/g, "\n");
-    const body = round < correctionRound ? original : fs.readFileSync(correctedPlan, "utf8").replace(/\r\n/g, "\n");
-    const originalHash = sha256(original);
+    if (!/^## Round 94 - deepseek\r?$/m.test(log)) throw new Error("Historical Round 94 is missing.");
+    if (!dryRun && (reservations.has(round) || log.includes(`\n## Round ${round} - `))) {
+      throw new Error(`Round ${round} is already reserved or archived.`);
+    }
+    const recorded = reservations.get(round);
+    const body = dryRun && recorded ? archivedBlueprint(log, recorded.planHash) :
+      fs.readFileSync(plan, "utf8").replace(/\r\n/g, "\n");
     const planHash = sha256(body);
-    for (let previous = v122Audit.firstRound; previous < round; previous++) {
+    for (let previous = v13Council.firstRound; previous < round; previous++) {
       const reserved = reservations.get(previous);
       const outcome = outcomes.get(previous);
       if (!reserved || !outcome || reserved.submission !== outcome.submission) {
         if (dryRun) continue;
         throw new Error(`Round ${previous} requires a matching reserved outcome before Round ${round}.`);
       }
-      const expectedHash = previous < correctionRound ? originalHash : planHash;
-      if (!dryRun && reserved.planHash !== expectedHash) {
-        throw new Error("The evidence hash does not match the frozen version for that round.");
+      if (!dryRun && reserved.planHash !== planHash) {
+        throw new Error("The blueprint differs from the frozen V13 submission.");
       }
     }
-    const request = v122AuditRequest(round, body, fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"));
+    const request = v13Request(round, body, fs.readFileSync(path.join(root, "AGENTS.md"), "utf8"));
     const secrets = [process.env.OPENAI_API_KEY?.trim(), process.env.OPENROUTER_API_KEY?.trim()].filter(Boolean);
     const containsCredential = data => secrets.some(secret => data.includes(secret))
-      || /\bsk-(?:proj-|svcacct-|or-v1-)?[a-z0-9_-]{20,}/i.test(data);
+      || /\b(?:sk-(?:proj-|svcacct-|or-v1-)?|tvly-)[a-z0-9_-]{20,}/i.test(data);
     if (containsCredential(request)) throw new Error("Council packet contains credential-shaped data.");
     const characters = request.length;
     const bytes = Buffer.byteLength(request);
     const submission = sha256(request);
-    console.log(`Round ${round} ${reviewer.model}, ${characters} characters, ${bytes} UTF-8 bytes, ${v122Audit.maxTokens} output tokens.`);
+    if (dryRun && recorded && submission !== recorded.submission) {
+      throw new Error(`The reconstructed V13 request differs from the Round ${round} reservation.`);
+    }
+    console.log(`Round ${round} ${reviewer.model}, ${characters} characters, ${bytes} UTF-8 bytes, ${v13Council.maxTokens} output tokens.`);
     if (dryRun) return;
 
     const key = process.env.OPENROUTER_API_KEY?.trim();
     if (!key) throw new Error("Missing OPENROUTER_API_KEY.");
-    const reservation = { round, alias, auditedCommit: v122Audit.commit, planHash, submission, started: new Date().toISOString(),
-      requestedModel: reviewer.model, characters, bytes, maxTokens: v122Audit.maxTokens };
+    const reservation = { round, alias, auditedCommit: v13Council.commit, planHash, submission, started: new Date().toISOString(),
+      requestedModel: reviewer.model, characters, bytes, maxTokens: v13Council.maxTokens };
+    const opener = round === v13Council.firstRound ? "\n\n# V13 Root-Cause Error Audit & Expansion War Room\n\n" +
+      `Frozen blueprint for Rounds 95–98 (UTF-8 SHA-256 ${planHash}, ${Buffer.byteLength(body)} bytes).\n\n` +
+      fenced(body) : "\n";
     // A crash or failed outbound attempt cannot reuse this round.
-    appendLog(`\n\n${marker("reservation", reservation)}\n`);
+    appendLog(`${opener}\n${marker("reservation", reservation)}\n`);
     let status, model, id, finish, cost, error, content, completionTokens, reasoningTokens;
     try {
       const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -140,11 +161,12 @@ async function run() {
       error = "Response included credential-shaped data and was withheld.";
       content = model = id = finish = undefined;
     }
-    const verdict = error ? null : v122AuditVerdict(content);
+    const verdict = error ? null : v13Verdict(content);
     const words = status === 200 && content?.trim() ? content.trim().split(/\s+/u).length : null;
     const outcome = { round, submission, finished: new Date().toISOString(), status, model, id, finish, cost, error,
       completionTokens, reasoningTokens,
-      words, wordLimitMet: words === null ? null : words < v122Audit.wordLimit, verdict };
+      words, wordLimitMet: words === null ? null : words <= v13Council.wordLimit,
+      tokenLimitMet: completionTokens === undefined ? null : completionTokens <= v13Council.maxTokens, verdict };
     const response = content === undefined ? "No publishable response body was received.\n" :
       `Verbatim ${status >= 400 ? "provider error" : "model response"} (UTF-8 SHA-256 ${sha256(content)}, ${Buffer.byteLength(content)} bytes).\n\n` +
         fenced(content);

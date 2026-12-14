@@ -4146,3 +4146,181 @@ The audit consumed exactly Rounds 91–94 and stopped at Round 94. All four subm
 Rounds 91 and 92 received the initial packet. It omitted the exact live Terra model, usage and cost line. Rounds 93 and 94 received the corrected packet with that line and the exact keyless digest calculation. The reservation markers retain both packet hashes. All rounds assessed the same commit and used the same neutral rubric.
 
 Opus exceeded the requested word limit. DeepSeek's HTTP 200 receipt reported `finish_reason=length` and 4,200 reasoning tokens, with no visible text to archive. The three visible responses retain their complete original wording and scores.
+
+
+# V13 Root-Cause Error Audit & Expansion War Room
+
+Frozen blueprint for Rounds 95–98 (UTF-8 SHA-256 95d23a37974cfcacf5fedf871d4b65133b11701baa9f30c50215d31438eb2ab3, 8843 bytes).
+
+~~~text
+# PublicScope V13 root-cause audit and Florida discovery design
+
+Baseline `cd5f745`. Architecture only. Preserve loopback 4319/4320, same-origin POSTs, worker secret, local SQLite and fixed exports. Keyless search is independent.
+
+## V13-G1 Failure matrix
+
+Live robots controls use baseline transport, 2026-12-14 01:42:57–58 UTC. Loopback UI 200, unauthenticated worker 403. Prior = V8 receipt. Reported = operator symptom.
+
+| Route or state | Cause and permanent workstation behavior |
+| --- | --- |
+| DOR statewide/Broward | Live robots 403 on services9/services5.arcgis.com. Fail closed, use independently approved county/NAL/SDF imports or manual appraiser. |
+| Miami-Dade GIS | Live robots 302. Stop without redirect. Offer county portal or approved county extract. |
+| CMS NPI | Live HTTP 200 non-text at npiregistry.cms.hhs.gov/robots.txt. Treat policy as unreadable. Import authorized NPPES V2. |
+| GDELT DOC | Live connection failure/timeout at robots in 6.20 s, also prior. Show unavailable, bound retries, offer native news. |
+| OpenFEC | Live robots denies `/v1/*`. Default evaluation off is policy disabled. Keep off, offer manual FEC. Contributor data excluded from index, pivots, models and exports. |
+| SEC EDGAR | Live robots 403 on both SEC hosts. Keep blocked. Manual issuer/CIK or separately cleared bulk route with monitored contact and SEC fair access. |
+| CourtListener | Live v4 robots 403. Portal only until anonymous access and policy are verified. |
+| Wikimedia | Stored Wikipedia/Wikidata robots denials. Native links; API requires reviewed policy per origin. |
+| Chrome Co-Pilot WUSF | Reported ERR_FAILED. Robots allows /search. Signed-out main-document Chrome control 200 at 01:43:46 UTC. Baseline collapses route aborts and navigation failures. Capture redacted main-frame code, status and stage. Manual WUSF until diagnosed. |
+| DBPR/property/0 matches | Prior bounded zeroes and mixed county results. Stored DBPR unavailable cause unresolved. Official snapshots absent on inspected workstation. Distinguish validated zero, failed, outside scope and missing/stale snapshot. Offer approved imports or city/ZIP/registry ID refinement. |
+| Tavily/Brave/Serper | Rights, setup, credits or scope can block preview/dispatch. Show prerequisite, quota, rejection, timeout or validated empty. |
+| Built-In Strategist | Prior Terra process key absent. cd5f745 launcher loads User settings at launch. Audit shell has a key but lacks rates/tokenizer pin. Worker readiness unverified. Baseline can resolve Automatic to offline before preview or fall back on timeout/invalid output. Preserve requested/used mode and failure stage. |
+
+FAA/FCC/FDACS, Sunbiz and clerk links are manual coverage. Replay all states plus DNS/TLS, malformed, 401/429/5xx, expired permit and Stop. Verify one terminal cause and no request on denial. WUSF and DBPR incident traces remain open.
+
+## V13-G2 Florida registry ingestion
+
+Reuse official SQLite FTS5. Require field-level acquisition, use, display, retention and distribution clearance. Record publisher ID, exact URL/UTC, release, locator, hash and parser version. Bound ZIP/XML, forbid traversal/entities, validate schema/counts before atomic swap. Apply contiguous deltas idempotently; quarantine drift/gaps. Expire and purge suppressions from FTS, caches, edges and managed dossiers.
+
+| Source and contracted use | Qualification fixture and control |
+| --- | --- |
+| **DBPR** Cosmetology, Barbers, CILB certified/registered, CAM, Accountancy, Food Service and Lodging. Separate person/business/establishment by board, ID, role and status. | Per extract: license or establishment ID, role/status parity, malformed row. [DBPR](https://www2.myfloridalicense.com/instant-public-records/) |
+| **Sunbiz** fixed-width quarterly shards + ordered daily filings. Preserve officer, managing member and registered agent roles. Separate DBA parser only with confirmed publisher feed/layout. | Document/registration ID, amended and withdrawn roles, collision, shard boundary. [Layouts](https://dos.fl.gov/sunbiz/other-services/data-downloads/data-usage-guide/) |
+| **990** ProPublica v2 organization/EIN discovery; IRS electronic Part VII officers/directors by filing object, EIN, period and row. Label form type/amendment. No donors/compensation. | Exact filing/role, amendment and organization-only when XML absent. [ProPublica](https://projects.propublica.org/nonprofits/api/) · [IRS](https://www.irs.gov/charities-non-profits/form-990-series-downloads) |
+| **NPPES** V2 monthly/weekly/deactivations. FL Type 1/2, taxonomy and practice locations only. NPI indicates enumeration; board records establish licensure. | Type 1/2 IDs, deactivation, relocation, secondary FL practice. [CMS](https://download.cms.gov/nppes/NPI_Files.html) |
+| **County** Palm Beach NAL/SDF pilot, manual civil, marriage index and deed portals. Approve schema/access/suppression by county. | Parcel/year and clerk instrument, confidential/missing-unit cases. [DOR](https://www.floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx) · [Clerk](https://erec.mypalmbeachclerk.com/) |
+
+## V13-G3 Credential setup, Tavily, native discovery
+
+**Connect OpenAI** offers one **Save and test Terra** action after masked paste and cost consent. Store in a separate current-user Windows Credential Manager slot. Clear the form and never echo or log the secret. Vault beats opted-in legacy environment key. Disconnect deletes vault key and disables legacy use. Verify via one synthetic structured Chat Completions request to `gpt-6.1-terra`. Show missing/untested/verified, vault error, missing pins, key/model/quota rejection, deadline/refusal/schema error. Pin model, tokenizer and reviewed rates. Require run consent and reserve USD 0.02/1,024 completion tokens per run. [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+
+**Tavily** off until written query/field/purpose/retention rights and zero-charge credits. Local basic angles: name/city, confirmed nickname/coarse ZIP, public professional/civic context. Reject sensitive/unauthorized fields. Preview exact queries and obtain consent. Reserve up to 3 calls within 10/day, 250/month and trial/account caps. Disable raw content, images, extract and answers. Tab-only links/pins expire in 15 min. **Pin & Re-Synthesize with Terra** requires consent. Send only predefined anonymous categories and run-local option numbers, validate output locally. No identifying data, leads, URLs, registry text or photos reach models. Pins carry zero identity weight and stay out of FTS, SQLite and exports. [Tavily](https://www.tavily.com/terms)
+
+**Native social discovery** provides operator-opened Instagram, TikTok, X, Facebook, LinkedIn, YouTube and Reddit links. Attest URL only. No automation behind login, CAPTCHA/WAF circumvention or biometrics.
+
+## V13-G4 Bounded cross-record comparison
+
+Compare documented situs versus mailing, stated homestead and filing roles across approved DBPR, DBA, 990, civil/marriage indexes and deeds. Traverse explicit filing/parcel/instrument/org IDs, max two hops and 20 leads. Cite exact URL/UTC, ID and published date precision per edge. Address differences, absent homestead and trust/LLC/agent roles cannot imply tenancy, residence, household, kinship, beneficial ownership or identity. Only authoritative person IDs or explicit subject references can authorize resolver merges with conflict vetoes. Exclude protected/sealed records and motor vehicle data. [§119.071](https://www.flsenate.gov/laws/statutes/2026/119.071) · [DPPA](https://uscode.house.gov/us/usc/119-134/t18/s2721/)
+
+## V13-G5 Recovery UX
+
+Baby-blue glass pairs plain-English cause and coverage with **Open official lookup**, **Import approved release**, **Check Terra setup** or **Continue locally**. Distinguish denied, auth, cooldown, timeout, Stop, empty and stale. One bounded retry for eligible transient GETs, honor Retry-After; never retry denial. Redacted provider/endpoint/UTC/stage/status/elapsed/retry diagnostics. Accessible provenance modal with focus return.
+
+## V13-G6 Release evidence
+
+Per dataset: dated rights, current hash, 20 exact publisher controls, failure fixtures and explicit live/manual/fixture status. Freeze >=500,000 FTS rows, 120 stratified queries and result digests. Windows 11 hardware recorded; 3 warm passes, 500 calls/query, nearest-rank p95 <5 ms each from SQL bind through consumption. Report cold/p99 and seeded-order digests. Zero false merges on 1,000 labeled negatives, 100 positive controls and held-out sparse recall/abstention by source. Test interrupted import, suppression, outage, quota races and payload sentinels. Chromium 320×800/1440×900: no overflow, >=8 px between controls, >=7:1 text contrast, focus, manual/reduced transparency, provenance dialog, zero unauthorized network.
+
+~~~
+
+<!-- publicscope-v13-audit reservation {"round":95,"alias":"opus","auditedCommit":"cd5f745","planHash":"95d23a37974cfcacf5fedf871d4b65133b11701baa9f30c50215d31438eb2ab3","submission":"fc3023e93c47d317003977cc2382a0c453499fdc7078b420f4941b44cd6e93c4","started":"2026-12-14T01:47:59.464Z","requestedModel":"anthropic/claude-opus-5.5","characters":9837,"bytes":9845,"maxTokens":4200} -->
+
+## Round 95 - opus
+
+<!-- publicscope-v13-audit outcome {"round":95,"submission":"fc3023e93c47d317003977cc2382a0c453499fdc7078b420f4941b44cd6e93c4","finished":"2026-12-14T01:48:15.865Z","status":200,"model":"anthropic/claude-opus-5.5","id":"gen-1797212885-yNaZ1GcDc1aOLFoYaRwf","finish":"stop","cost":0.0436,"completionTokens":1429,"reasoningTokens":660,"words":305,"wordLimitMet":false,"tokenLimitMet":true,"verdict":{"score":"4","blockers":["V13-G1","V13-G2","V13-G3","V13-G4"]}} -->
+
+Reserved 2026-12-14T01:47:59.464Z. Received 2026-12-14T01:48:15.865Z. HTTP 200. Finish stop. Cost USD 0.0436.
+
+Verbatim model response (UTF-8 SHA-256 f4a3c7086e29f141194f1d8c4470f522f0b74b59f032c8a766c8e485c3666291, 2001 bytes).
+
+~~~text
+Mandatory blockers: V13-G1, V13-G2, V13-G3, V13-G4
+Score: 4 / 10
+
+**Evidence.** The only live evidence is robots and Chrome controls from 01:42–01:43 UTC, plus loopback 200 and worker 403. The V8 material is prior evidence. WUSF ERR_FAILED is a reported symptom only. Every G2 fixture, G3 vault flow and G6 benchmark is future qualification.
+
+**V13-G1:** The audit has not found the root cause. The WUSF and DBPR traces are still open, and Strategist worker readiness is unverified. *Repair:* Capture a redacted main-frame trace showing whether the failure was an abort or a navigation failure. Then show that replay produces exactly one terminal cause per state.
+
+**V13-G2:** No dated clearance exists for any field. DBPR snapshots are absent. Suppression purge stops at "managed dossiers," but fixed exports leave the workstation and cannot be recalled. *Counterexample:* A suppressed record survives in an earlier export. *Repair:* Give exports a manifest and expiry, and record a suppression-propagation receipt.
+
+**V13-G3:** The USD 0.02 reservation has no basis while rates and the tokenizer are unpinned. The legacy-key precedence is ambiguous, and Disconnect does not prove that the environment key is ignored. *Repair:* Pin rates and the tokenizer, then test the full vault and legacy matrix against payload sentinels.
+
+**V13-G4:** It compares DBA records, but G2 has no confirmed DBA feed. Marriage indexes invite kinship inference. "Explicit subject reference" is undefined, which leaves a loophole for merges. *Repair:* Enumerate the reference types that count. Drop DBA until it is qualified, and add negative fixtures for marriage-index records.
+
+**V13-G5:** The retry rule does not cap Retry-After. *Repair:* Set a maximum wait and test it with a fixture.
+
+**V13-G6:** Zero false merges across 1,000 negatives only bounds the false-merge rate at about 0.3% (95% confidence). State that bound explicitly. The phrase "p95 <5 ms each" also needs definition: per query, per pass, or both.
+~~~
+
+
+<!-- publicscope-v13-audit reservation {"round":96,"alias":"grok","auditedCommit":"cd5f745","planHash":"95d23a37974cfcacf5fedf871d4b65133b11701baa9f30c50215d31438eb2ab3","submission":"2eda7a23592185debcec02e9859c6fc167a4aedd3d6f12498139e9750a94ad39","started":"2026-12-14T01:48:22.499Z","requestedModel":"x-ai/grok-4.7","characters":9811,"bytes":9819,"maxTokens":4200} -->
+
+## Round 96 - grok
+
+<!-- publicscope-v13-audit outcome {"round":96,"submission":"2eda7a23592185debcec02e9859c6fc167a4aedd3d6f12498139e9750a94ad39","finished":"2026-12-14T01:48:49.497Z","status":200,"model":"x-ai/grok-4.7","id":"gen-1797212907-gMosDt13wvpirvdj3K7C","finish":"stop","cost":0.017386,"completionTokens":2027,"reasoningTokens":1683,"words":218,"wordLimitMet":true,"tokenLimitMet":true,"verdict":{"score":"4","blockers":["V13-G3","V13-G4"]}} -->
+
+Reserved 2026-12-14T01:48:22.499Z. Received 2026-12-14T01:48:49.497Z. HTTP 200. Finish stop. Cost USD 0.017386.
+
+Verbatim model response (UTF-8 SHA-256 d88daa5c9a51d89e463c5d29136c9b30420948600a43362f6783df63fc4036b3, 1464 bytes).
+
+~~~text
+Mandatory blockers: V13-G3, V13-G4
+Score: 4 / 10
+
+Blueprint “Live” rows are reported claims, not evidence I can attest. Prior rows and WUSF/DBPR traces stay open symptoms. G6 numbers are future qualification only.
+
+V13-G3 cannot close. `gpt-6.1-terra` is an invented verifier target, so missing/verified/quota states are unfalsifiable. Credential Manager versus the loopback worker is unspecified: user-vault save does not prove the worker can read it, and the worker secret is a different trust domain. Disconnect, legacy-env disable, and “never log” lack a process-boundary test. Rate pin, tokenizer pin, and the $0.02 reserve are circular until a real model price exists.
+
+V13-G4 disclaims tenancy, kinship, and beneficial ownership but still emits the comparison. No state forbids persisting those edges. “20 leads” is undefined per hop versus total, so the two-hop cap is not a test. Resolver merge vetoes have no negative fixture that fails the build.
+
+V13-G1 conflicts with V13-G5: “bound retries” versus one transient GET. Contributor exclusion has no purge of an existing index. G2 clearance is a label, not an authority or deny-by-default transition. G6’s “zero unauthorized network” contradicts live robots checks unless egress is a separate, named fixture.
+
+Repair: drop the fake model; bind vault to worker with a redacted probe; define lead cardinality; add schema vetoes and purge tests; split live egress from UI network-zero.
+~~~
+
+
+<!-- publicscope-v13-audit reservation {"round":97,"alias":"neon","auditedCommit":"cd5f745","planHash":"95d23a37974cfcacf5fedf871d4b65133b11701baa9f30c50215d31438eb2ab3","submission":"27f2f665c24f06f029fb43d3d015abb2f84288fbba05e286439211b34e4ebdd3","started":"2026-12-14T01:48:57.117Z","requestedModel":"google/gemini-4-neon","characters":9842,"bytes":9850,"maxTokens":4200} -->
+
+## Round 97 - neon
+
+<!-- publicscope-v13-audit outcome {"round":97,"submission":"27f2f665c24f06f029fb43d3d015abb2f84288fbba05e286439211b34e4ebdd3","finished":"2026-12-14T01:49:30.660Z","status":200,"model":"google/gemini-4-neon","id":"gen-1797212942-95DJc3icYEvsN4F42WOA","finish":"stop","cost":0.0498,"completionTokens":2841,"reasoningTokens":2343,"words":214,"wordLimitMet":true,"tokenLimitMet":true,"verdict":{"score":"6.5","blockers":["V13-G2","V13-G4","V13-G6"]}} -->
+
+Reserved 2026-12-14T01:48:57.117Z. Received 2026-12-14T01:49:30.660Z. HTTP 200. Finish stop. Cost USD 0.0498.
+
+Verbatim model response (UTF-8 SHA-256 815d06fef43fbd480833e280d68aacc07cec0dc302fa38a6102125f9d461a09e, 1752 bytes).
+
+~~~text
+Mandatory blockers: V13-G2, V13-G4, V13-G6
+Score: 6.5 / 10
+
+V13-G1 properly separates live evidence (2026-12-14 robots denials/timeouts) from reported symptoms (open WUSF/DBPR traces) and future qualification. Quantitatively, however, the blueprint fails deterministic reproducibility and entity-resolution math.
+
+**V13-G4 (Blocker):** Capping traversal at 2 hops and 20 leads without a deterministic sort key breaks reproducibility. *Counterexample:* A high-volume Florida registered agent (super-node) with 10,000 Sunbiz filings explodes hop-2; arbitrary SQLite scan order yields non-reproducible subsets. *Repair:* Mandate hub degree-pruning (e.g., exclude non-subject nodes with degree $>500$) and a strict total-order tie-breaker `(hop, edge_weight, published_utc DESC, canonical_id ASC)`. Define formal conflict-veto precedence rules.
+
+**V13-G6 (Blocker):** Zero false merges on 1,000 negatives yields a 0.37% 95% Clopper-Pearson upper bound—too loose for registry identity—and "held-out sparse recall/abstention" lacks pass/fail floors. *Counterexample:* A trivial resolver abstaining on every sparse query achieves 0 false merges and passes. *Repair:* Require $\ge 3,000$ hard negatives (homonyms, shared-suite agents) for a $<0.1\%$ upper-bound FMR, plus explicit per-source minimum recall (e.g., $\ge 0.85$ dense, $\ge 0.60$ sparse) and abstention ceilings.
+
+**V13-G2 (Blocker):** Suppression purges and shard collisions lack formal invariants. *Repair:* Assert 0 dangling FTS/edge references post-purge and deterministic shard-boundary tie-breaking.
+
+**V13-G1/G3/G5 (Falsifiable protocols):** Require 0 outbound bytes on G1 denials, fixed retry-jitter bounds in G5, and a 0-PII-byte payload-sentinel hash before G3 Terra/Tavily dispatch.
+~~~
+
+
+<!-- publicscope-v13-audit reservation {"round":98,"alias":"deepseek","auditedCommit":"cd5f745","planHash":"95d23a37974cfcacf5fedf871d4b65133b11701baa9f30c50215d31438eb2ab3","submission":"6a0f1794e31158bd8bc1ac60f98c4726f31c24460be3f8c748db9c0a94e29183","started":"2026-12-14T01:49:46.126Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":9845,"bytes":9853,"maxTokens":4200} -->
+
+## Round 98 - deepseek
+
+<!-- publicscope-v13-audit outcome {"round":98,"submission":"6a0f1794e31158bd8bc1ac60f98c4726f31c24460be3f8c748db9c0a94e29183","finished":"2026-12-14T01:49:47.719Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797212991-Ssi8Ae5K6n3iy6vP8MIN","finish":"stop","cost":0.00019006,"completionTokens":172,"reasoningTokens":0,"words":93,"wordLimitMet":true,"tokenLimitMet":true,"verdict":{"score":"3","blockers":["V13-G1","V13-G3","V13-G6"]}} -->
+
+Reserved 2026-12-14T01:49:46.126Z. Received 2026-12-14T01:49:47.719Z. HTTP 200. Finish stop. Cost USD 0.00019006.
+
+Verbatim model response (UTF-8 SHA-256 17aff0ecf40bc6d1a4958c0e106efe539d1c2fef57fa7ddb81b436134519737c, 646 bytes).
+
+~~~text
+Mandatory blockers: V13-G1, V13-G3, V13-G6
+Score: 3 / 10
+
+V13-G1 mixes live evidence with reported-only states and lacks a single terminal-cause contract per route, so 403/302/ERR_FAILED collapse.
+
+V13-G3 unpinned `gpt-6.1-terra` plus unverified worker readiness is a hard blocker; quota reserve is not enforced.
+
+V13-G6 has no frozen live receipts despite 3 / 10 score drivers; 320px geometry and 7:1 contrast are unscored.
+
+Falsifiable repairs: table route → one terminal cause → no request on denial; pin model/tokenizer/rates and prove one synthetic call; attach hashes plus 20 controls; screenshot 320×800 overlap and measured contrast.
+~~~
+
+### V13 disposition
+
+Rounds 95?98 used the same frozen blueprint. All four completions stopped normally below 4,200 tokens. Round 95 exceeded the requested 280-word limit. The scores apply to the frozen submission.
+
+The final masterplan adds terminal failure codes, deny-by-default source admission, suppression and export controls, a worker-bound Terra vault and budget, deterministic capped comparisons and measurable release receipts. A local read-only check traced DBPR unavailable to its response-size cap. The worker reported a Terra key and model; the WUSF control returned ready, leaving the historical ERR_FAILED cause open. No paid Terra validation or V13 implementation qualification occurred.
+
+Round 96 disputes the model name. OpenAI documents GPT-6.1 Terra, Chat Completions and Structured Outputs. The final criteria still require a consented probe for the operator's project. [OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
