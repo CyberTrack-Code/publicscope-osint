@@ -3,7 +3,7 @@ import hashlib
 import io
 import time
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from functools import partial
 
@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from engine import main
 from engine.bootstrap import Bootstrap
-from engine.snapshots import DBPR_AUTO, DBPR_REGIONAL, DBPR_ROOT, SnapshotQuery, bootstrap_artifacts, bootstrap_manifests, read_artifact
+from engine.snapshots import (DBPR_AUTO, DBPR_REGIONAL, DBPR_ROOT, SnapshotQuery, bootstrap_artifacts, bootstrap_manifests,
+                              faa_airmen_artifact, read_artifact)
 from engine.discovery import Discovery
 from engine.main import DISCOVERY_FIXTURE
 from engine.models import SmartSearch
@@ -99,12 +100,13 @@ def test_workstation_starts_bootstrap_and_searches_index_without_upload(tmp_path
     app = main.create_app(tmp_path, TOKEN, bootstrap_enabled=True)
     with TestClient(app) as client:
         assert client.post("/bootstrap-status", json={}, headers={"Host": "127.0.0.1:4320"}).status_code == 403
-        for _ in range(150):
+        deadline = time.monotonic() + 12
+        while True:
             receipt = client.post("/bootstrap-status", json={}, headers=HEADERS).json()
-            if receipt["active_snapshots"]:
+            if receipt["active_snapshots"] or time.monotonic() >= deadline:
                 break
-            time.sleep(.02)
-        assert receipt["active_snapshots"] == 1
+            time.sleep(.05)
+        assert receipt["active_snapshots"] == 1, receipt["sources"][0]["sync"]
         assert len({item["key"] for item in receipt["sources"]}) == 17
         assert calls == ["https://www2.myfloridalicense.com/robots.txt", DBPR_URL]
         rows = client.post("/snapshot-search", json={"text": "Ariadne Syncsample"}, headers=HEADERS).json()
@@ -145,11 +147,83 @@ def test_robots_denial_initializes_source_state_without_fabricated_records(tmp_p
     asyncio.run(exercise())
 
 
+def test_bootstrap_waits_for_the_publisher_quota_when_a_windows_timer_wakes_early(tmp_path):
+    store = Storage(tmp_path)
+    start = time.time()
+    clock = start
+    attempts = []
+
+    def publisher(request):
+        attempts.append((request.url.path, clock))
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /sto/file_download/extracts/")
+        return httpx.Response(200, content=PUBLIC_LICENSE, headers={
+            "Content-Type": "text/csv", "Last-Modified": format_datetime(datetime.now(timezone.utc), usegmt=True)})
+
+    async def early_sleep(seconds):
+        nonlocal clock
+        clock += max(0, seconds - .01)
+
+    async def exercise():
+        client = RegistryClient(quota=store, transport=httpx.MockTransport(publisher), sleep=early_sleep,
+                                wall=lambda: clock, steady=lambda: clock - start)
+        worker = Bootstrap(store, client, asyncio.Lock(), artifacts=only_dbpr)
+        try:
+            await worker.sync()
+            assert (await worker.status())["active_snapshots"] == 1
+        finally:
+            await client.close()
+
+    asyncio.run(exercise())
+    assert len(attempts) == 2 and attempts[1][1] - attempts[0][1] >= 1
+
+
 def zipped(member, text):
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as archive:
         archive.writestr(member, text)
     return data.getvalue()
+
+
+@pytest.mark.parametrize("status", [404, 429])
+def test_airmen_month_rollover_uses_the_previous_public_archive_only_when_absent(tmp_path, status):
+    store = Storage(tmp_path)
+    current = datetime.now(timezone.utc)
+    previous_month = current.date().replace(day=1) - timedelta(days=1)
+    previous = faa_airmen_artifact(previous_month)
+    primary = faa_airmen_artifact(current.date())
+    access = []
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as file:
+        for index, member in enumerate(("PILOT_BASIC.csv", "NONPILOT_BASIC.csv")):
+            file.writestr(member, "UNIQUE ID,FIRST & MIDDLE NAME,LAST NAME & SUFFIX,CITY,STATE\n"
+                          f"A123456{index},Ariadne,Syncsample,MIAMI,FL\n")
+
+    def publisher(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /database/")
+        access.append(str(request.url))
+        if str(request.url) == primary.url:
+            return httpx.Response(status)
+        assert str(request.url) == previous.url and status == 404
+        return httpx.Response(200, content=archive.getvalue(), headers={
+            "Content-Type": "application/zip", "Last-Modified": format_datetime(current, usegmt=True)})
+
+    async def exercise():
+        async def no_delay(_):
+            pass
+        client = RegistryClient(transport=httpx.MockTransport(publisher), sleep=no_delay)
+        worker = Bootstrap(store, client, asyncio.Lock(), artifacts=lambda _: (primary,))
+        try:
+            await worker.sync()
+            source = next(row for row in (await worker.status())["sources"] if row["key"] == "faa-airmen")
+            assert source["active_snapshots"] == (2 if status == 404 else 0)
+            assert source["sync"] == ({"active": 2} if status == 404 else {"rate-limited": 2})
+        finally:
+            await client.close()
+
+    asyncio.run(exercise())
+    assert access == ([primary.url, previous.url] if status == 404 else [primary.url])
 
 
 @pytest.mark.parametrize(("layout", "member", "body", "reference"), [

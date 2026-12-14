@@ -27,7 +27,7 @@ from .models import (DEVELOPER_PROVIDERS, DISCOVERY_POLICY, NICKNAME_VERSION, Co
 from .postal_address import street_parts
 from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, SEARCH_LANES, DiscoveryBatch, batch,
                          county_parcels, courtlistener, devto, github, live_news, smart_npi,
-                         edgar, gravatar, npi, npi_street_context, orange_parcels, orcid, palm_beach_situs, same_street_parcels,
+                         edgar, gravatar, npi, npi_street_context, official_lookup, orange_parcels, orcid, palm_beach_situs, same_street_parcels,
                          smart_fec, smart_parcels,
                          sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, subdivision_parcels, tavily_terms,
                          wikidata, wikipedia)
@@ -43,6 +43,7 @@ SMART_CAPS = {1: 24, 2: 16, 3: 8}
 STAGES = {1: "Seed", 2: "Corroborate", 3: "Expand"}
 PHASE_SECONDS = {1: 14, 2: 10, 3: 8}
 MAX_ROWS = 500
+BATCH_PORTALS = {"sunbiz", "bar", "mqa", "fdacs", "dor", "cms", "fec"}
 H2 = ("sec", "github", "orcid", "court")
 
 
@@ -266,8 +267,8 @@ class Discovery:
             if query.handle_provider:
                 permissions = {query.handle_provider: "Exact public identifier from the selected publisher"}
         selected = getattr(query, "handle_provider", "")
-        if isinstance(query, SmartSearch) and not selected and place.name and self._index_subject(query):
-            permissions["gdelt"] = "Entered subject and city for published news coverage"
+        if isinstance(query, SmartSearch) and not selected and (place.name or place.zip_code) and self._index_subject(query):
+            permissions["gdelt"] = "Entered subject and city or ZIP for published news coverage"
         if isinstance(query, SmartSearch) and not selected:
             for key in self._profile_providers(query):
                 permissions[key] = ("Exact entered handle from this publisher" if query.handle else
@@ -495,8 +496,8 @@ class Discovery:
         if query.given or query.surname:
             jobs.append(Job("fec", lambda: smart_fec(self.client, query, place)))
         if subject := self._index_subject(query):
-            if place.name:
-                jobs.insert(0, Job("gdelt", lambda: live_news(self.client, subject, place.name)))
+            if area := place.name or place.zip_code:
+                jobs.insert(0, Job("gdelt", lambda: live_news(self.client, subject, area)))
         return jobs
 
     def _research_jobs(self, run):
@@ -599,13 +600,7 @@ class Discovery:
                     receipts.setdefault((row.provider, row.url), row)
             rows = [row for row in receipts.values() if row.status != "manual"]
             applicable = run.query.mode == "live" and (not run.query.handle_provider or lane.key == "profiles")
-            lookup = lane.lookup if applicable else ""
-            if lookup and lane.key == "gis" and run.place.fips in COUNTY_PORTALS:
-                lookup = COUNTY_PORTALS[run.place.fips][1]
-            if lookup and lane.key == "court" and (subject := Discovery._index_subject(run.query)):
-                lookup = "https://www.courtlistener.com/?" + urlencode({"type": "d", "q": f'caseName:"{subject}"'})
-            if lookup and lane.key == "sec" and (subject := Discovery._index_subject(run.query)):
-                lookup += "?" + urlencode({"q": subject})
+            lookup = official_lookup(lane, run.query, run.place) if applicable else ""
             if rows:
                 best = rows[0]
                 status, detail = best.status, best.detail
@@ -621,8 +616,11 @@ class Discovery:
                 status, detail = "policy disabled", lane.detail
             else:
                 status, detail = "skipped", "The query did not have the fields or scope for this connector."
+            count = sum(row.count for row in rows)
+            searched = status in {"ok", "cached", "empty"} or status == "capped" and count > 0
             results.append(SourceEvaluation(provider=lane.label, family="Registered source", url=lane.url,
-                status=status, detail=detail, count=sum(row.count for row in rows), lookup_url=lookup or None,
+                status=status, detail=detail, count=count, lookup_url=lookup or None,
+                portal_in_batch=bool(lookup and (lane.key in BATCH_PORTALS or not searched)),
                 receipts=list(receipts.values())))
         return results
 

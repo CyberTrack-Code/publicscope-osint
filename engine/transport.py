@@ -24,8 +24,8 @@ from httpcore._backends.auto import AutoBackend
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/13.6 (+https://github.com/CyberTrack-Code/publicscope-osint)"
-SEC_USER_AGENT = AGENT + "/13.6"
+USER_AGENT = AGENT + "/13.7 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+SEC_USER_AGENT = AGENT + "/13.7"
 SEC_CONTACT = "publicscope-osint@users.noreply.github.com"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
 HOSTS = frozenset({
@@ -272,22 +272,28 @@ class RegistryClient:
         group = self.group(host)
         if queued := QUEUE.get():
             queued(str(url))
-        await self.sleep(max(0, self._next.get(group, 0) - self.steady()))
+        gap = self._next.get(group, 0) - self.steady()
+        if gap > 0:
+            await self.sleep(gap + .02)
         request_headers = httpx.Headers(headers)
         request_headers["User-Agent"] = self.agent(host)
         dispatch = DISPATCH.get()
-        if self.quota:
-            cooldown, limited, available = await asyncio.to_thread(self.quota.next_dispatch, group, self.wall(), delay)
-            if cooldown:
-                error = UpstreamRateLimited if limited else UpstreamError
-                raise error("The provider is in a persisted quota or cooldown period.")
-            if available > self.wall():
-                await self.sleep(available - self.wall())
         if jitter:
             await self.sleep(jitter)
         if self.quota:
-            allowed, limited = await asyncio.to_thread(self.quota.take, group, self.wall(), delay,
-                                                       request_headers.get("X-Api-Key") == "DEMO_KEY")
+            demo = request_headers.get("X-Api-Key") == "DEMO_KEY"
+            allowed = False
+            for _ in range(2):
+                cooldown, limited, available = await asyncio.to_thread(self.quota.next_dispatch, group, self.wall(), delay)
+                if cooldown:
+                    break
+                wait = available - self.wall()
+                if wait > 0:
+                    # Windows timers can wake early. Keep the publisher gap before reserving a token.
+                    await self.sleep(wait + .02)
+                allowed, limited = await asyncio.to_thread(self.quota.take, group, self.wall(), delay, demo)
+                if allowed:
+                    break
             if not allowed:
                 error = UpstreamRateLimited if limited else UpstreamError
                 raise error("The provider is in a persisted quota or cooldown period.")
@@ -432,7 +438,7 @@ class RegistryClient:
             raise UpstreamBlocked("This artifact has no packaged automatic download review.")
         return await self._fetch(url, artifact=(stream, None, spec.max_bytes))
 
-    async def licensed_search(self, provider, terms, key, permit, reserve, *, include_domains=None):
+    async def licensed_search(self, provider, terms, key, permit, reserve, *, include_domains=None, topic="general"):
         if provider == "brave":
             return await self._fetch("https://api.search.brave.com/res/v1/web/search", permit=permit, reserve=reserve,
                                      params={"q": terms, "count": 5, "result_filter": "web"},
@@ -443,6 +449,7 @@ class RegistryClient:
                                          "query": terms, "search_depth": "basic", "auto_parameters": False, "max_results": 5,
                                          "include_answer": False, "include_images": False, "include_raw_content": False,
                                          **({"include_domains": include_domains} if include_domains else {}),
+                                         **({"topic": "news", "max_age_hours": -1} if topic == "news" else {}),
                                      })
         if provider == "serper":
             return await self._fetch("https://google.serper.dev/search", permit=permit, reserve=reserve,

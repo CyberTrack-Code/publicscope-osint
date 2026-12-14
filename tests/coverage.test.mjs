@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { combineEvaluations, isActiveSource, supplementalCoverage, wasSearched } from "../components/source-coverage.mjs";
 import { readSearchStream } from "../components/search-stream.mjs";
+import { officialPortalLinks } from "../components/social-links.mjs";
 
 test("source coverage excludes fixture, policy and unavailable outcomes from searched totals", () => {
   const receipts = [
@@ -27,6 +28,19 @@ test("official lookups count as active and grouped receipts do not repeat in sup
     { provider: "Florida Bar", status: "blocked", count: 0, lookup_url: "https://www.floridabar.org/directories/find-mbr/" }];
   assert.equal(groups.filter(isActiveSource).length, 2);
   assert.deepEqual(supplementalCoverage([dbpr, clerk, dbpr, clerk], groups), [clerk]);
+});
+
+test("the Chrome batch preview includes only applicable official URLs and deduplicates shared county portals", () => {
+  const county = "https://pbcpao.gov/AdvSearch/AdvanceSearch";
+  assert.deepEqual(officialPortalLinks([
+    { provider: "Florida DOR", lookup_url: county, portal_in_batch: true },
+    { provider: "Florida property GIS", lookup_url: county, portal_in_batch: true },
+    { provider: "Tavily", portal_in_batch: false },
+    { provider: "CMS NPI", lookup_url: "https://npiregistry.cms.hhs.gov/api/?version=2.1", portal_in_batch: true },
+  ]), [
+    { provider: "Florida DOR", url: county },
+    { provider: "CMS NPI", url: "https://npiregistry.cms.hhs.gov/api/?version=2.1" },
+  ]);
 });
 
 test("a stalled SSE stream releases its reader so the owner can reconnect", async () => {

@@ -8,10 +8,11 @@ import tempfile
 import zipfile
 from collections import Counter
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from .registries import SEARCH_LANES
-from .snapshots import bootstrap_artifacts, bootstrap_manifests, now_utc, read_artifact
-from .transport import UpstreamBlocked, UpstreamError, UpstreamRateLimited
+from .snapshots import bootstrap_artifacts, bootstrap_manifests, faa_airmen_artifact, now_utc, read_artifact
+from .transport import UpstreamBlocked, UpstreamError, UpstreamNotFound, UpstreamRateLimited
 
 LOGGER = logging.getLogger(__name__)
 RECHECK_SECONDS = 30 * 60
@@ -69,8 +70,17 @@ class Bootstrap:
     async def sync(self):
         try:
             active, revoked = await asyncio.to_thread(self.store.bootstrap_inventory)
+            sources = {}
             for spec in self.artifacts(now_utc().date()):
-                await self._sync_source(spec, active, revoked)
+                sources.setdefault(urlsplit(spec.url).netloc, []).append(spec)
+
+            async def sync_host(specs):
+                for spec in specs:
+                    await self._sync_source(spec, active, revoked)
+
+            async with asyncio.TaskGroup() as tasks:
+                for specs in sources.values():
+                    tasks.create_task(sync_host(specs))
         except asyncio.CancelledError:
             raise
         except (OSError, sqlite3.Error):
@@ -93,14 +103,23 @@ class Bootstrap:
             self.activity[unit] = "syncing"
         try:
             with tempfile.TemporaryFile(dir=self.store.directory) as file:
-                page = await self.client.download_bootstrap(spec.url, file)
-                for manifest in bootstrap_manifests(spec, page):
+                release = spec
+                try:
+                    page = await self.client.download_bootstrap(spec.url, file)
+                except UpstreamNotFound:
+                    if spec.layout != "faa-airmen-basic":
+                        raise
+                    release = faa_airmen_artifact(now.date().replace(day=1) - timedelta(days=1))
+                    file.seek(0)
+                    file.truncate()
+                    page = await self.client.download_bootstrap(release.url, file)
+                for manifest in bootstrap_manifests(release, page):
                     if manifest.unit not in due:
                         continue
                     file.seek(0)
                     async with self.import_lock:
                         work = asyncio.create_task(asyncio.to_thread(self.store.import_snapshot, manifest,
-                            read_artifact(file, manifest), automatic_policy=spec.policy_url))
+                            read_artifact(file, manifest), automatic_policy=release.policy_url))
                         try:
                             await asyncio.shield(work)
                         except asyncio.CancelledError:

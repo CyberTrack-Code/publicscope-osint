@@ -7,7 +7,7 @@ const OPERATIONS = new Set(["search", "dossier", "photo", "photo-preview", "phot
   "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge", "smart-plan",
   "research-plan", "search-stream", "active-discovery", "local-index", "photo-draft", "pin-social", "snapshot-search",
   "snapshot-inventory", "snapshot-import", "snapshot-roles", "bootstrap-status", "bootstrap-now",
-  "nonprofit-lookup", "capture-record", "licensed-provider", "tavily-run", "terra-provider", "workstation-state",
+  "nonprofit-lookup", "capture-record", "licensed-provider", "tavily-run", "official-portals", "terra-provider", "workstation-state",
   "discovery-transfer", "discovery-reset", "chrome-copilot/status", "chrome-copilot/resume", "chrome-copilot/pin"]);
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };

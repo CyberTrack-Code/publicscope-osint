@@ -145,6 +145,7 @@ export type Coverage = {
   count: number;
   detail: string;
   lookup_url?: string | null;
+  portal_in_batch?: boolean;
   receipts?: Coverage[];
 };
 

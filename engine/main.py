@@ -27,6 +27,7 @@ from .discovery import Discovery, PlanMissing, RunBusy
 from .geography import LocalityError
 from .bootstrap import Bootstrap
 from .licensed import LicensedRequest, LicensedSearch, WindowsCredentials
+from .browser_portals import batch_urls, open_official_portals
 from .model_provider import TerraConnection, TerraRequest, TERRA_CONNECTION, TERRA_RESERVATION, openai_configured, openai_model
 from .models import ALIASES, ResearchRequest, Search, SearchResult, SmartSearch, SparseSearch
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
@@ -84,6 +85,10 @@ class OwnerRequest(DiscoveryRequest):
 class StreamRequest(OwnerRequest):
     cursor: int = Field(default=0, ge=0, le=10_000, strict=True)
     chrome_copilot: StrictBool = False
+
+
+class TavilyRunRequest(OwnerRequest):
+    topic: Literal["general", "news"] = "general"
 
 
 class ChromeRequest(OwnerRequest):
@@ -238,7 +243,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "13.6.0", "ready": True,
+        return {"service": "PublicScope-OSINT", "version": "13.7.0", "ready": True,
                 "instance": os.getenv("PUBLICSCOPE_INSTANCE", ""), "build": os.getenv("PUBLICSCOPE_BUILD", "")}
 
     @app.post("/terra-provider")
@@ -485,20 +490,39 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.post("/tavily-run")
     async def tavily_run(request: Request):
-        spec = await parse_request(request, OwnerRequest)
+        spec = await parse_request(request, TavilyRunRequest)
         channel = check_owner(spec)
-        if not channel.task or not channel.tavily_preview:
+        if not channel.task or not channel.tavily_preview or spec.topic in channel.tavily_topics:
             return {"status": "skipped", "detail": "No additional Tavily dispatch is available for this run."}
+        if spec.topic == "news":
+            news_rows = [row.status for row in channel.coverage if row.provider == "GDELT Project news index"]
+            if (not channel.terminal or channel.terminal[0] != "result" or channel.tavily_status not in {"ok", "empty"}
+                    or not news_rows or any(status in {"ok", "cached", "empty"} for status in news_rows)
+                    or not any(status in {"blocked", "unavailable", "rate-limited", "capped"} for status in news_rows)):
+                return {"status": "skipped", "detail": "This run has no eligible news fallback."}
         terms, deadline = channel.tavily_preview
-        channel.tavily_preview = None
+        channel.tavily_topics.add(spec.topic)
 
         def permit():
             return time.monotonic() < deadline and channel.owns(spec.owner_token, spec.owner_epoch)
 
         try:
-            return await app.state.licensed.automatic_subject(terms, permit)
+            result = await app.state.licensed.automatic_subject(terms, permit, topic=spec.topic)
+            if spec.topic == "general":
+                channel.tavily_status = result["status"]
+            return result
         except (ValueError, OSError, KeyError, TypeError):
             return {"status": "policy disabled", "detail": "Review the saved Tavily authorization."}
+
+    @app.post("/official-portals")
+    async def official_portals(request: Request):
+        spec = await parse_request(request, DiscoveryRequest)
+        store = app.state.store
+        result = await asyncio.to_thread(store.read_discovery, spec.run_id)
+        urls = batch_urls(result.source_evaluations) if result and result.mode == "live" else ()
+        if not urls:
+            return {"opened": 0, "detail": "Run live discovery to prepare the official portal links."}
+        return await asyncio.to_thread(open_official_portals, store.directory, urls)
 
     @app.post("/discovery-run", response_model=SearchResult)
     async def discovery_run(request: Request):

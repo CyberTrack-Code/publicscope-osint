@@ -217,6 +217,8 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
 .empty h3 { font-size: 1.12rem; }
 .empty-mark { width: 38px; height: 38px; background: var(--pale); color: #13496e; display: grid; place-items: center; border-radius: 12px; }
 .coverage { margin-bottom: 16px; border-radius: 16px; }
+.coverage-launch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.coverage-launch p { flex-basis: 100%; margin: 0; }
 .coverage > summary, .fact-group > summary { display: flex; justify-content: space-between; gap: 9px; align-items: center; min-height: 43px; }
 .coverage > summary { padding: 10px 15px; flex-wrap: wrap; border-radius: inherit; }
 .coverage summary span { color: var(--muted); font-size: .84rem; }

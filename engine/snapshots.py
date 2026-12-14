@@ -90,6 +90,12 @@ class BootstrapArtifact:
     lifetime_days: int
 
 
+def faa_airmen_artifact(month: date):
+    return BootstrapArtifact(f"{FAA_AIRMEN_ROOT}CS{month:%m%Y}.zip", "faa-airmen-basic",
+                             (("faa-airmen:pilot", "PILOT_BASIC.csv"), ("faa-airmen:nonpilot", "NONPILOT_BASIC.csv")),
+                             FAA_AIRMEN_POLICY, 100_000_000, 7, 45)
+
+
 def bootstrap_artifacts(today: date):
     dbpr = tuple(BootstrapArtifact(DBPR_ROOT + name, "dbpr-license-v1", ((f"dbpr:{name}", None),),
                                    DBPR_POLICIES.get(name, DBPR_DOWNLOAD_POLICY),
@@ -98,16 +104,15 @@ def bootstrap_artifacts(today: date):
     return (*dbpr,
             BootstrapArtifact(FAA_AIRCRAFT_ZIP, "faa-aircraft-master", (("faa-aircraft:fl", "MASTER.txt"),),
                               FAA_AIRCRAFT_POLICY, 100_000_000, 3, 10),
-            BootstrapArtifact(f"{FAA_AIRMEN_ROOT}CS{today:%m%Y}.zip", "faa-airmen-basic",
-                              (("faa-airmen:pilot", "PILOT_BASIC.csv"), ("faa-airmen:nonpilot", "NONPILOT_BASIC.csv")),
-                              FAA_AIRMEN_POLICY, 100_000_000, 7, 45),
+            faa_airmen_artifact(today),
             BootstrapArtifact(FCC_AMATEUR_ZIP, "fcc-uls-amateur-en", (("fcc:amateur", "EN.dat"),),
                               FCC_DOWNLOAD_POLICY, 275_000_000, 7, 21))
 
 
 def bootstrap_artifact(url, today=None):
     today = today or now_utc().date()
-    return next((item for item in bootstrap_artifacts(today) if item.url == url), None)
+    previous_airmen = faa_airmen_artifact(today.replace(day=1) - timedelta(days=1))
+    return next((item for item in (*bootstrap_artifacts(today), previous_airmen) if item.url == url), None)
 
 
 def bootstrap_manifests(spec, page):

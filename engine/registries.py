@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from html import unescape
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from xml.etree import ElementTree
 
 from pydantic import ValidationError
@@ -837,7 +837,7 @@ DISCOVERY_SOURCES = {
                             "https://github.com/CyberTrack-Code/publicscope-osint/blob/main/PUBLICSCOPE_V6_MASTERPLAN.md"),
     "npi": ("CMS NPI Registry", LICENSES, CMS + "/search"),
     "sunbiz": ("Florida Sunbiz", CORPORATIONS, SUNBIZ + "/Inquiry/CorporationSearch/ByName"),
-    "faa-airmen": ("FAA Airmen", LICENSES, "https://aircraft.faa.gov/airmeninquiry/"),
+    "faa-airmen": ("FAA Airmen", LICENSES, "https://amsrvs.registry.faa.gov/airmeninquiry/"),
     "faa-aircraft": ("FAA Aircraft", LICENSES, "https://registry.faa.gov/aircraftinquiry/Search/NNumberInquiry"),
     "fcc": ("FCC ULS", LICENSES, "https://www.fcc.gov/wireless/universal-licensing-system"),
     "county-directory": ("Florida county property appraisers", PROPERTY,
@@ -893,7 +893,7 @@ SEARCH_LANES = (
                DISCOVERY_SOURCES["faa-airmen"][2]),
     SearchLane("faa-aircraft", "FAA Aircraft", DISCOVERY_SOURCES["faa-aircraft"][2],
                ("faa-aircraft",), ("FAA Aircraft",), "sync", "Florida registrants from the FAA releasable aircraft file.",
-               DISCOVERY_SOURCES["faa-aircraft"][2]),
+               "https://registry.faa.gov/aircraftinquiry/Search/NameInquiry"),
     SearchLane("fcc", "FCC ULS", DISCOVERY_SOURCES["fcc"][2],
                ("fcc",), ("FCC ULS",), "sync", "Florida licensee records from the FCC amateur radio archive.",
                "https://wireless2.fcc.gov/UlsSearch/searchLicense.jsp"),
@@ -907,7 +907,7 @@ SEARCH_LANES = (
                "https://www.floridabar.org/directories/find-mbr/"),
     SearchLane("mqa", "Florida Health MQA", "https://flhealthsource.gov/data-portal/",
                (), ("Florida Health MQA",), "publisher access", "The publisher's licensure download portal requires sign-in.",
-               "https://mqa-internet.doh.state.fl.us/MQASearchServices/"),
+               "https://mqa-internet.doh.state.fl.us/MQASearchServices/healthcareproviders/PractitionerProfileSearch"),
     SearchLane("fdacs", "Florida FDACS", "https://www.fdacs.gov/divisions-offices/licensing/statistical-reports",
                ("fdacs-security",), (), "source review", "The Chapter 493 bulk route needs permitted automated access and a reviewed schema.",
                DISCOVERY_SOURCES["fdacs-security"][2]),
@@ -930,6 +930,58 @@ SEARCH_LANES = (
                detail="Name indexes are checked by name. DEV Community and Gravatar use exact handles.",
                lookup=DISCOVERY_SOURCES["github"][2]),
 )
+
+
+def official_lookup(lane, query: SmartSearch, place: Place):
+    url = lane.lookup
+    if not url:
+        return ""
+    subject = query.person or " ".join(filter(None, (query.given, query.surname))) or query.keyword
+    if lane.key in {"gis", "dor"}:
+        if place.fips == "12099":
+            return "https://pbcpao.gov/AdvSearch/AdvanceSearch"
+        return COUNTY_PORTALS.get(place.fips, ("", url))[1]
+    if lane.key == "sunbiz" and subject:
+        owner = ", ".join(filter(None, (query.surname, query.given)))
+        params = {"InquiryType": "OfficerRegisteredAgentName" if owner else "EntityName", "SearchTerm": owner or subject}
+        return SUNBIZ + "/Inquiry/CorporationSearch/SearchResults?" + urlencode(params)
+    if lane.key == "bar" and (query.given or query.surname):
+        return url + "?" + urlencode({key: value for key, value in (
+            ("fName", query.given), ("lName", query.surname), ("cName", place.name)) if value})
+    if lane.key == "fdacs" and subject:
+        if query.given or query.surname:
+            return "https://licensing.fdacs.gov/access/individual.aspx"
+        return "https://licensing.fdacs.gov/access/agency.aspx"
+    if lane.key == "cms" and (query.given or query.surname or re.fullmatch(r"[0-9]{10}", query.keyword)):
+        params = {"version": "2.1", "limit": 12}
+        params.update({key: value for key, value in (
+            ("first_name", query.given), ("last_name", query.surname), ("city", place.name),
+            ("state", place.state), ("postal_code", place.zip_code)) if value})
+        if not (query.given or query.surname):
+            params = {"version": "2.1", "number": query.keyword}
+        return CMS + "/api/?" + urlencode(params)
+    if lane.key == "fec" and subject and query.fec_evaluation:
+        params = {"contributor_name": subject}
+        if place.state:
+            params["contributor_state"] = place.state
+        if place.name:
+            params["contributor_city"] = place.name
+        if place.zip_code:
+            params["contributor_zip"] = place.zip_code
+        return url + "?" + urlencode(params)
+    if lane.key == "court" and subject:
+        return COURTLISTENER + "/?" + urlencode({"type": "d", "q": "caseName:" + index_terms(subject)})
+    if lane.key == "sec" and subject:
+        return url + "?" + urlencode({"q": subject})
+    if lane.key == "profiles" and (query.handle or subject):
+        provider = query.handle_provider or "github"
+        if provider == "github":
+            params = {"type": "users", "q": query.handle or f'"{subject}" in:fullname'}
+            return "https://github.com/search?" + urlencode(params)
+        return DISCOVERY_SOURCES[provider][2]
+    if lane.key == "faa-aircraft" and re.fullmatch(r"N[0-9][A-Z0-9]{0,4}", query.keyword.upper()):
+        return DISCOVERY_SOURCES["faa-aircraft"][2]
+    return url
 
 
 def florida_county_directory():

@@ -77,6 +77,16 @@ export function officialProfessionLinks(name, city) {
   ];
 }
 
+export function officialPortalLinks(evaluations) {
+  const urls = new Map();
+  for (const row of evaluations) {
+    if (row.portal_in_batch && row.lookup_url && !urls.has(row.lookup_url)) {
+      urls.set(row.lookup_url, { provider: row.provider, url: row.lookup_url });
+    }
+  }
+  return [...urls.values()];
+}
+
 export function socialShortcuts(name, handle, city) {
   return socialLinks(handle, name, city).flatMap(row => {
     const url = row.byName || row.byHandle;

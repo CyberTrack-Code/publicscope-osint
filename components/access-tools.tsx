@@ -389,15 +389,29 @@ export function useTavilySearch() {
   const [access, setAccess] = useState<SearchReceipt>();
   const [selected, setSelected] = useState(true);
   const [revision, setRevision] = useState(0);
-  const [receipt, setReceipt] = useState<SearchReceipt>();
+  const [web, setReceipt] = useState<SearchReceipt>();
+  const [news, setNews] = useState<SearchReceipt>();
   const [pinnedUrls, setPinnedUrls] = useState<string[]>([]);
   const request = useRef<AbortController>(undefined);
+  const newsRequest = useRef<AbortController>(undefined);
+  const webAndNews = [...(web?.leads ?? []), ...(news?.leads ?? [])];
+  const receipt = web && news ? { ...web,
+    leads: [...new Map(webAndNews.map(lead => [lead.url, lead])).values()],
+    expires_at: [web.expires_at, news.expires_at].filter(Boolean).sort()[0],
+  } : web;
+  const expiresAt = receipt?.expires_at;
+
+  const abortRequests = useCallback(() => {
+    request.current?.abort();
+    newsRequest.current?.abort();
+  }, []);
 
   const clear = useCallback(() => {
-    request.current?.abort();
+    abortRequests();
     setReceipt(undefined);
+    setNews(undefined);
     setPinnedUrls([]);
-  }, []);
+  }, [abortRequests]);
 
   useEffect(() => {
     let controller: AbortController | undefined;
@@ -433,15 +447,15 @@ export function useTavilySearch() {
     window.addEventListener("pagehide", clear);
     return () => {
       window.removeEventListener("pagehide", clear);
-      request.current?.abort();
+      abortRequests();
     };
-  }, [clear]);
+  }, [abortRequests, clear]);
 
   useEffect(() => {
-    if (!receipt?.expires_at) return;
-    const timer = window.setTimeout(clear, Math.max(0, Date.parse(receipt.expires_at) - Date.now()));
+    if (!expiresAt) return;
+    const timer = window.setTimeout(clear, Math.max(0, Date.parse(expiresAt) - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [receipt, clear]);
+  }, [expiresAt, clear]);
 
   function refresh() {
     clear();
@@ -454,16 +468,21 @@ export function useTavilySearch() {
     setSelected(enabled);
   }
 
-  async function searchRun(runId: string, owner: string, epoch?: number) {
-    clear();
+  async function searchRun(runId: string, owner: string, epoch?: number, topic: "general" | "news" = "general") {
+    if (topic === "general") clear();
     const controller = new AbortController();
-    request.current = controller;
-    setReceipt({ status: "searching", detail: "Searching Tavily for web leads…" });
+    const destination = topic === "news" ? newsRequest : request;
+    destination.current = controller;
+    const update = topic === "news" ? setNews : setReceipt;
+    update({ status: "searching", detail: topic === "news" ? "Checking Tavily for news leads…" : "Searching Tavily for web leads…" });
     try {
-      const result = await post<SearchReceipt>("tavily-run", { run_id: runId, owner_epoch: epoch }, controller.signal, owner);
-      if (!controller.signal.aborted) setReceipt(result);
+      const result = await post<SearchReceipt>("tavily-run", { run_id: runId, owner_epoch: epoch, topic }, controller.signal, owner);
+      if (!controller.signal.aborted) {
+        update(result);
+        return result.status;
+      }
     } catch {
-      if (!controller.signal.aborted) setReceipt({ status: "unavailable", detail: "Tavily could not complete this web search." });
+      if (!controller.signal.aborted) update({ status: "unavailable", detail: "Tavily could not complete this search." });
     }
   }
 
@@ -505,7 +524,7 @@ export function useTavilySearch() {
 
   const ready = access?.status === "ready" && access.subject_search === true;
   const phoneReady = access?.status === "ready" && access.business_phone_search === true;
-  return { ready, phoneReady, enabled: ready && selected, access, receipt, pins, togglePin, clear, refresh, select, search, searchRun };
+  return { ready, phoneReady, enabled: ready && selected, access, receipt, news, pins, togglePin, clear, refresh, select, search, searchRun };
 }
 
 export function LicensedSearchSetup({ setup, onTavilyChange, terra, onTerraChange }: {

@@ -21,7 +21,7 @@ from engine.discovery import Discovery, Job, Replay
 from engine.main import create_app
 from engine import ai_strategist, main, model_provider
 from engine.models import ChromeEvidence, EvidenceField, Observation, Record, Source
-from engine.registries import batch
+from engine.registries import DiscoveryBatch, batch
 from engine.snapshots import DBPR_ROOT, bootstrap_artifacts
 from engine.transport import RegistryClient
 
@@ -67,6 +67,10 @@ def publisher_reply(request):
     terms = body.get("query")
     assert body.get("search_depth") == "basic" and not body.get("include_raw_content")
     assert terms in {"Florida Department of Business and Professional Regulation", "Browser Fixture Boynton Beach"}
+    if body.get("topic") == "news":
+        assert terms == "Browser Fixture Boynton Beach" and body.get("max_age_hours") == -1
+        return httpx.Response(200, json={"results": [{"url": "https://example.org/licensed-news",
+                                                      "title": "Licensed news fixture"}]})
     return httpx.Response(200, json={"results": [{"url": "https://example.org/licensed-fixture",
                                                   "title": "Licensed publisher fixture"}]})
 
@@ -120,7 +124,10 @@ def browser_fixture_jobs(self, run):
                 EvidenceField(section="properties", label="Owner on tax roll", value="Browser Fixture")))
         return batch([Observation(record, "parcel situs", 1, record.key, parcel_point=(26.525, -80.070))])
 
-    return [Job("palm-beach-parcel", seed)]
+    async def news_outage():
+        return DiscoveryBatch(status="unavailable", detail="GDELT fixture timed out.")
+
+    return [Job("palm-beach-parcel", seed), Job("gdelt", news_outage)]
 
 
 async def browser_fixture_context(self, run, candidates):
@@ -186,6 +193,7 @@ async def serve():
 
 if __name__ == "__main__":
     main.WindowsCredentials = ReplayVault
+    main.open_official_portals = lambda _directory, urls: {"opened": len(urls)}
     main.Bootstrap = partial(main.Bootstrap, artifacts=lambda today: [
         spec for spec in bootstrap_artifacts(today) if spec.url == DBPR_ROOT + "lic48auc.csv"])
     main.RegistryClient = lambda quota: RegistryClient(quota=quota, transport=httpx.MockTransport(publisher_reply))

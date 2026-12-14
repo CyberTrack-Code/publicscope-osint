@@ -75,7 +75,9 @@ test("Tavily upgrades organization approval in place and dispatches automaticall
     await live.getByRole("button", { name: "Start live discovery" }).click();
     const tavily = page.getByRole("region", { name: "Tavily live web leads" });
     await expect(tavily.getByRole("link", { name: "Licensed publisher fixture" })).toBeVisible();
-    await tavily.getByRole("button", { name: "Pin to Evidence Board" }).click();
+    await expect(tavily.getByRole("link", { name: "Licensed news fixture" })).toBeVisible();
+    await tavily.getByRole("listitem").filter({ hasText: "Licensed publisher fixture" })
+      .getByRole("button", { name: "Pin to Evidence Board" }).click();
     await expect(page.getByRole("region", { name: "Evidence Board web leads" })).toContainText("Licensed publisher fixture");
     await expect(page.getByRole("article").first()).toBeVisible();
   } finally {

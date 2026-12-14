@@ -380,6 +380,7 @@ class Coverage(BaseModel):
 
 class SourceEvaluation(Coverage):
     lookup_url: str | None = None
+    portal_in_batch: bool = False
     receipts: list[Coverage] = Field(default_factory=list)
 
     @field_validator("lookup_url")

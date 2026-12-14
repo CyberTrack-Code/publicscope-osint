@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ContextRecords, DossierTools, LiveRecordSources, PublicTopicLinks } from "./dossier-tools";
 import { ChromeEvidenceList } from "./chrome-evidence";
 import { Briefing, CasePanels } from "./evidence-board";
-import { indexShortcuts, publicPhoneDigits } from "./social-links.mjs";
+import { indexShortcuts, officialPortalLinks, publicPhoneDigits } from "./social-links.mjs";
 import { formatQueryField } from "./query-format.mjs";
 import { readSearchStream } from "./search-stream.mjs";
 import { combineEvaluations, isActiveSource, supplementalCoverage, wasSearched } from "./source-coverage.mjs";
@@ -315,7 +315,26 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
   </article>;
 }
 
-function CoveragePanel({ rows, evaluations, offline }: { rows: Coverage[]; evaluations: Coverage[]; offline: boolean }) {
+function CoveragePanel({ rows, evaluations, offline, runId, openSetup }: {
+  rows: Coverage[]; evaluations: Coverage[]; offline: boolean; runId: string; openSetup: () => void;
+}) {
+  const [opening, setOpening] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const portals = officialPortalLinks(evaluations);
+  async function openPortals() {
+    setOpening(true);
+    setFeedback("");
+    try {
+      const response = await post("official-portals", { run_id: runId });
+      if (!response.ok) throw new Error(await requestError(response));
+      const outcome = await response.json() as { opened: number; detail?: string };
+      setFeedback(outcome.detail || `Opened ${outcome.opened} official portals in Chrome.`);
+    } catch {
+      setFeedback("Chrome could not open the batch. Individual portal links are available in Coverage & Direct Lookup.");
+    } finally {
+      setOpening(false);
+    }
+  }
   const sources = evaluations.length ? evaluations : rows;
   const available = sources.filter(wasSearched).length;
   const active = sources.filter(isActiveSource).length;
@@ -323,7 +342,7 @@ function CoveragePanel({ rows, evaluations, offline }: { rows: Coverage[]; evalu
   const labels: Record<Coverage["status"], string> = {
     ok: "Live hits", cached: "From cache", fixture: "Offline fixture", empty: "No matches",
     manual: "Direct lookup", blocked: "Publisher access blocked", unavailable: "Publisher unavailable", skipped: "Query scope",
-    "rate-limited": "Publisher asked us to wait", capped: "Bounded coverage", "policy disabled": "Setup or approval required", "terms unreviewed": "Publisher terms need review",
+    "rate-limited": "Publisher asked us to wait", capped: "Bounded coverage", "policy disabled": "Authorization inactive", "terms unreviewed": "Publisher terms need review",
   };
   function explanation(row: Coverage) {
     if (row.status === "blocked" && /robots|automated|challenge/i.test(row.detail))
@@ -337,17 +356,29 @@ function CoveragePanel({ rows, evaluations, offline }: { rows: Coverage[]; evalu
     return row.detail;
   }
   const supplemental: Coverage[] = supplementalCoverage(rows, evaluations);
-  return <details className="coverage surface">
-    <summary><strong>Source coverage</strong><span>{offline ? `${replayed} replayed · ${available} searched` :
+  return <div>
+    {!offline && portals.length > 0 && <div className="coverage-launch">
+      <button className="button primary" type="button" disabled={opening} onClick={() => void openPortals()}>
+        Open All Official Portals in Chrome
+      </button>
+      <span>{portals.length} portals</span>
+      {feedback && <p role="status">{feedback}</p>}
+    </div>}
+    <details className="coverage surface">
+    <summary><strong>{offline ? "Source coverage" : "Coverage & Direct Lookup"}</strong><span>{offline ? `${replayed} replayed · ${available} searched` :
       evaluations.length ? `${active} of ${sources.length} source groups evaluated & active` :
         `${available} of ${sources.length} searched`}</span></summary>
     {!!evaluations.length && <section className="coverage-evaluations" aria-label="Registered source evaluations">
       <h3>{evaluations.length} source groups evaluated</h3>
       <dl>{evaluations.map(row => <div key={row.provider}>
         <dt>{row.provider}</dt><dd>
-          <strong className={`coverage-badge coverage-${row.status.replaceAll(" ", "-")}`}>{labels[row.status]}</strong>
+          <strong className={`coverage-badge coverage-${row.portal_in_batch && !wasSearched(row) ? "manual" : row.status.replaceAll(" ", "-")}`}>
+            {row.portal_in_batch && !wasSearched(row) ? "Ready · 1-Click Portal" : labels[row.status]}
+          </strong>
           <span>{row.detail}</span>
           {row.lookup_url && sourceLink(row.lookup_url, "Open official lookup")}
+          {!offline && row.provider === "Tavily" && row.status === "policy disabled" &&
+            <button type="button" className="button subtle" onClick={openSetup}>Open Tavily settings</button>}
           {row.receipts?.some(receipt => receipt.url !== row.lookup_url) && <details className="source-receipts">
             <summary>Publisher and snapshot details</summary>
             <ul>{row.receipts.filter(receipt => receipt.url !== row.lookup_url).map(receipt =>
@@ -369,7 +400,7 @@ function CoveragePanel({ rows, evaluations, offline }: { rows: Coverage[]; evalu
           sourceLink(row.provider === "CMS NPI Registry" ? "https://npiregistry.cms.hhs.gov/search" : row.url, "Open official lookup")}
       </div>
     </li>)}</ul>
-  </details>;
+  </details></div>;
 }
 
 function narrows(candidate: Candidate, choice: SteeringChoice) {
@@ -636,6 +667,7 @@ export default function Workstation() {
     try {
       let cursor = 0;
       let terminal = false;
+      let webSearch: Promise<string | undefined> | undefined;
       function onEvent(event: string, data: unknown, sequence?: number) {
         if (resettingRun.current === prepared.id) return;
         if (sequence !== undefined && sequence <= cursor && event !== "snapshot") return;
@@ -657,6 +689,16 @@ export default function Workstation() {
           const snapshot = data as SearchResult;
           setResult(snapshot);
           setLeads(snapshot.leads ?? []);
+          const gdelt = snapshot.source_evaluations?.find(row => row.provider === "GDELT news");
+          if (!snapshot.partial && gdelt && !wasSearched(gdelt)
+              && ["blocked", "unavailable", "rate-limited", "capped"].includes(gdelt.status)) {
+            void webSearch?.then(status => {
+              if (prepared.owner_token && tavilyRun.current === prepared.id && (status === "ok" || status === "empty")) {
+                tavilyRun.current = "";
+                return tavily.searchRun(prepared.id, prepared.owner_token, prepared.owner_epoch, "news");
+              }
+            });
+          }
         }
         else if (event === "error") { terminal = true; throw new Error((data as { detail: string }).detail); }
       }
@@ -681,9 +723,8 @@ export default function Workstation() {
           break;
         }
         if (!response.ok) throw new Error(await requestError(response));
-        if (tavilyRun.current === prepared.id && prepared.owner_token) {
-          tavilyRun.current = "";
-          void tavily.searchRun(prepared.id, prepared.owner_token, prepared.owner_epoch);
+        if (tavilyRun.current === prepared.id && prepared.owner_token && !webSearch) {
+          webSearch = tavily.searchRun(prepared.id, prepared.owner_token, prepared.owner_epoch);
         }
         try {
           await readSearchStream(response, onEvent);
@@ -1210,7 +1251,7 @@ export default function Workstation() {
         {plan.recipients.some(item => /property|parcel/i.test(item.provider)) &&
           <p>Parcel maps with published geometry may load Esri satellite tiles. Google Earth opens from the parcel panel.</p>}
         {!!tavilyQueries.length && <p><strong>Tavily receives</strong> {tavilyQueries.map(query =>
-          <code key={query}>{query}</code>)}</p>}
+          <code key={query}>{query}</code>)}. If GDELT is unavailable, Tavily can check the same terms for news.</p>}
         <p>If an official live parcel supplies a map point, its explorer loads Esri imagery for that area.</p>
         {plan.preview_bounds && <p>Up to {plan.preview_bounds.hops} hops and {plan.preview_bounds.requests} requests.
           Follow-up hops can use up to {plan.preview_bounds.pivots_per_followup} cited pivots each.</p>}
@@ -1250,6 +1291,8 @@ export default function Workstation() {
           </div>
           <p role="status">{tavily.receipt.status === "empty" ? "Tavily returned no web leads for this query." :
             tavily.receipt.detail || tavily.receipt.status}</p>
+          {tavily.news && <p role="status">{tavily.news.status === "ok" ? "Tavily news fallback returned leads." :
+            tavily.news.status === "empty" ? "Tavily news fallback returned no leads." : tavily.news.detail}</p>}
           <WebIndexLeads leads={tavily.receipt.leads || []} expanded pins={tavily.pins} onPin={tavily.togglePin}
             onSynthesize={setSynthesisLead} />
           {synthesisLead && <div className="access-actions">
@@ -1379,7 +1422,8 @@ export default function Workstation() {
             "Ranked by match confidence. Scores are heuristic estimates." : "No candidates in the records searched. Check source coverage or try a more specific search."}</p>
           {result.analyst && <p className="results-note">Analyst used {analystLabels[result.analyst.used]}
             {result.analyst.fallback && " · " + analystLabels[result.analyst.requested] + " unavailable for this run"}.</p>}
-          <CoveragePanel rows={result.coverage} offline={result.mode === "offline"}
+          <CoveragePanel key={result.id} runId={result.id} rows={result.coverage} offline={result.mode === "offline"}
+            openSetup={() => document.getElementById("connect-provider")?.click()}
             evaluations={combineEvaluations(result.source_evaluations ?? [], phoneResult ? undefined : tavily.receipt)} />
           {!!result.local_matches?.length && <details className="surface discovery-panel">
             <summary>Local official snapshot matches ({result.local_matches.length})</summary>

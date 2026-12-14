@@ -204,7 +204,7 @@ class LicensedSearch:
         async with self.lock:
             return await self._operate(spec)
 
-    async def automatic_subject(self, terms, run_permit):
+    async def automatic_subject(self, terms, run_permit, *, topic="general"):
         async with self.lock:
             provider = "tavily"
             config = self.credentials.read(provider) or {}
@@ -220,7 +220,7 @@ class LicensedSearch:
             def permit():
                 return run_permit() and datetime.now(timezone.utc) < approval.valid_until(provider)
 
-            return await self._send(provider, key, config, approval, terms, permit)
+            return await self._send(provider, key, config, approval, terms, permit, topic=topic)
 
     @staticmethod
     def tested(config, key, origin):
@@ -322,7 +322,7 @@ class LicensedSearch:
 
         return await self._send(provider, key, config, approval, terms, permit, phone=phone, control=control, origin=origin)
 
-    async def _send(self, provider, key, config, approval, terms, permit, *, phone="", control=False, origin=None):
+    async def _send(self, provider, key, config, approval, terms, permit, *, phone="", control=False, origin=None, topic="general"):
         queries = terms if isinstance(terms, list) else [terms]
         reserved = False
 
@@ -349,7 +349,7 @@ class LicensedSearch:
                         leads.setdefault(lead.url, lead)
                     completed += 1
                 return {"status": "ok" if leads else "empty", "leads": list(leads.values()), "expires_at": until.isoformat()}
-            scope = {"include_domains": sorted(PHONE_PUBLISHERS)} if phone else {}
+            scope = {"include_domains": sorted(PHONE_PUBLISHERS)} if phone else {"topic": "news"} if topic == "news" else {}
             page = await self.client.licensed_search(provider, terms, key, permit, reserve, **scope)
             data = page.json()
             phones = {}

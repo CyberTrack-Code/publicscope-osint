@@ -492,16 +492,17 @@ for (const [width, height] of [[1440, 900], [320, 800]]) {
     const headers = { Origin: "http://127.0.0.1:4319" };
     const lead = { title: "Public mention for the browser replay", url: "https://example.org/browser-replay",
       source: { provider: "Tavily", url: "https://api.tavily.com/search", retrieved_at: "2026-12-08T00:00:00Z" } };
-    let dispatches = 0;
+    const topics: string[] = [];
     await page.route("**/api/licensed-provider", route => {
       const body = route.request().postDataJSON();
       expect(body).toEqual({ provider: "tavily", operation: "status" });
       return route.fulfill({ json: { status: "ready", subject_search: true } });
     });
     await page.route("**/api/tavily-run", route => {
-      expect(route.request().postDataJSON()).toMatchObject({ run_id: expect.stringMatching(/^[a-f0-9]{32}$/) });
-      dispatches += 1;
-      return route.fulfill({ json: { status: "ok", leads: [lead] } });
+      const body = route.request().postDataJSON();
+      expect(body).toMatchObject({ run_id: expect.stringMatching(/^[a-f0-9]{32}$/) });
+      topics.push(body.topic);
+      return route.fulfill({ json: body.topic === "news" ? { status: "empty" } : { status: "ok", leads: [lead] } });
     });
 
     await page.goto("/");
@@ -516,7 +517,7 @@ for (const [width, height] of [[1440, 900], [320, 800]]) {
     await page.getByRole("button", { name: "Preview live search" }).click();
     const preview = page.getByRole("region", { name: "Live query preview" });
     await expect(preview.getByText("Browser Fixture Boynton Beach", { exact: true })).toBeVisible();
-    expect(dispatches).toBe(0);
+    expect(topics).toEqual([]);
     await preview.getByRole("button", { name: /Start|Run/ }).click();
     await expect(page.locator(".search-skeleton")).toBeVisible();
     const card = page.locator("article.candidate").first();
@@ -539,8 +540,14 @@ for (const [width, height] of [[1440, 900], [320, 800]]) {
     await tavily.getByRole("button", { name: "Pin to Evidence Board" }).click();
     await expect(tavily.getByRole("status").filter({ hasText: "Pinned" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Evidence Board web leads" }).getByRole("link", { name: lead.title })).toBeVisible();
-    expect(dispatches).toBe(1);
-    await page.getByText("Source coverage", { exact: true }).click();
+    await expect.poll(() => topics).toEqual(["general", "news"]);
+    const launch = page.getByRole("button", { name: "Open All Official Portals in Chrome" });
+    await expect(launch).toBeVisible();
+    await spacing(page, ".coverage-launch", "button,span");
+    expect(await controlContrast(launch)).toBeGreaterThanOrEqual(7);
+    await launch.click();
+    await expect(page.locator(".coverage-launch").getByRole("status")).toHaveText(/Opened (?:[7-9]|1[0-7]) official portals in Chrome/);
+    await page.getByText("Coverage & Direct Lookup", { exact: true }).click();
     const evaluations = page.getByRole("region", { name: "Registered source evaluations" });
     await expect(evaluations.getByRole("heading")).toHaveText("17 source groups evaluated");
     await expect(evaluations.locator("dt")).toHaveCount(17);
@@ -548,6 +555,8 @@ for (const [width, height] of [[1440, 900], [320, 800]]) {
     await expect(page.locator(".coverage > summary")).toContainText("17 of 17 source groups evaluated & active");
     await expect(evaluations.getByText("Florida DBPR (All 14 Regions + Trades)", { exact: true })).toHaveCount(1);
     await expect(evaluations.getByText(/Lookup did not finish/)).toHaveCount(0);
+    await expect(evaluations.getByText("Ready · 1-Click Portal", { exact: true }).first()).toBeVisible();
+    await expect(evaluations.getByText(/Outside this search|Setup or approval required|Automated access blocked/)).toHaveCount(0);
     await card.getByRole("tab", { name: "Evidence Board" }).click();
     await expect(card.getByRole("list", { name: "Pinned evidence" })).toBeVisible();
     await card.getByRole("button", { name: "Copy summary", exact: true }).click();
@@ -795,7 +804,7 @@ test("blocked APIs and official portal links are distinct from an empty live res
   await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();
   await page.getByRole("button", { name: "Preview live search" }).click();
   await page.getByRole("button", { name: "Start live discovery" }).click();
-  await page.getByText("Source coverage", { exact: true }).click();
+  await page.getByText("Coverage & Direct Lookup", { exact: true }).click();
   const rows = page.locator(".coverage li");
   await expect(rows.filter({ hasText: "Florida Sunbiz" })).toContainText("Direct lookup");
   await expect(rows.filter({ hasText: "Federal Election Commission" })).toContainText("Publisher access blocked");
