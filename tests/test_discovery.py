@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from engine.discovery import CAPS, Discovery, Job, Run, RunBusy
 from engine.geography import DATA, LocalityError, locality
 from engine.main import DISCOVERY_FIXTURE, create_app
-from engine.models import SparseSearch
-from engine.registries import DiscoveryBatch, sparse_brave, sparse_fec, sparse_parcels
+from engine.models import SmartSearch, SparseSearch
+from engine.registries import DiscoveryBatch, SEARCH_LANES, live_news, smart_fec, sparse_brave, sparse_fec, sparse_parcels
 from engine.resolve import identity_pair, paired_components
 from engine.storage import Storage
 from engine.transport import DISPATCH, RegistryClient, UpstreamCapped, UpstreamError, UpstreamRateLimited, public_address
@@ -354,6 +354,65 @@ def test_fec_street_absent_and_derived_egress_off(tmp_path, monkeypatch):
         await client.close()
 
     asyncio.run(exercise())
+
+
+def test_one_run_evaluates_17_groups_and_preserves_distinct_outcomes(tmp_path, monkeypatch):
+    discovery = engine(tmp_path)
+
+    def jobs(_):
+        async def ok():
+            return DiscoveryBatch()
+        async def blocked():
+            return DiscoveryBatch(status="blocked", detail="Publisher robots denial.")
+        return [Job("npi", ok), Job("fec", blocked)]
+
+    monkeypatch.setattr(discovery, "_smart_jobs", jobs)
+
+    async def exercise():
+        plan = discovery.prepare(SmartSearch(first_name="Bob", city="Boca Raton", mode="live",
+                                             confirm_public_research=True, fec_evaluation=True))
+        result = await discovery.run(plan["id"])
+        receipts = {row.provider: row for row in result.source_evaluations}
+        assert len(receipts) == len(SEARCH_LANES) == 17
+        assert receipts["CMS NPI / NPPES"].status == "empty"
+        assert receipts["OpenFEC"].status == "blocked"
+        assert receipts["The Florida Bar"].status == "policy disabled"
+        assert receipts["FAA Aircraft"].status == "unavailable"
+        assert discovery.store.read_discovery(result.id).source_evaluations == result.source_evaluations
+
+    asyncio.run(exercise())
+
+
+def test_fec_confirmation_and_gdelt_retry_keep_policy_and_spacing(monkeypatch):
+    monkeypatch.delenv("PUBLICSCOPE_FEC_EVALUATION", raising=False)
+    query = SmartSearch(full_name="Ariadne Syncsample", city="Boca Raton", state="FL", mode="live")
+    paths = []
+    delays = []
+    clock = [time.time()]
+
+    async def sleep(seconds):
+        delays.append(seconds)
+        clock[0] += seconds
+
+    def upstream(request):
+        paths.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /api/")
+        return httpx.Response(503) if paths.count(request.url.path) == 1 else httpx.Response(200, json={"articles": []})
+
+    async def exercise():
+        assert (await smart_fec(None, query, locality(query))).status == "policy disabled"
+        client = RegistryClient(transport=httpx.MockTransport(upstream), steady=lambda: clock[0],
+                                wall=lambda: clock[0], sleep=sleep)
+        try:
+            receipt = await live_news(client, query.full_name, query.city)
+            assert receipt.status == "empty"
+        finally:
+            await client.close()
+
+    asyncio.run(exercise())
+    assert paths == ["/robots.txt", "/api/v2/doc/doc", "/api/v2/doc/doc"]
+    assert any(delay >= 5 for delay in delays)
 
 
 def test_brave_opt_in_has_transient_attributed_leads_only(monkeypatch):

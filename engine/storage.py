@@ -329,11 +329,14 @@ class Storage:
                 (expression,)).fetchall()
         return [{"entity_id": entity, "fact": Fact.model_validate_json(payload)} for entity, payload in rows]
 
-    def import_snapshot(self, manifest, values):
+    def import_snapshot(self, manifest, values, *, automatic_policy=""):
         receipt = manifest.model_dump(mode="json", exclude={"public_distribution_confirmed"})
         receipt.update(provenance="operator_attested_artifact", imported_at=timestamp(), publisher=manifest.publisher,
                        retrieved_at=manifest.retrieved_at.astimezone(timezone.utc).isoformat(),
                        expires_at=manifest.expires_at.astimezone(timezone.utc).isoformat())
+        if automatic_policy:
+            receipt.update(provenance="automatic_public_artifact", authorization_url=automatic_policy,
+                           integrity="SHA-256 computed on download and verified on read")
         publication = manifest.publication.isoformat()
         family = manifest.family
         scope = manifest.unit
@@ -353,14 +356,16 @@ class Storage:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute("SELECT publication,sha256 FROM snapshot_watermark WHERE unit=?", (scope,)).fetchone()
             if previous and previous[0] >= publication:
-                if previous == (publication, manifest.sha256) and db.execute(
+                same = previous == (publication, manifest.sha256)
+                if same and db.execute(
                     "SELECT 1 FROM official_snapshot WHERE unit=? AND expires>?", (unit, datetime.now(timezone.utc).timestamp()),
                 ).fetchone():
                     for row in values:
                         remember(row)
                     self._activate_street_index(unit, manifest, street_rows, street_index)
                     return {"unit": unit, "status": "already active"}
-                raise ValueError("Publication is not newer than the watermark.")
+                if not (same and automatic_policy):
+                    raise ValueError("Publication is not newer than the watermark.")
             if delta and previous and manifest.previous_sha256 != previous[1]:
                 raise ValueError("Daily publication continuity is unverified. Replay the missing artifact or refresh the baseline.")
             if family == "nppes" and delta:
@@ -441,6 +446,12 @@ class Storage:
             db.execute("INSERT OR REPLACE INTO snapshot_watermark VALUES(?,?,?)", (scope, publication, manifest.sha256))
         self._activate_street_index(unit, manifest, street_rows, street_index)
         return {"unit": unit, "status": "active", "records": count, "source": receipt}
+
+    def bootstrap_inventory(self):
+        with self.connect() as db:
+            metadata = db.execute("SELECT unit,expires,receipt FROM official_snapshot ORDER BY unit").fetchall()
+            revoked = {scope for scope, in db.execute("SELECT scope FROM official_revocation WHERE publisher_id=''")}
+        return {unit: (expires, json.loads(receipt)) for unit, expires, receipt in metadata}, revoked
 
     def _activate_street_index(self, unit, manifest, street_rows, street_index):
         with self._street_lock:
@@ -634,7 +645,7 @@ class Storage:
                     "truncated": False, "roles": [self._snapshot_row(row) for row in rows]}
 
     def revoke_snapshot(self, unit, identifier=None):
-        if not re.fullmatch(r"(?:dbpr|sunbiz|dor|irs|nppes|mqa|bar|dfs|ofr|education)(?::[A-Za-z0-9_:.-]{1,60})?", unit) or identifier and not ID.fullmatch(identifier.upper()):
+        if not re.fullmatch(r"(?:dbpr|sunbiz|dor|irs|nppes|mqa|bar|dfs|ofr|education|faa-airmen|faa-aircraft|fcc)(?::[A-Za-z0-9_:.-]{1,60})?", unit) or identifier and not ID.fullmatch(identifier.upper()):
             raise ValueError("Invalid snapshot scope or publisher ID.")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")

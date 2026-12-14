@@ -4,10 +4,27 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { declaredGates, lastAuthorizedRound, lifetimeCap, packet, qualificationOf, releaseRoundPlan, roundPlan,
   scoreOf, v6Council, v6Packet, v6QualificationOf, v6RoundPlan, v122Council, v122Request, v122Round,
-  v12ImplementationVerdict } from "../scripts/council-policy.mjs";
+  v12ImplementationVerdict, v133Council, v133Request, v133Round, v133Verdict } from "../scripts/council-policy.mjs";
 import { discoveryVectors, handleVariants, hubTargets, indexShortcuts, publicTags, socialLinks, socialPlatforms } from "../components/social-links.mjs";
 import { formatQueryField, titleCaseQuery } from "../components/query-format.mjs";
 import { readSearchStream } from "../components/search-stream.mjs";
+
+test("V13.3 council admits four bounded independent reviews in order", () => {
+  const constitution = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
+  const rounds = [103, 104, 105, 106];
+  assert.deepEqual(rounds.map(round => v133Round(round).alias), ["opus", "grok", "neon", "deepseek"]);
+  for (const invalid of [102, 104.5, 107]) assert.throws(() => v133Round(invalid), RangeError);
+  for (const round of rounds) {
+    const encoded = v133Request(round, v133Council.commit, constitution);
+    const body = JSON.parse(encoded);
+    assert.ok(Buffer.byteLength(encoded) < 10_000);
+    assert.equal(body.max_tokens, 4200);
+    assert.deepEqual(body.reasoning, { effort: round === 106 ? "none" : "low" });
+    assert.match(body.messages[0].content, /Mandatory blockers: <none or list>\nScore: <X.X> \/ 10/);
+  }
+  assert.deepEqual(v133Verdict("Audit.\nMandatory blockers: Stale response\nScore: 8.1 / 10"),
+    { score: "8.1", blockers: "Stale response" });
+});
 
 test("V12.2 council has exactly four new slots and uses the catalog-supported Neon effort", () => {
   const constitution = readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8");
@@ -168,15 +185,16 @@ test("query formatting and public hashtags preserve local input boundaries", () 
   assert.equal(city.searchParams.get("q"), "Taylor Example Boynton Beach");
 });
 
-test("Windows launcher clears secrets and opens Chrome before setup and readiness checks", () => {
+test("Windows launcher clears secrets and opens Chrome after the paired release is ready", () => {
   const script = readFileSync(new URL("../launch-publicscope.ps1", import.meta.url), "utf8");
   assert.match(script, /Get-Command -Name chrome\.exe, chrome -CommandType Application/);
   assert.match(script, /Google\\Chrome\\Application\\chrome\.exe/);
   assert.match(script, /Start-Process \$Url/);
   assert.match(script, /\$workstationUrl = 'http:\/\/127\.0\.0\.1:4319\/'/);
   assert.match(script, /SetEnvironmentVariable\('PUBLICSCOPE_WORKER_TOKEN', \$null, 'Process'\)[\s\S]*?Open-PublicScopeBrowser \$workstationUrl/);
-  assert.match(script, /SetEnvironmentVariable\('TAVILY_API_KEY', \$null, 'Process'\)[\s\S]*?Open-PublicScopeBrowser \$workstationUrl/);
-  assert.match(script, /Open-PublicScopeBrowser \$workstationUrl\s*\}\s*Write-Host 'Starting[\s\S]*?Invoke-Required \$npm[\s\S]*?Wait-PublicScope \$engineProcess/);
+  assert.match(script, /\$modelSettings = @\([^\r\n]*'TAVILY_API_KEY'/);
+  assert.match(script, /Get-SourceFingerprint[\s\S]*?\$buildStamp[\s\S]*?Invoke-Required \$npm @\('run', 'build'\)/);
+  assert.match(script, /Wait-PublicScope \$uiProcess \$launcherHealth[\s\S]*?Open-PublicScopeBrowser \$workstationUrl/);
 });
 
 test("Windows launcher passes User OpenAI settings only to the worker without printing them", {
@@ -186,7 +204,7 @@ test("Windows launcher passes User OpenAI settings only to the worker without pr
   const worker = script.match(/ {4}try \{\r?\n(?= {8}foreach \(\$setting in \$modelSettings\))[\s\S]*?(?= {4}\$uiProcess = Start-Process)/)?.[0];
   assert.ok(worker);
   let simulatedWorker = worker;
-  for (const setting of ["OPENAI_API_KEY", "PUBLICSCOPE_OPENAI_MODEL"]) {
+  for (const setting of ["OPENAI_API_KEY", "PUBLICSCOPE_OPENAI_MODEL", "TAVILY_API_KEY"]) {
     const userLookup = `[System.Environment]::GetEnvironmentVariable('${setting}', 'User')`;
     assert.ok(worker.includes(userLookup));
     simulatedWorker = simulatedWorker.replace(userLookup, `$userSettings['${setting}']`);
@@ -194,19 +212,21 @@ test("Windows launcher passes User OpenAI settings only to the worker without pr
   const harness = `
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $modelSettings = @('OPENAI_API_KEY', 'PUBLICSCOPE_OPENAI_MODEL', 'OPENROUTER_API_KEY')
+    $modelSettings = @('OPENAI_API_KEY', 'PUBLICSCOPE_OPENAI_MODEL', 'OPENROUTER_API_KEY', 'TAVILY_API_KEY')
     $root = $runtimeDir = (Get-Location).Path
     $python = 'test-worker.exe'
     function Start-Process {
       param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle, [switch]$PassThru,
         $RedirectStandardOutput, $RedirectStandardError)
-      if ($env:OPENAI_API_KEY -ne $expectedKey -or $env:PUBLICSCOPE_OPENAI_MODEL -ne $expectedModel) {
-        throw 'Unexpected OpenAI environment at worker start.'
+      if ($env:OPENAI_API_KEY -ne $expectedKey -or $env:PUBLICSCOPE_OPENAI_MODEL -ne $expectedModel -or
+          $env:TAVILY_API_KEY -ne $expectedTavily) {
+        throw 'Unexpected provider environment at worker start.'
       }
       if ($ArgumentList -match 'fixture-secret') { throw 'Worker arguments contain a key.' }
       return 'worker-started'
     }
-    $userSettings = @{OPENAI_API_KEY = 'user-fixture-secret'; PUBLICSCOPE_OPENAI_MODEL = 'user-fixture-model'}
+    $userSettings = @{OPENAI_API_KEY = 'user-fixture-secret'; PUBLICSCOPE_OPENAI_MODEL = 'user-fixture-model';
+        TAVILY_API_KEY = 'tavily-fixture-secret'}
     $worker = {
       ${simulatedWorker}
       if ($engineProcess -ne 'worker-started') { throw 'Worker did not start.' }
@@ -217,11 +237,14 @@ test("Windows launcher passes User OpenAI settings only to the worker without pr
     $priorModelSettings = @{}
     $expectedKey = 'user-fixture-secret'
     $expectedModel = 'user-fixture-model'
+    $expectedTavily = 'tavily-fixture-secret'
     & $worker
     $userSettings.Remove('PUBLICSCOPE_OPENAI_MODEL')
     $expectedModel = 'gpt-6.1-terra'
     & $worker
-    $priorModelSettings = @{OPENAI_API_KEY = 'process-fixture-secret'; PUBLICSCOPE_OPENAI_MODEL = 'process-fixture-model'}
+    $priorModelSettings = @{OPENAI_API_KEY = 'process-fixture-secret'; PUBLICSCOPE_OPENAI_MODEL = 'process-fixture-model';
+        TAVILY_API_KEY = 'tavily-process-fixture-secret'}
+    $expectedTavily = 'tavily-process-fixture-secret'
     $expectedKey = 'process-fixture-secret'
     $expectedModel = 'process-fixture-model'
     & $worker

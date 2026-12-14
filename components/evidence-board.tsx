@@ -47,6 +47,7 @@ export function Briefing({ briefing, inspect, follow, leads, chromePins }: {
   }
   return <section className="surface discovery-panel briefing" aria-labelledby="briefing-title">
     <h2 id="briefing-title">AI Executive Intelligence Briefing</h2>
+    {briefing.model_id && <p className="candidate-note">Advisory model {briefing.model_id}</p>}
     {briefing.lines.length ? <ul className="briefing-lines">{briefing.lines.slice(0, 6).map(line)}</ul> :
       <p>No cited records are available for this briefing.</p>}
     {briefing.lines.length > 6 && <details>
@@ -130,7 +131,9 @@ export function EvidenceBoard({ candidate, inspect, captureOwner }: { candidate:
       method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
       body: JSON.stringify({ entity_id: candidate.id }),
     }).then(async response => {
-      if (response.ok && !controller.signal.aborted) setPhoto(await response.json() as PhotoReceipt);
+      if (response.status !== 200) return;
+      const receipt = await response.json() as PhotoReceipt;
+      if (!controller.signal.aborted) setPhoto(receipt);
     }).catch(() => undefined);
     return () => controller.abort();
   }, [candidate.id]);

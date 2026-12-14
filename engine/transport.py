@@ -37,6 +37,7 @@ HOSTS = frozenset({
     "api.search.brave.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov", "maps.pinellas.gov",
     "gis.pbcgov.org", "api.gdeltproject.org", "gisdextweb1.hillsboroughcounty.org", "maps5.vcgov.org",
     "gismapserver.leegov.com", "api.tavily.com", "google.serper.dev", "projects.propublica.org", "apps.irs.gov",
+    "registry.faa.gov", "data.fcc.gov",
 })
 ROUTES = {
     "www.sec.gov": r"/(?:files/company_tickers\.json|Archives/edgar/cik-lookup-data\.txt|Archives/edgar/data/[0-9]+/[0-9]{18}/[A-Za-z0-9_.-]+\.xml)",
@@ -55,6 +56,8 @@ ROUTES = {
     "www2.myfloridalicense.com": r"/sto/file_download/extracts/[A-Za-z0-9_]{1,80}\.csv",
     "projects.propublica.org": r"/nonprofits/api/v2/(?:search\.json|organizations/[0-9]{9}\.json)",
     "apps.irs.gov": r"/pub/epostcard/990/xml/[0-9]{4}/[0-9]{18}_public\.xml",
+    "registry.faa.gov": r"/database/(?:ReleasableAircraft|CS(?:0[1-9]|1[0-2])20[0-9]{2})\.zip",
+    "data.fcc.gov": r"/download/pub/uls/complete/l_amat\.zip",
     "api.open.fec.gov": r"/v1/schedules/schedule_a/",
     "api.github.com": r"/(?:search/users|users/[A-Za-z0-9][A-Za-z0-9-]{0,38})",
     "pub.orcid.org": r"/v3\.0/(?:expanded-search|[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9X]/person)",
@@ -178,6 +181,9 @@ class Page:
     body: bytes
     status: int
     content_type: str
+    last_modified: str = ""
+    artifact_size: int = 0
+    artifact_sha256: str = ""
 
     @cached_property
     def sha256(self) -> str:
@@ -307,6 +313,8 @@ class RegistryClient:
                 await self._blocked_route(host + url.path, mark=True)
                 raise UpstreamBlocked("The provider requires an interactive browser challenge.")
             if response.status_code in {401, 403}:
+                if url.path == "/search" and host in {"api.tavily.com", "google.serper.dev"}:
+                    raise UpstreamBlocked("The search provider rejected this credential or its scope. Check provider setup.")
                 await self._blocked_route(host + url.path, mark=True)
                 target = "the robots.txt policy request" if url.path == "/robots.txt" else "the API request"
                 raise UpstreamBlocked(f"The provider denied {target} (HTTP {response.status_code}).")
@@ -326,20 +334,27 @@ class RegistryClient:
             if response.headers.get("Content-Encoding", "identity").lower() not in {"identity", "gzip", "deflate", "br", "zstd"}:
                 raise UpstreamError("The provider used an unsupported response encoding.")
             if artifact and response.status_code == 200:
-                stream, expected = artifact
+                stream, expected, limit = artifact
                 if ("html" in response.headers.get("content-type", "").lower() or
                         response.headers.get("content-encoding", "identity").lower() != "identity"):
-                    raise UpstreamError("The artifact response was not the reviewed CSV encoding.")
+                    raise UpstreamError("The response was not an unencoded publisher artifact.")
+                advertised = response.headers.get("Content-Length", "")
+                if advertised and (not advertised.isascii() or not advertised.isdecimal() or len(advertised) > 12
+                                   or not 0 < int(advertised) <= limit):
+                    raise UpstreamError("The publisher file exceeds the download allowance.")
                 size = 0
+                digest = hashlib.sha256()
                 async for chunk in response.aiter_bytes(65_536):
                     size += len(chunk)
-                    if size > expected:
-                        raise UpstreamError("The publisher file exceeds the approved byte count.")
+                    if size > limit:
+                        raise UpstreamError("The publisher file exceeds the download allowance.")
+                    digest.update(chunk)
                     stream.write(chunk)
-                if size != expected:
+                if not size or expected is not None and size != expected or advertised and size != int(advertised):
                     raise UpstreamError("The publisher file ended before the approved byte count.")
                 stream.seek(0)
-                return Page(str(response.url), datetime.now(timezone.utc), b"", 200, response.headers.get("content-type", ""))
+                return Page(str(response.url), datetime.now(timezone.utc), b"", 200, response.headers.get("content-type", ""),
+                            response.headers.get("last-modified", ""), size, digest.hexdigest())
             body = bytearray()
             limit = 512_000 if url.path == "/robots.txt" else RESPONSE_LIMIT
             if host == "www2.myfloridalicense.com" and url.path.endswith(".csv"):
@@ -405,8 +420,16 @@ class RegistryClient:
     async def download_dbpr(self, manifest, stream) -> Page:
         if manifest.family != "dbpr" or not manifest.approval:
             raise UpstreamBlocked("A dated DBPR artifact approval is required.")
-        return await self._fetch(manifest.artifact_url, artifact=(stream, manifest.bytes),
+        return await self._fetch(manifest.artifact_url, artifact=(stream, manifest.bytes, manifest.bytes),
                                  permit=lambda: datetime.now(timezone.utc) < manifest.expires_at)
+
+    async def download_bootstrap(self, url, stream):
+        from .snapshots import bootstrap_artifact
+
+        spec = bootstrap_artifact(url)
+        if not spec:
+            raise UpstreamBlocked("This artifact has no packaged automatic download review.")
+        return await self._fetch(url, artifact=(stream, None, spec.max_bytes))
 
     async def licensed_search(self, provider, terms, key, permit, reserve, *, include_domains=None):
         if provider == "brave":
@@ -438,6 +461,8 @@ class RegistryClient:
             raise UpstreamBlocked("Use the reviewed snapshot downloader for this extract.")
         if host in {"projects.propublica.org", "apps.irs.gov"} and permit is None:
             raise UpstreamBlocked("This publication route requires a dated authorization permit.")
+        if host in {"registry.faa.gov", "data.fcc.gov"} and not artifact:
+            raise UpstreamBlocked("Use the reviewed snapshot downloader for this artifact.")
         supplied = httpx.Headers(headers)
         allowed_headers = {"accept"}
         if host == "api.open.fec.gov":
@@ -486,8 +511,10 @@ class RegistryClient:
                                                body=body, reserve=reserve, artifact=artifact)
                 except TransientFailure as error:
                     opened = await self._outcome(group, True, probe)
-                    if (reserve or artifact or body is not None or opened or error.status != 503
-                            or delay > 2 or group in self._cooldowns and self._cooldowns[group][0] > self.steady()):
+                    retryable = (error.status == 503 and delay <= 2
+                                 or host == "api.gdeltproject.org" and error.status in {500, 502, 503, 504} and delay <= 5)
+                    if (reserve or artifact or body is not None or opened or not retryable
+                            or group in self._cooldowns and self._cooldowns[group][0] > self.steady()):
                         raise
                     retry = DISPATCH_RETRY.set(True)
                     try:

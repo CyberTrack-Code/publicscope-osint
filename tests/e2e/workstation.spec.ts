@@ -90,7 +90,7 @@ async function controlContrast(control: ReturnType<Page["locator"]>) {
 test("analyst ranking, one-click pivot and interactive contrast", async ({ page }) => {
   await page.goto("/");
   const analyst = page.getByRole("combobox", { name: "AI Analyst Mode" });
-  await expect(analyst).toHaveValue("offline");
+  await expect(analyst).toHaveValue("auto");
   const contrast = [await controlContrast(analyst)];
   await searchSample(page);
   const top = page.getByRole("article").first();
@@ -473,7 +473,7 @@ test("live Chrome pauses without blocking sources and pins public context beside
   await expect(card.getByRole("region", { name: "AI Intelligence Summary" }).getByRole("link", { name: "Public browser fixture headline" }))
     .toHaveAttribute("href", "https://www.wusf.org/local/2025-06-14/browser-fixture");
   const map = card.getByRole("region", { name: "Satellite and Google Earth parcel explorer" });
-  await map.getByRole("button", { name: "Map marker for parcel FIXTURE-2" }).click();
+  await map.getByRole("combobox", { name: "Parcel", exact: true }).selectOption("FIXTURE-2");
   await expect(map.getByRole("button", { name: /Independent Example LLC/ })).toBeVisible();
   await expect(map.getByRole("link", { name: "Open in Google Earth 3D" })).toHaveAttribute("href",
     "https://earth.google.com/web/@26.5253,-80.0698,120a,350d,35y,0h,45t,0r");
@@ -487,6 +487,106 @@ test("live Chrome pauses without blocking sources and pins public context beside
   await expect(card.getByRole("button", { name: /Inspect edge.*Independent Example LLC/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+for (const [width, height] of [[1440, 900], [320, 800]]) {
+  test(`startup sync, live preview and release UI at ${width}×${height}`, async ({ page, request, context }) => {
+    await page.setViewportSize({ width, height });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => {
+      if (message.type() === "error" || /hydration/i.test(message.text())) errors.push(`${message.location().url} ${message.text()}`);
+    });
+    const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAE0lEQVR4nGMUqdrIAANMcBY6BwAuGgFF/P+BjwAAAABJRU5ErkJggg==", "base64");
+    await page.route("https://services.arcgisonline.com/**", route => route.fulfill({ contentType: "image/png", body: image }));
+    const headers = { Origin: "http://127.0.0.1:4319" };
+    const lead = { title: "Public mention for the browser replay", url: "https://example.org/browser-replay",
+      source: { provider: "Tavily", url: "https://api.tavily.com/search", retrieved_at: "2026-12-08T00:00:00Z" } };
+    let dispatches = 0;
+    await page.route("**/api/licensed-provider", route => {
+      const body = route.request().postDataJSON();
+      if (body.operation === "status") return route.fulfill({ json: { status: "ready", subject_search: true } });
+      const terms = body.queries || [body.query];
+      expect(terms).toEqual(["Browser Fixture Boynton Beach"]);
+      if (body.operation === "preview") return route.fulfill({ json: { status: "preview", queries: terms,
+        control: false, preview_token: "fixture-preview" } });
+      expect(body.consent).toBe(true);
+      dispatches += 1;
+      return route.fulfill({ json: { status: "ok", leads: [lead] } });
+    });
+
+    await page.goto("/");
+    await expect(page.locator(".sync-pill")).toContainText("17 registered sources");
+    await expect.poll(async () => {
+      const response = await request.post("/api/snapshot-search", { headers, data: { text: "BK543", exact_id: true } });
+      return ((await response.json()) as { publisher_id: string }[]).some(row => row.publisher_id === "BK543");
+    }).toBe(true);
+    await expect(page.getByRole("checkbox", { name: "Include live web leads from Tavily" })).toBeChecked();
+    await page.getByRole("textbox", { name: "Ask or Search Anything" }).fill("Browser Fixture in Boynton Beach");
+    await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();
+    await page.getByRole("button", { name: "Preview live search" }).click();
+    const preview = page.getByRole("region", { name: "Live query preview" });
+    await expect(preview.getByText("Browser Fixture Boynton Beach", { exact: true })).toBeVisible();
+    expect(dispatches).toBe(0);
+    await preview.getByRole("button", { name: /Start|Run/ }).click();
+    await expect(page.locator(".search-skeleton")).toBeVisible();
+    const card = page.locator("article.candidate").first();
+    await expect(card).toBeVisible();
+    await expect(page.locator(".search-skeleton")).toHaveCount(0);
+    const map = card.getByRole("region", { name: "Satellite and Google Earth parcel explorer" });
+    await expect(map.getByRole("button", { name: "Hide satellite imagery" })).toBeVisible();
+    await map.getByRole("button", { name: "Zoom in" }).click();
+    await map.getByRole("combobox", { name: "Parcel", exact: true }).selectOption("FIXTURE-2");
+    await expect(map.getByRole("link", { name: "Open in Google Earth 3D" })).toHaveAttribute("href", /26\.5253,-80\.0698/);
+    await map.getByRole("button", { name: "Map provenance" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(map.getByRole("button", { name: "Map provenance" })).toBeFocused();
+    await card.getByRole("tab", { name: "Connect the Dots" }).click();
+    await expect(card.getByRole("region", { name: "AI Intelligence Summary" })).toBeVisible();
+
+    const tavily = page.getByRole("region", { name: "Tavily live web leads" });
+    await expect(tavily.getByText("Tavily Live", { exact: true })).toBeVisible();
+    await tavily.getByRole("button", { name: "Pin to Evidence Board" }).click();
+    await expect(tavily.getByRole("status").filter({ hasText: "Pinned" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Evidence Board web leads" }).getByRole("link", { name: lead.title })).toBeVisible();
+    expect(dispatches).toBe(1);
+    await page.getByText("Source coverage", { exact: true }).click();
+    const evaluations = page.getByRole("region", { name: "Registered source evaluations" });
+    await expect(evaluations.getByRole("heading")).toHaveText("17 source groups evaluated");
+    await expect(evaluations.locator("dt")).toHaveCount(17);
+    await expect(evaluations.getByText("The Bar provides non-exempt membership extracts by request.")).toBeVisible();
+    await expect(page.locator(".coverage > summary")).toContainText(/\d+ of 17 searched/);
+    await card.getByRole("tab", { name: "Evidence Board" }).click();
+    await expect(card.getByRole("list", { name: "Pinned evidence" })).toBeVisible();
+    await card.getByRole("button", { name: "Copy summary", exact: true }).click();
+    await expect(card.getByRole("status").filter({ hasText: /^Copied$/ })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Browser Fixture");
+    const exportFile = page.waitForEvent("download");
+    await card.getByRole("button", { name: "Export dossier" }).click();
+    await expect((await exportFile).suggestedFilename()).toMatch(/^publicscope-.*\.md$/);
+
+    for (const solid of [false, true]) {
+      if (solid) await page.getByRole("button", { name: /High-Contrast Solid Mode/ }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      for (const selector of [".header-inner", ".command-actions", ".dossier-tabs", ".evidence-actions", ".export-controls", ".briefing-lines > li"]) {
+        await spacing(page, selector, "button, select, a");
+      }
+      await spacing(page, ".parcel-map-viewport", ".parcel-marker");
+      for (const selector of [".sync-pill", ".strategist-status", ".display-toggle", ".export-controls button"]) {
+        expect(await controlContrast(page.locator(selector).first())).toBeGreaterThanOrEqual(7);
+      }
+      const audit = await new AxeBuilder({ page }).withRules(["color-contrast-enhanced"]).analyze();
+      expect(audit.violations.flatMap(issue => issue.nodes.map(node => node.target.join(" ")))).toEqual([]);
+      await page.screenshot({ path: test.info().outputPath(`release-${width}x${height}-${solid ? "solid" : "glass"}.png`) });
+    }
+    await page.getByText("Saved case bookmarks and recent searches", { exact: true }).click();
+    const shelf = page.locator(".case-shelf");
+    await shelf.getByRole("button", { name: "Bookmark current query" }).click();
+    await expect(shelf.getByRole("status")).toHaveText("Case bookmark saved locally.");
+    expect(errors).toEqual([]);
+  });
+}
 
 test("a published reverse phone stays in the cited local lane and offers clipboard copy", async ({ page }) => {
   const phone = "(561) 555-0199";
@@ -525,8 +625,7 @@ test("Connect Provider shows Terra verification without returning the submitted 
   await page.getByRole("button", { name: "Connect provider" }).click();
   const panel = page.getByRole("dialog", { name: "Connect provider" });
   await panel.getByLabel("OpenAI project API key").fill(fixtureKey);
-  await panel.getByRole("checkbox", { name: /Allow one billable synthetic verification/ }).check();
-  await panel.getByRole("button", { name: "Save and test Terra" }).click();
+  await panel.getByRole("button", { name: "Test & Activate Terra" }).click();
   await expect(panel.getByText("Ready · gpt-6.1-terra", { exact: true })).toBeVisible();
   await expect(panel.getByLabel("OpenAI project API key")).toHaveValue("");
 });
@@ -624,9 +723,9 @@ test("exports Markdown and JSON and reports unavailable sources", async ({ page 
       expect(content).toMatch(/<https:\/\/publicscope-fixture\.invalid\//);
       expect(content).toContain("instrument\\-A10 · Co\\-reporting owner on filing");
     }
-    await expect(first.getByRole("status")).toHaveText("Saved locally and downloaded.");
+    await expect(first.getByRole("status").filter({ hasText: "Saved locally and downloaded." })).toBeVisible();
   }
-  await page.getByText("Source coverage").click();
+  await page.getByText("Source coverage", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Florida DBPR" })).toBeVisible();
   console.log("PS3 Chromium AI rationale and pivot cards match JSON citations with exact URLs and UTC; Markdown retains pivot record and field");
 });
@@ -703,7 +802,7 @@ test("blocked APIs and official portal links are distinct from an empty live res
   await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();
   await page.getByRole("button", { name: "Preview live search" }).click();
   await page.getByRole("button", { name: "Start live discovery" }).click();
-  await page.getByText("Source coverage").click();
+  await page.getByText("Source coverage", { exact: true }).click();
   const rows = page.locator(".coverage li");
   await expect(rows.filter({ hasText: "Florida Sunbiz" })).toContainText("Direct lookup");
   await expect(rows.filter({ hasText: "Federal Election Commission" })).toContainText("Publisher access blocked");
@@ -851,7 +950,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     });
     await page.goto("/");
     await page.getByRole("radio", { name: "Offline fixtures" }).check();
-    await expect(page.locator(".strategist-status")).toHaveText("Fallback · Built-In Strategist");
+    await expect(page.locator(".strategist-status")).toHaveText("Analyst: $0 Built-In Strategist");
     const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
     await expect(page.locator(".search-hero")).toHaveCSS("background-image", /rgb\(125, 211, 252\)/);
     await command.fill("alex in boynton beach fl @mixed.handle");
@@ -897,7 +996,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
   });
 }
 
-test("provider status distinguishes configuration from a successful OpenAI response", async ({ page }) => {
+test("provider status does not report live usage from a preview response", async ({ page }) => {
   await page.route("**/api/discovery-options", route => route.fulfill({ json: {
     aliases: {}, openai_configured: true, openai_model: "gpt-6.1-terra", terra_status: "untested",
   } }));
@@ -910,10 +1009,10 @@ test("provider status distinguishes configuration from a successful OpenAI respo
   await page.goto("/");
   await page.getByRole("radio", { name: "Offline fixtures" }).check();
   await page.getByRole("combobox", { name: "AI Analyst Mode" }).selectOption("auto");
-  await expect(page.locator(".strategist-status")).toHaveText("Fallback · Built-In Strategist");
+  await expect(page.locator(".strategist-status")).toHaveText("Analyst: $0 Built-In Strategist");
   const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
   await command.fill("Boynton");
   await command.press("Enter");
-  await expect(page.locator(".strategist-status")).toHaveText("Ready · gpt-6.1-terra");
+  await expect(page.locator(".strategist-status")).toHaveText("Analyst: $0 Built-In Strategist");
   await expect(page.getByRole("region", { name: "AI Executive Intelligence Briefing" })).toBeVisible();
 });

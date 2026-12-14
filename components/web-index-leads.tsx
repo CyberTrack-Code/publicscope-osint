@@ -20,10 +20,15 @@ export function WebIndexLeads({ leads, expanded = false, label = "Live web leads
           {" · "}<a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">GDELT attribution</a>
         </>}
       </small>
-      {onPin && <button type="button" className="button secondary" aria-pressed={pins.some(pin => pin.url === lead.url)}
-        onClick={() => onPin(lead)}>Pin to Evidence Board</button>}
-      {onSynthesize && <button type="button" className="button secondary"
-        onClick={() => onSynthesize(lead)}>Pin &amp; Re-Synthesize with Terra</button>}
+      {(onPin || onSynthesize) && <div className="evidence-actions">
+        {onPin && <>
+          <button type="button" className="button secondary" aria-pressed={pins.some(pin => pin.url === lead.url)}
+            onClick={() => onPin(lead)}>Pin to Evidence Board</button>
+          {pins.some(pin => pin.url === lead.url) && <span role="status" className="action-feedback">Pinned</span>}
+        </>}
+        {onSynthesize && <button type="button" className="button secondary"
+          onClick={() => onSynthesize(lead)}>Pin &amp; Re-Synthesize with Terra</button>}
+      </div>}
     </li>)}</ul>
   </details>;
 }

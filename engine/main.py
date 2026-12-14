@@ -25,6 +25,7 @@ from .chrome_copilot import ChromeSession
 from .capture import CaptureRequest, approve, preview_token
 from .discovery import Discovery, PlanMissing, RunBusy
 from .geography import LocalityError
+from .bootstrap import Bootstrap
 from .licensed import LicensedRequest, LicensedSearch, WindowsCredentials
 from .model_provider import TerraConnection, TerraRequest, TERRA_CONNECTION, TERRA_RESERVATION, openai_configured, openai_model
 from .models import ALIASES, ResearchRequest, Search, SearchResult, SmartSearch, SparseSearch
@@ -157,7 +158,7 @@ async def parse_request(request: Request, model: type[BaseModel]):
 
 
 def create_app(directory: Path | None = None, token: str | None = None, worker_host: str = "127.0.0.1:4320",
-               *, chrome_factory=ChromeSession) -> FastAPI:
+               *, chrome_factory=ChromeSession, bootstrap_enabled=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         key = token if token is not None else os.environ.get("PUBLICSCOPE_WORKER_TOKEN", "")
@@ -167,6 +168,10 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         store = Storage(runtime)
         store.expire_run_owners()
         client = RegistryClient(quota=store)
+        automatic = directory is None if bootstrap_enabled is None else bootstrap_enabled
+        bootstrap_client = RegistryClient(quota=store) if automatic else client
+        snapshot_import = asyncio.Lock()
+        bootstrap = Bootstrap(store, bootstrap_client, snapshot_import, enabled=automatic)
         try:
             app.state.token_digest = hashlib.sha256(key.encode("ascii")).digest()
             app.state.store = store
@@ -174,7 +179,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             app.state.credentials = WindowsCredentials(str(runtime.resolve()))
             app.state.licensed = LicensedSearch(store, client, app.state.token_digest, app.state.credentials)
             app.state.terra = TerraConnection(app.state.credentials)
-            app.state.snapshot_import = asyncio.Lock()
+            app.state.snapshot_import = snapshot_import
+            app.state.bootstrap = bootstrap
             app.state.registries = Registries(client, app.state.store, FIXTURE)
             app.state.discovery = Discovery(client, store, DISCOVERY_FIXTURE,
                                             live=os.getenv("PUBLICSCOPE_SPARSE_LIVE") == "1",
@@ -182,6 +188,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             app.state.live = asyncio.Lock()
             app.state.run_reset = asyncio.Lock()
             app.state.streams = {}
+            bootstrap.schedule()
             yield
         finally:
             tasks = [stream.task for stream in getattr(app.state, "streams", {}).values()
@@ -192,6 +199,9 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
                 await asyncio.gather(*tasks, return_exceptions=True)
             if hasattr(app.state, "discovery"):
                 await app.state.discovery.close_chrome()
+            await bootstrap.close()
+            if bootstrap_client is not client:
+                await bootstrap_client.close()
             await client.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -228,7 +238,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "13.2.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "13.5.0", "ready": True,
+                "instance": os.getenv("PUBLICSCOPE_INSTANCE", ""), "build": os.getenv("PUBLICSCOPE_BUILD", "")}
 
     @app.post("/terra-provider")
     async def terra_provider(request: Request):
@@ -300,6 +311,18 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def snapshot_inventory(request: Request):
         await parse_request(request, EmptyRequest)
         return await asyncio.to_thread(app.state.store.snapshot_inventory)
+
+    @app.post("/bootstrap-status")
+    async def bootstrap_status(request: Request):
+        await parse_request(request, EmptyRequest)
+        return await app.state.bootstrap.status()
+
+    @app.post("/bootstrap-now", status_code=202)
+    async def bootstrap_now(request: Request):
+        await parse_request(request, EmptyRequest)
+        if app.state.live.locked():
+            raise HTTPException(409, "Wait for the current operation before restarting snapshot sync.")
+        return {"started": app.state.bootstrap.start()}
 
     @app.post("/snapshot-import")
     async def snapshot_import(request: Request):
@@ -417,9 +440,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def discovery_plan(request: Request):
         model = {"/smart-plan": SmartSearch, "/research-plan": ResearchRequest}.get(request.url.path, SparseSearch)
         query = await parse_request(request, model)
-        if isinstance(query, SmartSearch) and (query.analyst_mode == "auto" or
-                                               query.analyst_mode == "openai" and not query.allow_remote_analyst):
-            query = query.model_copy(update={"analyst_mode": "offline"})
+        if isinstance(query, SmartSearch) and query.analyst_mode in {"auto", "openai"}:
+            query = query.model_copy(update={"analyst_mode": "openai" if query.allow_remote_analyst else "offline"})
         require_public_research(query)
         try:
             if isinstance(query, ResearchRequest):
@@ -655,6 +677,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         if app.state.live.locked() or app.state.discovery.active:
             raise HTTPException(409, "Stop the active operation before purging local evidence.")
         async with app.state.live:
+            await app.state.bootstrap.pause()
             app.state.discovery.plans.clear()
             app.state.streams.clear()
             await asyncio.to_thread(app.state.store.purge)
@@ -706,7 +729,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         spec = await parse_request(request, EntityRequest)
         image = await asyncio.to_thread(app.state.store.read_photo, spec.entity_id)
         if not image:
-            raise HTTPException(404, "No local reference photo is attached.")
+            return Response(status_code=204)
         contents, metadata = image
         return Response(contents, media_type="image/png", headers={
             "X-PublicScope-Photo-EXIF": "removed" if metadata["input_had_exif"] else "absent",
@@ -717,7 +740,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         spec = await parse_request(request, EntityRequest)
         reference = await asyncio.to_thread(app.state.store.photo_evidence, spec.entity_id)
         if reference is None:
-            raise HTTPException(404, "No local reference photo is attached.")
+            return Response(status_code=204)
         return reference
 
     @app.post("/avatar")

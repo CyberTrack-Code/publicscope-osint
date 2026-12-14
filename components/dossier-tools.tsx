@@ -9,6 +9,7 @@ import { OperatorSocialEvidence } from "./social-command";
 import { ParcelMap } from "./parcel-map";
 import { ChromeEvidenceList } from "./chrome-evidence";
 import { WebIndexLeads } from "./web-index-leads";
+import { CopyText, citeFact } from "./workstation-tools";
 import type { Candidate, ChromeEvidence, ContextRecord, Fact, GraphEdge, IndexLead, InvestigativeMove } from "./types";
 
 type Inspector = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
@@ -213,7 +214,7 @@ function ReferencePhoto({ candidate, inspect }: { candidate: Candidate; inspect:
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ entity_id: candidate.id }), signal: controller.signal,
         });
-        if (!response.ok) return;
+        if (response.status !== 200) return;
         const blob = await response.blob();
         if (controller.signal.aborted || generation.current !== current) return;
         setPhotoUrl(URL.createObjectURL(blob));
@@ -243,6 +244,7 @@ function ReferencePhoto({ candidate, inspect }: { candidate: Candidate; inspect:
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ entity_id: candidate.id }),
       });
+      if (preview.status === 204) throw new Error("The attachment is no longer available.");
       if (!preview.ok) throw new Error(await responseError(preview));
       setPhotoUrl(URL.createObjectURL(await preview.blob()));
       setExif(preview.headers.get("X-PublicScope-Photo-EXIF") || "");
@@ -339,7 +341,10 @@ export function DossierTools({ candidate, context, inspect, leads, captureOwner,
             <li key={i}><a href={fact.source.url} target="_blank" rel="noopener noreferrer">{text}</a>
               <button className="briefing-claim" type="button" onClick={event => inspect(fact, event.currentTarget)}>
                 {fact.source.record_id} · {new Date(fact.source.retrieved_at).toISOString()}
-              </button></li>)}</ul> : <p>No cited summary is available for this candidate.</p>}
+              </button></li>)}</ul> : <p>Open the candidate’s record groups to review individual citations.</p>}
+          {!!candidate.intelligence?.length && candidate.intelligence.every(item => item.evidence.every(fact =>
+            fact.provenance?.export !== false)) && <CopyText text={candidate.intelligence.map(item =>
+            `${item.text}\n${item.evidence.map(citeFact).join("\n")}`).join("\n\n")}>Copy intelligence summary</CopyText>}
           {candidate.status && <OperatorSocialEvidence entityId={candidate.id} ownerToken={captureOwner} includeFields />}
           <ChromeEvidenceList pins={chromePins} />
         </section><RelationshipGraph candidate={candidate} inspect={inspect} leads={leads} /></> :

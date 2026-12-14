@@ -26,6 +26,8 @@ VERIFIED_USAGE = ContextVar("verified_usage", default=None)
 OPENAI_TOKEN_LIMIT = 1024
 OPENAI_COST_LIMIT_USD = Decimal("0.02")
 TERRA_STANDARD_RATES = (Decimal("1"), Decimal("5"))
+# Dated rate profile for Terra's documented Standard tier.
+TERRA_RATE_REVIEW = "2026-12-14"
 MAX_TOKENIZER_BYTES = 8 * 1024 * 1024
 TERRA_CONNECTION = ContextVar("terra_connection", default=None)
 TERRA_RESERVATION = ContextVar("terra_reservation", default=None)
@@ -53,14 +55,17 @@ class TerraRequest(BaseModel):
 
 
 def terra_pins():
+    input_rate = os.getenv("PUBLICSCOPE_OPENAI_INPUT_USD_MTOK", "").strip()
+    output_rate = os.getenv("PUBLICSCOPE_OPENAI_OUTPUT_USD_MTOK", "").strip()
     try:
-        rates = tuple(Decimal(os.getenv(f"PUBLICSCOPE_OPENAI_{kind}_USD_MTOK", "")) for kind in ("INPUT", "OUTPUT"))
+        rates = (Decimal(input_rate), Decimal(output_rate)) if input_rate or output_rate else TERRA_STANDARD_RATES
     except InvalidOperation:
         return None
+    review_tokenizer = input_rate or output_rate or os.getenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256")
     if (not all(rate.is_finite() for rate in rates)
             or any(rate < minimum for rate, minimum in zip(rates, TERRA_STANDARD_RATES))
             or openai_cost_usd(OPENAI_TOKEN_LIMIT, OPENAI_TOKEN_LIMIT, rates) > OPENAI_COST_LIMIT_USD
-            or not tokenizer_pin_matches()):
+            or review_tokenizer and not tokenizer_pin_matches()):
         return None
     return rates
 
@@ -79,13 +84,13 @@ class TerraConnection:
     def key(self, state):
         if state.get("disabled"):
             return ""
-        return state.get("key") or (os.getenv("OPENAI_API_KEY", "").strip() if state.get("legacy") else "")
+        return state.get("key") or os.getenv("OPENAI_API_KEY", "").strip()
 
     def verified(self, state):
         return bool(self.key(state) and terra_pins() and state.get("verified") == self.fingerprint(state))
 
     def fingerprint(self, state):
-        value = [OPENAI_MODEL, self.key(state), os.getenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256"),
+        value = [OPENAI_MODEL, TERRA_RATE_REVIEW, self.key(state), os.getenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256"),
                  str(terra_pins())]
         return sha256(json.dumps(value).encode()).hexdigest()
 
@@ -103,7 +108,9 @@ class TerraConnection:
                 return self.receipt("disconnected" if state.get("disabled") else "missing-key")
             if not terra_pins():
                 return self.receipt("missing-pins")
-            return self.receipt("ready" if self.verified(state) else state.get("status", "untested"))
+            if self.verified(state):
+                return self.receipt("ready")
+            return self.receipt(state.get("status") if state.get("status") not in {None, "ready"} else "untested")
         except (OSError, ValueError, TypeError):
             return self.receipt("vault-error")
 
@@ -134,6 +141,8 @@ class TerraConnection:
                     self.vault.write("openai", state)
             else:
                 state = self.state()
+                if action == "test" and state.get("disabled") and os.getenv("OPENAI_API_KEY", "").strip():
+                    state = {}
             if not self.key(state):
                 return self.receipt("missing-key")
             if not terra_pins():
@@ -256,7 +265,9 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
                 "type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema},
             }}
             if model == OPENAI_MODEL or model.startswith(OPENAI_MODEL + "-"):
-                settings["reasoning_effort"] = "low"
+                settings["reasoning_effort"] = "none" if connection or probe_key else "low"
+            if connection or probe_key:
+                settings["service_tier"] = "default"
         else:
             key = os.getenv("OPENROUTER_API_KEY", "").strip()
             model = os.getenv("PUBLICSCOPE_OPENROUTER_MODEL", "").strip()
@@ -273,8 +284,10 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
     if provider == "openai" and (TERRA_CONNECTION.get() or probe_key):
         rates = terra_pins()
         reservation = TERRA_RESERVATION.get()
-        if (not rates or len(json.dumps({"messages": messages, "response_format": settings["response_format"]},
-                                        ensure_ascii=False).encode()) + 64 > OPENAI_TOKEN_LIMIT
+        # Account for the serialized anonymous input, schema and message framing overhead.
+        bound = len(json.dumps({"messages": messages, "response_format": settings["response_format"]},
+                               ensure_ascii=True, separators=(",", ":")).encode()) + 128
+        if (not rates or bound > OPENAI_TOKEN_LIMIT
                 or (not probe_key and (reservation is None or reservation[0]))):
             raise ValueError("The local Terra pin or run allowance is unavailable.")
         if not probe_key:
@@ -293,8 +306,9 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
                 or openai_cost_usd(bound, OPENAI_TOKEN_LIMIT, rates) > OPENAI_COST_LIMIT_USD
                 or not tokenizer_pin_matches()):
             raise ValueError("The OpenAI pin or the bounded token and cost preflight is unavailable.")
-    async with asyncio.timeout(6), httpx.AsyncClient(
-        transport=transport, follow_redirects=False, trust_env=False, timeout=httpx.Timeout(5), headers=headers
+    deadline = 12 if probe_key else 6
+    async with asyncio.timeout(deadline), httpx.AsyncClient(
+        transport=transport, follow_redirects=False, trust_env=False, timeout=httpx.Timeout(deadline - 1), headers=headers
     ) as client:
         async with client.stream("POST", endpoint, json={"model": model, "messages": messages, **settings}) as response:
             response.raise_for_status()
@@ -306,7 +320,8 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
     payload = json.loads(body)
     if provider == "openai":
         actual = payload.get("model", "")
-        if actual != model:
+        if actual != model and not (model == OPENAI_MODEL and isinstance(actual, str)
+                                    and re.fullmatch(r"gpt-6\.1-terra-\d{4}-\d{2}-\d{2}", actual)):
             raise ValueError("OpenAI returned an unexpected model identifier")
     if provider == "ollama":
         reply = payload["message"]

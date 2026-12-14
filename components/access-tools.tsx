@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { IndexLead } from "./types";
+import type { IndexLead, SyncStatus } from "./types";
 import { WebIndexLeads } from "./web-index-leads";
 import { announceCaptureChange, captureCapability } from "./social-command";
 
@@ -36,12 +36,19 @@ function ReceiptLine({ record }: { record: SnapshotRecord }) {
 
 export function PhoneActions({ phone, onReverse }: { phone: string; onReverse?: (phone: string) => void }) {
   const [message, setMessage] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(phone);
+      setMessage("Phone copied.");
+    } catch {
+      setMessage("Clipboard unavailable. Select the phone number to copy it.");
+    }
+  }
   return <div className="access-actions">
-    <strong>Published Business / Registry Phone · {phone}</strong>
-    <button type="button" className="button secondary" onClick={() => void navigator.clipboard.writeText(phone)
-      .then(() => setMessage("Phone copied."), () => setMessage("Clipboard unavailable."))}>Copy Phone</button>
+    <strong className="status-chip">Published Business / Registry Phone · {phone}</strong>
+    <button type="button" className="button secondary" onClick={() => void copy()}>Copy Phone</button>
     {onReverse && <button type="button" className="button subtle" onClick={() => onReverse(phone)}>Reverse-Search This Number</button>}
-    {message && <span role="status">{message}</span>}
+    <span role="status" className={message ? "action-feedback" : "sr-only"}>{message}</span>
   </div>;
 }
 
@@ -70,7 +77,7 @@ export function SnapshotResult({ record, onReverse }: { record: SnapshotRecord; 
   </li>;
 }
 
-export function SnapshotWorkspace() {
+export function SnapshotWorkspace({ sync, onSync }: { sync?: SyncStatus; onSync: () => void }) {
   const [tab, setTab] = useState<"search" | "manage">("search");
   const [rows, setRows] = useState<SnapshotRecord[]>();
   const [inventory, setInventory] = useState<Inventory>();
@@ -93,6 +100,14 @@ export function SnapshotWorkspace() {
   async function refresh() {
     try { setInventory(await post<Inventory>("snapshot-inventory", {})); }
     catch (error) { setStatus((error as Error).message); }
+  }
+
+  async function startSync() {
+    try {
+      const result = await post<{ started: boolean }>("bootstrap-now", {});
+      setStatus(result.started ? "Approved snapshot checks started in the background." : "Snapshot sync is already scheduled.");
+      onSync();
+    } catch (error) { setStatus((error as Error).message); }
   }
 
   async function upload(event: FormEvent<HTMLFormElement>) {
@@ -141,11 +156,24 @@ export function SnapshotWorkspace() {
         <label>Snapshot county<input name="county" maxLength={40} /></label>
         <button className="button primary" disabled={busy}>Search local snapshots</button>
       </form>
-      {rows && <p role="status">{rows.length} local {rows.length === 1 ? "observation" : "observations"}</p>}
+      {rows && <p role="status">{rows.length ? `${rows.length} local ${rows.length === 1 ? "observation" : "observations"}` :
+        "No current snapshot matches. Try the exact publisher ID or check the Data Manager."}</p>}
       {rows && rows.length > 0 && <ul className="access-results">{rows.map(row =>
         <SnapshotResult key={`${row.source.unit}:${row.locator}:${row.publisher_id}`} record={row} />)}</ul>}
     </section>
     <section role="tabpanel" id="snapshot-manager-panel" aria-labelledby="snapshot-tab-manage" hidden={tab !== "manage"}>
+      {sync && <details className="sync-details">
+        <summary>Automatic source sync</summary>
+        <p>Approved releases update in the background. Search uses the last eligible snapshots during a refresh.</p>
+        {sync.enabled && <button type="button" className="button secondary" disabled={sync.running}
+          onClick={() => void startSync()}>{sync.paused ? "Resume automatic sync" : "Check for updates"}</button>}
+        <ul className="access-results">{sync.sources.map(source => <li key={source.key}>
+          <a href={source.url} target="_blank" rel="noopener noreferrer">{source.label}</a>
+          <p>{source.detail}</p>
+          <p>{[`${source.active_snapshots} current snapshots`, ...Object.entries(source.sync).map(([label, count]) =>
+            `${count} ${label}`)].join(" · ")}</p>
+        </li>)}</ul>
+      </details>}
       <form className="access-form" onSubmit={upload}>
         <label>Official local CSV, fixed-width text or ZIP<input type="file" name="artifact" required accept=".csv,.txt,.zip" /></label>
         <label>Reviewed snapshot manifest<input type="file" name="manifest" required accept=".json" /></label>
@@ -292,11 +320,12 @@ const DASHBOARDS = {
 } as const;
 type Provider = keyof typeof DASHBOARDS;
 type SearchReceipt = { status: string; detail?: string; query?: string; queries?: string[]; control?: boolean; preview_token?: string;
-  expires_at?: string; leads?: IndexLead[]; subject_search?: boolean; business_phone_search?: boolean };
+  expires_at?: string; leads?: IndexLead[]; subject_search?: boolean; business_phone_search?: boolean;
+  credential_source?: "vault" | "environment" | null };
 
 const terraReasons: Record<string, string> = {
   "missing-key": "Connect a project key to test Terra.",
-  "missing-pins": "Install the reviewed tokenizer and configure the approved model rates before testing.",
+  "missing-pins": "Review the configured model pricing or tokenizer override before testing.",
   "vault-error": "The Windows credential vault could not be accessed.",
   untested: "Run the synthetic check to verify this key and model.",
   disconnected: "Terra is disconnected. Local search is available.",
@@ -315,7 +344,6 @@ export function terraStatus(status: string) {
 
 function TerraSetup({ status, onChange }: { status: string; onChange: (status: string) => void }) {
   const [pending, setPending] = useState(false);
-  const [agree, setAgree] = useState(false);
   async function send(operation: string, key?: string) {
     setPending(true);
     try {
@@ -327,29 +355,26 @@ function TerraSetup({ status, onChange }: { status: string; onChange: (status: s
       onChange("unavailable");
     } finally {
       setPending(false);
-      setAgree(false);
     }
   }
   function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!agree || pending) return;
+    if (pending) return;
     const form = event.currentTarget;
     const key = String(new FormData(form).get("terra-key") || "");
     form.reset();
-    void send("connect", key);
+    void send(key ? "connect" : "test", key || undefined);
   }
   return <section className="access-tools" aria-labelledby="terra-connect-title">
     <h3 id="terra-connect-title">Connect OpenAI (gpt-6.1-terra)</h3>
     <p role="status">{pending ? "Testing the Terra connection…" : terraStatus(status)}</p>
     {!pending && terraReasons[status] && <p>{terraReasons[status]}</p>}
     <form className="access-form" onSubmit={connect}>
-      <label>OpenAI project API key<input name="terra-key" type="password" required maxLength={240} autoComplete="off" /></label>
-      <label className="live-note"><input type="checkbox" checked={agree} onChange={event => setAgree(event.target.checked)} />
-        Allow one billable synthetic verification request (up to $0.02)</label>
+      <label>OpenAI project API key<input name="terra-key" type="password" maxLength={240} autoComplete="off" /></label>
+      <p className="live-note">Leave the key blank to use your saved or Windows environment key. Testing authorizes one
+        billable synthetic request up to $0.02. Each live analyst search asks for its own consent.</p>
       <div className="access-actions">
-        <button type="submit" className="button secondary" disabled={!agree || pending}>Save and test Terra</button>
-        <button type="button" className="button subtle" disabled={!agree || pending} onClick={() => void send("test")}>Test saved key</button>
-        <button type="button" className="button subtle" disabled={!agree || pending} onClick={() => void send("legacy")}>Test runtime key</button>
+        <button type="submit" className="button secondary" disabled={pending}>Test &amp; Activate Terra</button>
         <button type="button" className="button subtle" disabled={pending || status === "disconnected"}
           onClick={() => void send("disconnect")}>Disconnect Terra</button>
       </div>
@@ -358,8 +383,7 @@ function TerraSetup({ status, onChange }: { status: string; onChange: (status: s
 }
 
 export function useTavilySearch() {
-  const [ready, setReady] = useState(false);
-  const [phoneReady, setPhoneReady] = useState(false);
+  const [access, setAccess] = useState<SearchReceipt>();
   const [selected, setSelected] = useState(true);
   const [revision, setRevision] = useState(0);
   const [receipt, setReceipt] = useState<SearchReceipt>();
@@ -373,19 +397,32 @@ export function useTavilySearch() {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let controller: AbortController | undefined;
     let expiryTimer: number | undefined;
-    void post<SearchReceipt>("licensed-provider", { provider: "tavily", operation: "status" }, controller.signal)
-      .then(status => {
-        if (controller.signal.aborted) return;
-        setReady(status.status === "ready" && status.subject_search === true);
-        setPhoneReady(status.status === "ready" && status.business_phone_search === true);
-        if (status.status === "ready" && status.expires_at) {
-          expiryTimer = window.setTimeout(() => { setReady(false); setPhoneReady(false); }, Math.max(0, Date.parse(status.expires_at) - Date.now()));
-        }
-      })
-      .catch(() => { if (!controller.signal.aborted) setReady(false); });
-    return () => { controller.abort(); window.clearTimeout(expiryTimer); };
+    function readAccess() {
+      controller?.abort();
+      const running = new AbortController();
+      controller = running;
+      void post<SearchReceipt>("licensed-provider", { provider: "tavily", operation: "status" }, running.signal)
+        .then(status => {
+          if (running.signal.aborted) return;
+          window.clearTimeout(expiryTimer);
+          setAccess(status);
+          if (status.status === "ready" && status.expires_at) {
+            expiryTimer = window.setTimeout(readAccess, Math.max(1000, Date.parse(status.expires_at) - Date.now() + 10));
+          }
+        })
+        .catch(() => {
+          if (!running.signal.aborted) setAccess({ status: "unavailable", detail: "Tavily setup status is unavailable. Open Connect provider to try again." });
+        });
+    }
+    readAccess();
+    window.addEventListener("focus", readAccess);
+    return () => {
+      controller?.abort();
+      window.clearTimeout(expiryTimer);
+      window.removeEventListener("focus", readAccess);
+    };
   }, [revision]);
 
   useEffect(() => {
@@ -426,7 +463,7 @@ export function useTavilySearch() {
       if (signal.aborted) return;
       if (preview.control !== false || JSON.stringify(preview.queries || [preview.query]) !== JSON.stringify(queries) ||
           !preview.preview_token || preview.status !== "preview") {
-        if (preview.control || preview.status === "policy disabled") setReady(false);
+        if (preview.control || preview.status === "policy disabled") setRevision(value => value + 1);
         setReceipt({ status: "skipped", detail: preview.detail || "Review the Tavily authorization in Connect provider." });
         return;
       }
@@ -434,7 +471,7 @@ export function useTavilySearch() {
         ...scope, operation: "search", consent: true, preview_token: preview.preview_token,
       }, signal);
       if (!signal.aborted) {
-        if (result.status === "policy disabled") setReady(false);
+        if (result.status === "policy disabled") setRevision(value => value + 1);
         setReceipt(result);
       }
     } catch {
@@ -448,17 +485,19 @@ export function useTavilySearch() {
     setPinnedUrls(urls => urls.includes(lead.url) ? urls.filter(url => url !== lead.url) : [...urls, lead.url]);
   }
 
-  return { ready, phoneReady, enabled: ready && selected, receipt, pins, togglePin, clear, refresh, select, search };
+  const ready = access?.status === "ready" && access.subject_search === true;
+  const phoneReady = access?.status === "ready" && access.business_phone_search === true;
+  return { ready, phoneReady, enabled: ready && selected, access, receipt, pins, togglePin, clear, refresh, select, search };
 }
 
-export function LicensedSearchSetup({ onTavilyChange, terra, onTerraChange }: {
-  onTavilyChange: () => void; terra: string; onTerraChange: (status: string) => void;
+export function LicensedSearchSetup({ setup, onTavilyChange, terra, onTerraChange }: {
+  setup: SearchReceipt | undefined; onTavilyChange: () => void; terra: string; onTerraChange: (status: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const owner = useRef("");
   const request = useRef<AbortController>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [provider, setProvider] = useState<Provider>("brave");
+  const [provider, setProvider] = useState<Provider>("tavily");
   const [receipt, setReceipt] = useState<SearchReceipt>();
   const [pending, setPending] = useState(false);
   const [terms, setTerms] = useState("");
@@ -479,7 +518,7 @@ export function LicensedSearchSetup({ onTavilyChange, terra, onTerraChange }: {
     try {
       const result = await post<SearchReceipt>("licensed-provider", { provider, operation, ...data }, running.signal);
       if (running.signal.aborted) return;
-      if (provider === "tavily" && operation !== "preview") onTavilyChange();
+      if (provider === "tavily" && operation !== "preview" && operation !== "status") onTavilyChange();
       setReceipt(result);
       if (result.expires_at) timer.current = setTimeout(() => setReceipt(undefined), Math.max(0, Date.parse(result.expires_at) - Date.now()));
     } catch (error) { if (!running.signal.aborted) setReceipt({ status: "refused", detail: (error as Error).message }); }
@@ -489,10 +528,10 @@ export function LicensedSearchSetup({ onTavilyChange, terra, onTerraChange }: {
   function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const key = fields.get("key");
+    const key = String(fields.get("key") || "").trim();
     (event.currentTarget.elements.namedItem("key") as HTMLInputElement).value = "";
     const approved = fields.get("reviewed") === "on";
-    void send("connect", { key, approval: {
+    void send("connect", { ...(key ? { key } : {}), approval: {
       account: fields.get("account"), plan: fields.get("plan"), agreement: fields.get("agreement"),
       terms_version: fields.get("terms_version"), approval_url: fields.get("approval_url"),
       jurisdiction: fields.get("jurisdiction"), fields: fields.get("fields"),
@@ -513,7 +552,7 @@ export function LicensedSearchSetup({ onTavilyChange, terra, onTerraChange }: {
   }
 
   return <section className="surface discovery-panel access-tools">
-    <button type="button" className="button secondary" onClick={() => dialog.current?.showModal()}>Connect provider</button>
+    <button type="button" id="connect-provider" className="button secondary" onClick={() => dialog.current?.showModal()}>Connect provider</button>
     <dialog ref={dialog} className="access-dialog" aria-labelledby="licensed-title" onClose={clear}>
       <header className="access-actions"><h2 id="licensed-title">Connect provider</h2>
         <button className="button subtle" type="button" onClick={() => dialog.current?.close()}>Close provider setup</button></header>
@@ -522,10 +561,12 @@ export function LicensedSearchSetup({ onTavilyChange, terra, onTerraChange }: {
       <label>Search provider<select value={provider} onChange={event => { clear(); setProvider(event.target.value as Provider); }}>
         {Object.entries(DASHBOARDS).map(([id, [label]]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <a href={DASHBOARDS[provider][1]} target="_blank" rel="noopener noreferrer">Open {DASHBOARDS[provider][0]} dashboard</a>
+      {provider === "tavily" && setup?.detail && <p>{setup.detail}</p>}
       <details className="access-tools">
         <summary>Enter provider credentials and authorization</summary>
         <form onSubmit={connect} className="access-form" key={provider}>
-          <label>API key<input type="password" name="key" required maxLength={240} autoComplete="off" /></label>
+          <label>{provider === "tavily" ? "API key (leave blank to use an existing key)" : "API key"}
+            <input type="password" name="key" required={provider !== "tavily"} maxLength={240} autoComplete="off" /></label>
           {[["account", "Provider account"], ["plan", "Free plan"], ["agreement", "Written permission reference"],
             ["terms_version", "Reviewed terms version"], ["jurisdiction", "Approval jurisdiction"]].map(([name, label]) =>
             <label key={name}>{label}<input name={name} required maxLength={name === "plan" ? 60 : 80} /></label>)}
@@ -535,15 +576,15 @@ export function LicensedSearchSetup({ onTavilyChange, terra, onTerraChange }: {
           <label>Approval expires (local time)<input name="expires_at" type="datetime-local" required /></label>
           <label>Credit verified (local time)<input name="balance_verified_at" type="datetime-local" required /></label>
           <label>Verified free credit remaining<input name="free_remaining" type="number" min={1} max={100000} required /></label>
-          {provider === "tavily" && <label className="live-note"><input name="phone_scope" type="checkbox" />
+          {provider === "tavily" && <label className="live-note"><input name="phone_scope" type="checkbox" defaultChecked={setup?.business_phone_search} />
             Written authorization covers approved registry business-phone searches</label>}
           <label>Lifetime limit for one-time trial<input name="trial_ceiling" type="number" min={provider === "serper" ? 1 : 0} max={100000}
             required defaultValue={provider === "serper" ? undefined : "0"} /></label>
           <label className="live-note"><input name="reviewed" type="checkbox" required /> I verified written scope, upstream rights,
             retention, and a zero-charge account without prepaid balance or paid overage.</label>
-          {provider === "tavily" && <label className="live-note"><input name="subject_scope" type="checkbox" />
+          {provider === "tavily" && <label className="live-note"><input name="subject_scope" type="checkbox" defaultChecked={setup?.subject_search} />
             I verified written permission to send names or handles with locality and display the returned web leads.</label>}
-          <button className="button secondary" disabled={pending}>Store in Windows Credential Manager</button>
+          <button className="button secondary" disabled={pending}>Save provider authorization</button>
         </form>
       </details>
       <div className="access-form">

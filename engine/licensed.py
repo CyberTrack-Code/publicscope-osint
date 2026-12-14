@@ -5,6 +5,7 @@ import ctypes as c
 import hashlib
 import hmac
 import json
+import os
 import re
 import sys
 import time
@@ -127,7 +128,8 @@ class LicensedRequest(BaseModel):
     @model_validator(mode="after")
     def action(self):
         connect, preview, send = self.operation == "connect", self.operation in {"preview", "search"}, self.operation == "search"
-        if ((self.approval is not None) != connect or (self.key is not None) != connect
+        if ((self.approval is not None) != connect or (self.key is not None and not connect)
+                or (connect and self.key is None and self.provider != "tavily")
                 or (self.owner_token is not None) != preview or self.consent != send
                 or (self.preview_token is not None) != send or (not preview and self.query is not None)
                 or (self.queries is not None and (self.query is not None or not preview or self.purpose != "subject"))
@@ -191,35 +193,72 @@ class LicensedSearch:
         return f"{expiry}.{hmac.new(self.seal, data, hashlib.sha256).hexdigest()}"
 
     async def operate(self, spec):
+        if spec.operation == "status":
+            # A slow web search must not hide the saved authorization or block the setup UI.
+            return await self._operate(spec)
         async with self.lock:
             return await self._operate(spec)
 
+    @staticmethod
+    def credential(provider, config):
+        if config.get("disabled"):
+            return "", None
+        if key := config.get("key"):
+            return key, "vault"
+        if provider == "tavily" and (key := os.getenv("TAVILY_API_KEY", "").strip()):
+            return key, "environment"
+        return "", None
+
     async def _operate(self, spec):
         provider, now = spec.provider, datetime.now(timezone.utc)
+        config = self.credentials.read(provider) or {}
+        key, origin = self.credential(provider, config)
         if spec.operation == "connect":
             if not spec.approval.balance_verified_at <= now < spec.approval.valid_until() or (
                 provider == "serper" and not spec.approval.trial_ceiling
             ):
                 raise ValueError("Verify current free credits, expiry and the Serper lifetime allowance.")
-            self.credentials.write(provider, {"key": spec.key.get_secret_value(), "approval": spec.approval.model_dump(mode="json"),
-                                              "tested": False})
-            return {"status": "needs test"}
+            previous_key, previous_origin = key, origin
+            key, origin = (spec.key.get_secret_value(), "vault") if spec.key else self.credential(
+                provider, {k: v for k, v in config.items() if k != "disabled"})
+            if not key:
+                raise ValueError("Enter a key or configure the Tavily environment key before saving authorization.")
+            unchanged = (key, origin) == (previous_key, previous_origin)
+            tested = unchanged and bool(config.get("tested")) and (
+                origin != "environment" or config.get("tested_key") == hashlib.sha256(key.encode()).hexdigest()
+            )
+            self.credentials.write(provider, {"approval": spec.approval.model_dump(mode="json"), "tested": tested,
+                                              **({"key": key} if origin == "vault" else {}),
+                                              **({"tested_key": config["tested_key"]} if origin == "environment" and tested else {})})
+            return {"status": "ready" if tested else "needs test",
+                    "detail": "Authorization saved." if tested else "Authorization saved. Preview and send the public setup query."}
         if spec.operation == "disconnect":
-            self.credentials.delete(provider)
+            if provider == "tavily":
+                self.credentials.write(provider, {"disabled": True})
+            else:
+                self.credentials.delete(provider)
             return {"status": "disconnected"}
-        config = self.credentials.read(provider)
-        if not config:
-            return {"status": "policy disabled", "detail": "Connect a provider with reviewed written rights first."}
+        if spec.operation == "search":
+            self.consumed = {ticket: until for ticket, until in self.consumed.items() if until > time.time()}
+            if spec.preview_token in self.consumed:
+                raise ValueError("Preview the provider and exact terms again before sending.")
+        if not key or not config.get("approval"):
+            return {"status": "policy disabled", "credential_source": origin,
+                    "detail": ("A credential is available. Save the written scope and verified free credits."
+                               if key else "Connect a provider credential and review its written rights.")}
         approval = Approval.model_validate(config["approval"])
         if not approval.balance_verified_at <= now < approval.valid_until():
-            return {"status": "policy disabled", "detail": "The rights or verified free balance have expired."}
+            return {"status": "policy disabled", "credential_source": origin,
+                    "detail": "Renew the written authorization or verify the free balance again."}
+        key_digest = hashlib.sha256(key.encode()).hexdigest()
+        control = not config.get("tested") or origin == "environment" and config.get("tested_key") != key_digest
         if spec.operation == "status":
-            return {"status": "ready" if config["tested"] else "needs test", "expires_at": approval.valid_until().isoformat(),
-                    "subject_search": provider == "tavily" and approval.written_subject_scope,
-                    "business_phone_search": provider == "tavily" and approval.written_business_phone_scope}
-        if spec.operation == "search" and spec.preview_token in self.consumed:
-            raise ValueError("Preview the provider and exact terms again before sending.")
-        control = not config["tested"]
+            return {"status": "needs test" if control else "ready", "expires_at": approval.valid_until().isoformat(),
+                    "credential_source": origin, "subject_search": provider == "tavily" and approval.written_subject_scope,
+                    "business_phone_search": provider == "tavily" and approval.written_business_phone_scope,
+                    "detail": ("Preview and send the public setup query." if control else
+                               "Organization search is ready. Add written name and locality permission to enable subject searches."
+                               if provider == "tavily" and not approval.written_subject_scope else "Provider is ready.")}
         phone = ""
         if spec.purpose == "subject":
             if control or not approval.written_subject_scope:
@@ -242,11 +281,10 @@ class LicensedSearch:
         if spec.operation == "preview":
             preview_terms = {"queries": terms} if isinstance(terms, list) else {"query": terms}
             return {"status": "preview", **preview_terms, "provider": LABELS[provider], "control": control,
-                    "preview_token": self.ticket(spec, config, terms, int(time.time()) + 120)}
+                    "preview_token": self.ticket(spec, [config, key_digest], terms, int(time.time()) + 120)}
         expiry = int(spec.preview_token.partition(".")[0])
-        self.consumed = {ticket: until for ticket, until in self.consumed.items() if until > time.time()}
-        if (not time.time() < expiry <= time.time() + 120 or spec.preview_token in self.consumed
-                or not hmac.compare_digest(spec.preview_token, self.ticket(spec, config, terms, expiry))):
+        if (not time.time() < expiry <= time.time() + 120
+                or not hmac.compare_digest(spec.preview_token, self.ticket(spec, [config, key_digest], terms, expiry))):
             raise ValueError("Preview the provider and exact terms again before sending.")
         if len(self.consumed) >= 256:
             return {"status": "rate-limited", "detail": "The local preview queue is full."}
@@ -266,21 +304,23 @@ class LicensedSearch:
                                                    approval.free_remaining, approval.trial_ceiling, len(queries))
             return reserved
 
+        completed = 0
+        leads = {}
+        until = min(approval.valid_until(), datetime.now(timezone.utc) + timedelta(minutes=15))
         try:
             if len(queries) > 1:
-                leads = {}
                 for query in queries:
-                    page = await self.client.licensed_search(provider, query, config["key"], permit, reserve)
+                    page = await self.client.licensed_search(provider, query, key, permit, reserve)
                     rows, phones = licensed_tavily_rows(page.json().get("results"), approval)
                     batch = index_batch(page, rows, LABELS[provider], "results", hop=1, limit=5,
                                         show_title=approval.fields != "url")
                     for lead in batch.leads:
                         lead.published_phones = phones.get(lead.url, [])
                         leads.setdefault(lead.url, lead)
-                until = min(approval.valid_until(), datetime.now(timezone.utc) + timedelta(minutes=15))
+                    completed += 1
                 return {"status": "ok" if leads else "empty", "leads": list(leads.values()), "expires_at": until.isoformat()}
             scope = {"include_domains": sorted(PHONE_PUBLISHERS)} if phone else {}
-            page = await self.client.licensed_search(provider, terms, config["key"], permit, reserve, **scope)
+            page = await self.client.licensed_search(provider, terms, key, permit, reserve, **scope)
             data = page.json()
             phones = {}
             if provider == "brave":
@@ -299,14 +339,15 @@ class LicensedSearch:
                                 show_title=approval.fields != "url")
             for lead in batch.leads:
                 lead.published_phones = phones.get(lead.url, [])
-            if control and batch.leads:
-                self.credentials.write(provider, {**config, "tested": True})
-            until = min(approval.valid_until(), datetime.now(timezone.utc) + timedelta(minutes=15))
-            return {"status": batch.status, "detail": "Setup control completed." if control and batch.leads else batch.detail,
+            if control:
+                self.credentials.write(provider, {**config, "tested": True,
+                                                  **({"tested_key": key_digest} if origin == "environment" else {})})
+            return {"status": batch.status, "detail": "Setup control completed." if control else batch.detail,
                     "expires_at": until.isoformat(), "leads": batch.leads}
-        except UpstreamRateLimited as error:
-            return {"status": "rate-limited", "detail": str(error)}
-        except UpstreamBlocked as error:
-            return {"status": "blocked", "detail": str(error)}
         except UpstreamError as error:
-            return {"status": "unavailable", "detail": str(error)}
+            status = ("rate-limited" if isinstance(error, UpstreamRateLimited) else
+                      "blocked" if isinstance(error, UpstreamBlocked) else "unavailable")
+            if completed:
+                return {"status": "partial", "detail": f"{completed} of {len(queries)} Tavily angles completed. {error}",
+                        "leads": list(leads.values()), "expires_at": until.isoformat()}
+            return {"status": status, "detail": str(error)}

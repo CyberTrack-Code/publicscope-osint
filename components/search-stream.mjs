@@ -1,5 +1,5 @@
 /** Read the local worker's JSON event frames without buffering the whole response. */
-export async function readSearchStream(response, onEvent) {
+export async function readSearchStream(response, onEvent, { idleTimeoutMs = 16_000 } = {}) {
   if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
     throw new Error("The engine did not open a search stream.");
   }
@@ -7,10 +7,17 @@ export async function readSearchStream(response, onEvent) {
   let buffer = "";
   try {
     for (;;) {
-      const chunk = await reader.read();
+      let timer;
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("The search stream stopped responding.")), idleTimeoutMs);
+        }),
+      ]).finally(() => clearTimeout(timer));
       if (chunk.done) break;
       buffer += chunk.value;
       for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
+        if (end > 64_000_000) throw new Error("Search event exceeded its size limit.");
         const frame = buffer.slice(0, end);
         buffer = buffer.slice(end + 2);
         const lines = frame.split("\n");

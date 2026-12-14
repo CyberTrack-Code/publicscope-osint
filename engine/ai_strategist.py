@@ -32,6 +32,7 @@ LEAD_IN = re.compile(r"^(?:(?:please )?(?:find|look up|search(?: for)?|research|
                      r"(?:public records (?:for|on|about)\s+)?|(?:public records (?:for|on|about))\s+)", re.I)
 HANDLE = re.compile(r"(?<![\w@])@[A-Za-z0-9][A-Za-z0-9_.-]{0,38}(?![\w@.-])")
 ZIP = re.compile(r"(?<![\d-])\d{5}$")
+LEADING_ZIP = re.compile(r"^(\d{5})[\s,]+(?=\D)")
 KEYWORDS = re.compile(r"\b(?:llc|inc|corp(?:oration)?|company|pllc|llp|ltd|trust|foundation|association|"
                       r"real estate|realty|license|licence|parcel|property|properties|street|road|avenue|"
                       r"contractor|services|holdings|technologies|group|management|district)\b", re.I)
@@ -48,7 +49,10 @@ def extract_place(text):
     area = ""
     state = ""
     zip_code = ""
-    if match := ZIP.search(text):
+    leading = LEADING_ZIP.match(text)
+    if leading and next((span[0] == 0 for span, _, _ in research_places(text[leading.end():])), False):
+        zip_code, text = leading[1], text[leading.end():]
+    elif match := ZIP.search(text):
         if match[0] in DATA["counties"] and (match.start() == 0 or re.search(r"(?:\bfips|\bcounty)\s+$", text[:match.start()], re.I)):
             return re.sub(r"\b(?:fips|county)\s*$", "", text[:match.start()], flags=re.I).strip(), {"county": match[0]}, match[0]
         if re.match(r"^(?:parcel|license|licence|NPI)\s+", text, re.I):

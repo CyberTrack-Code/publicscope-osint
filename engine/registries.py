@@ -863,6 +863,59 @@ DISCOVERY_SOURCES.update({
 })
 
 
+@dataclass(frozen=True)
+class SearchLane:
+    key: str
+    label: str
+    url: str
+    connectors: tuple[str, ...] = ()
+    snapshots: tuple[str, ...] = ()
+    availability: str = "on search"
+    detail: str = "Eligible queries are checked through the publisher API."
+
+    def matches(self, receipt):
+        return (receipt.provider in self.snapshots or
+                any(receipt.provider == DISCOVERY_SOURCES[key][0] for key in self.connectors))
+
+
+SEARCH_LANES = (
+    SearchLane("dbpr", "Florida DBPR", DISCOVERY_SOURCES["dbpr-directory"][2], ("dbpr",), ("Florida DBPR",), "sync",
+               "Approved division extracts sync in the background. Other divisions require a reviewed release."),
+    SearchLane("sunbiz", "Florida Sunbiz", "https://dos.fl.gov/sunbiz/other-services/data-downloads/quarterly-data/",
+               (), ("Florida Sunbiz",), "publisher access", "The bulk portal requires its published sign-in workflow."),
+    SearchLane("faa-airmen", "FAA Airmen", DISCOVERY_SOURCES["faa-airmen"][2],
+               (), ("FAA Airmen",), "sync", "Florida records from the FAA releasable airmen files."),
+    SearchLane("faa-aircraft", "FAA Aircraft", DISCOVERY_SOURCES["faa-aircraft"][2],
+               (), ("FAA Aircraft",), "sync", "Florida registrants from the FAA releasable aircraft file."),
+    SearchLane("fcc", "FCC ULS", DISCOVERY_SOURCES["fcc"][2],
+               (), ("FCC ULS",), "sync", "Florida licensee records from the FCC amateur radio archive."),
+    SearchLane("cms", "CMS NPI / NPPES", DISCOVERY_SOURCES["npi"][2], ("npi",), ("CMS NPPES",),
+               detail="The live NPI API and any current approved Florida NPPES snapshot."),
+    SearchLane("dor", "Florida DOR", "https://floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx",
+               (), ("Florida DOR",), "source review", "A current, redacted roll release and its schema must be reviewed for automation."),
+    SearchLane("bar", "The Florida Bar", "https://www.floridabar.org/about/faq/rec-request/",
+               (), ("The Florida Bar",), "publisher request", "The Bar provides non-exempt membership extracts by request."),
+    SearchLane("mqa", "Florida Health MQA", "https://flhealthsource.gov/data-portal/",
+               (), ("Florida Health MQA",), "publisher access", "The publisher's licensure download portal requires sign-in."),
+    SearchLane("fdacs", "Florida FDACS", "https://www.fdacs.gov/divisions-offices/licensing/statistical-reports",
+               (), (), "source review", "The Chapter 493 bulk route needs permitted automated access and a reviewed schema."),
+    SearchLane("fec", "OpenFEC", DISCOVERY_SOURCES["fec"][2], ("fec",), (), "restricted",
+               "Schedule A requires eligible noncommercial, non-solicitation use and publisher access."),
+    SearchLane("gdelt", "GDELT news", DISCOVERY_SOURCES["gdelt"][2], ("gdelt",)),
+    SearchLane("tavily", "Tavily", "https://docs.tavily.com/documentation/api-reference/endpoint/search",
+               (), (), "restricted", "Dispatch requires current provider rights and consent to the exact previewed query."),
+    SearchLane("gis", "Florida property GIS", DISCOVERY_SOURCES["county-directory"][2],
+               ("parcel", "orange-parcel", "miami-parcel", "polk-parcel", "pinellas-public-parcel",
+                "palm-beach-parcel", "hillsborough-parcel", "lee-parcel", "volusia-parcel"),
+               detail="The statewide layer and any supported county layer are checked for the query locality."),
+    SearchLane("sec", "SEC EDGAR", DISCOVERY_SOURCES["sec"][2], ("sec",)),
+    SearchLane("court", "CourtListener", DISCOVERY_SOURCES["court"][2], ("court",)),
+    SearchLane("profiles", "Public profile APIs", DISCOVERY_SOURCES["github"][2],
+               ("github", "dev", "gravatar", "wikipedia", "wikidata", "orcid"),
+               detail="Exact identifiers and publisher-specific profile permissions determine eligibility."),
+)
+
+
 def florida_county_directory():
     appraisers = DISCOVERY_SOURCES["county-directory"][2]
     return [{"fips": code, "county": name, "appraiser": COUNTY_PORTALS.get(code, ("", appraisers))[1],
@@ -1507,8 +1560,8 @@ async def smart_dbpr(client, query, place, filename, specialty, *, address_match
 
 
 async def smart_fec(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
-    if os.getenv("PUBLICSCOPE_FEC_EVALUATION") != "1":
-        return DiscoveryBatch(status="policy disabled", detail="Enable the noncommercial, non-solicitation evaluation scope to admit Schedule A fields.")
+    if not (query.fec_evaluation and query.confirm_public_research or os.getenv("PUBLICSCOPE_FEC_EVALUATION") == "1"):
+        return DiscoveryBatch(status="policy disabled", detail="Schedule A requires confirmed noncommercial, non-solicitation use.")
     if not (query.person or query.given or query.surname) or not (place.state or place.zip_code):
         return DiscoveryBatch(status="skipped", detail="Schedule A needs a name and state or ZIP.")
     page = await fec_page(client, query.person or query.given or query.surname, place.state, place.name,

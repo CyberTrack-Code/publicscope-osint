@@ -1,22 +1,29 @@
 """Run the production ASGI app with one controllably slow fixture for stream tests."""
 
 import asyncio
+from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timezone
+from email.utils import format_datetime
+from functools import partial
 import os
 from pathlib import Path
 import sys
 from uuid import uuid4
 
 import uvicorn
+import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from engine.chrome_copilot import ChromeSession, NEEDS_HUMAN
 from engine.deduction import contextual_record
 from engine.discovery import Discovery, Job, Replay
 from engine.main import create_app
+from engine import ai_strategist, main, model_provider
 from engine.models import ChromeEvidence, EvidenceField, Observation, Record, Source
 from engine.registries import batch
+from engine.snapshots import DBPR_ROOT, bootstrap_artifacts
+from engine.transport import RegistryClient
 
 
 jobs = Replay.jobs
@@ -24,6 +31,59 @@ research_jobs = Discovery._research_jobs
 parcel_followups = Discovery._parcel_followups
 pivot_jobs = Discovery._pivot_jobs
 OWNER_KEY = "browser-fixture-parcel"
+
+
+class ReplayVault:
+    records = {}
+
+    def __init__(self, namespace):
+        self.namespace = namespace
+
+    def read(self, provider):
+        return deepcopy(self.records.get((self.namespace, provider)))
+
+    def write(self, provider, value):
+        self.records[self.namespace, provider] = deepcopy(value)
+
+    def delete(self, provider):
+        self.records.pop((self.namespace, provider), None)
+
+
+def publisher_reply(request):
+    if request.url.host == "www2.myfloridalicense.com":
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /sto/file_download/extracts/")
+        if str(request.url) == DBPR_ROOT + "lic48auc.csv":
+            return httpx.Response(200, content=b'25,RE,"SYNCSAMPLE, ARIADNE",,,,,,BOYNTON BEACH,FL,33435,,BK543,A,,,01/01/2020,01/01/2028,,,BK543,\n',
+                                  headers={"Content-Type": "text/csv", "Last-Modified": format_datetime(datetime.now(timezone.utc), usegmt=True)})
+    if request.url.host != "api.tavily.com":
+        return httpx.Response(403)
+    if request.url.path == "/robots.txt":
+        return httpx.Response(200, text="User-agent: *\nAllow: /search")
+    import json
+    body = json.loads(request.content)
+    if request.headers.get("Authorization") != "Bearer fixture-tavily-2026":
+        return httpx.Response(401)
+    terms = body.get("query")
+    assert body.get("search_depth") == "basic" and not body.get("include_raw_content")
+    assert terms in {"Florida Department of Business and Professional Regulation", "Browser Fixture Boynton Beach"}
+    return httpx.Response(200, json={"results": [{"url": "https://example.org/licensed-fixture",
+                                                  "title": "Licensed publisher fixture"}]})
+
+
+async def model_reply(provider, name, _instructions, signals, properties, *, probe_key=None):
+    assert provider == "openai"
+    assert all(key in {"order"} for key in properties)
+    if name == "publicscope_probe":
+        assert probe_key == "fixture-terra-2026" and signals == ["public index lead", 0]
+        order = [0]
+    else:
+        assert name in {"publicscope_steering", "publicscope_briefing"}
+        assert "fixture-terra" not in str(signals) and "Boynton" not in str(signals)
+        order = list(range(len(signals)))
+    model_provider.VERIFIED_MODEL.set(model_provider.OPENAI_MODEL)
+    model_provider.VERIFIED_USAGE.set((98, 12, "stop"))
+    return {"order": order}
 
 
 class BrowserReplay(ChromeSession):
@@ -105,13 +165,18 @@ async def serve():
     runtime = Path(os.environ["PUBLICSCOPE_RUNTIME"])
     marker = runtime / "chromium-restart"
     while True:
-        server = uvicorn.Server(uvicorn.Config(create_app(chrome_factory=BrowserReplay), host="127.0.0.1", port=4320, access_log=False,
-                                               proxy_headers=False, timeout_graceful_shutdown=0))
+        application = create_app(chrome_factory=BrowserReplay)
+        server = uvicorn.Server(uvicorn.Config(application, host="127.0.0.1", port=4320, access_log=False,
+                                               proxy_headers=False, timeout_graceful_shutdown=2))
         worker = asyncio.create_task(server.serve())
         while not worker.done() and not marker.is_file():
             await asyncio.sleep(0.05)
         restarting = marker.is_file() and not worker.done()
         if restarting:
+            for channel in application.state.streams.values():
+                if channel.task and not channel.task.done():
+                    channel.task.cancel()
+                    channel.publish("error", {"detail": "Replay worker restarted."})
             server.should_exit = True
         await worker
         if not restarting:
@@ -120,6 +185,11 @@ async def serve():
 
 
 if __name__ == "__main__":
+    main.WindowsCredentials = ReplayVault
+    main.Bootstrap = partial(main.Bootstrap, artifacts=lambda today: [
+        spec for spec in bootstrap_artifacts(today) if spec.url == DBPR_ROOT + "lic48auc.csv"])
+    main.RegistryClient = lambda quota: RegistryClient(quota=quota, transport=httpx.MockTransport(publisher_reply))
+    model_provider.model_json = ai_strategist.model_json = model_reply
     Replay.jobs = fixture_jobs
     Discovery._research_jobs = browser_fixture_jobs
     Discovery._parcel_followups = browser_fixture_context

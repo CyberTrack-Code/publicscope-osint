@@ -25,7 +25,7 @@ from .models import (DEVELOPER_PROVIDERS, DISCOVERY_POLICY, NICKNAME_VERSION, Co
                      InvestigativeMove, ResearchPivot, ResearchPlan, Search, SearchResult, SmartSearch, Source, SparseSearch,
                      SteeringPanel, folded)
 from .postal_address import street_parts
-from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DBPR_REGIONS, DISCOVERY_SOURCES, DiscoveryBatch, batch,
+from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DBPR_REGIONS, DISCOVERY_SOURCES, SEARCH_LANES, DiscoveryBatch, batch,
                          county_parcels, courtlistener, devto, github, live_news, smart_npi,
                          edgar, gravatar, npi, npi_street_context, orange_parcels, orcid, palm_beach_situs, same_street_parcels,
                          smart_dbpr, smart_dbpr_extracts, smart_fec, smart_parcels,
@@ -318,7 +318,7 @@ class Discovery:
         policy = DISPATCH.set(lambda url, robots: run.charge(hop, job.provider, url, robots))
         queued = QUEUE.set(lambda url: run.note(hop, job.provider, url))
         try:
-            async with asyncio.timeout(9 if run.research else None):
+            async with asyncio.timeout((12 if job.provider == "gdelt" else 9) if run.research else None):
                 return await job.execute()
         except UpstreamCapped as error:
             return DiscoveryBatch(status="capped", detail=str(error))
@@ -459,6 +459,8 @@ class Discovery:
         area = query.locality.replace(",", " ") or " ".join(filter(None, (
             query.city or place.name, query.state, query.zip_code,
         )))
+        if place.zip_code and place.zip_code not in area.split():
+            area = f"{area} {place.zip_code}"
         return tavily_terms(f"{subject} {area}") if subject and area else ""
 
     @staticmethod
@@ -576,6 +578,30 @@ class Discovery:
                     status="capped" if len(found) > 6 else "cached" if retained else "empty",
                     detail=f"{unit} · local snapshot only. Up to six records per source."))
         return matches, coverage
+
+    @staticmethod
+    def _source_evaluations(run):
+        statuses = ("ok", "cached", "empty", "fixture", "blocked", "rate-limited", "unavailable", "capped",
+                    "policy disabled", "terms unreviewed", "skipped")
+        results = []
+        for lane in SEARCH_LANES:
+            rows = [row for row in run.coverage if lane.matches(row) and row.status in statuses]
+            if rows:
+                best = min(rows, key=lambda row: statuses.index(row.status))
+                status, detail = best.status, best.detail
+            elif run.query.mode == "offline":
+                status, detail = "skipped", "This connector has no receipt in the selected offline replay."
+            elif run.query.handle_provider and lane.key != "profiles":
+                status, detail = "skipped", "This lookup is restricted to the selected profile publisher."
+            elif lane.availability == "sync":
+                status, detail = "unavailable", "No current local release was searched for this scope. Check source sync."
+            elif lane.availability != "on search":
+                status, detail = "policy disabled", lane.detail
+            else:
+                status, detail = "skipped", "The query did not have the fields or scope for this connector."
+            results.append(Coverage(provider=lane.label, family="Registered source", url=lane.url,
+                                    status=status, detail=detail, count=best.count if rows else 0))
+        return results
 
     def _local_parcel_context(self, parcels):
         nearby, addresses, entities, deeds = {}, {}, {}, {}
@@ -980,7 +1006,7 @@ class Discovery:
                     run.progress_event()
                     return proposal
 
-                if run.query.analyst_mode == "openai":
+                if run.query.analyst_mode == "openai" and questions:
                     advice = asyncio.create_task(advise())
                 if not offline and not run.stop.is_set():
                     contexts = await self._parcel_followups(run, candidates)
@@ -1065,12 +1091,14 @@ class Discovery:
                 advisory = await advice if advice else None
                 briefing = await self._model_step(run,
                     lambda: strategist.brief(run.query, cards, options, advisory=advisory,
-                                             allow_provider=run.query.analyst_mode != "openai"),
+                                             allow_provider=not run.partial and (
+                                                 run.query.analyst_mode != "openai" or run.query.allow_remote_analyst)),
                     lambda: strategist.brief(run.query, cards, options, allow_provider=False, advisory=advisory))
                 summary["briefing"] = briefing.model_dump(mode="json")
                 if run.steering:
                     summary["steering"] = run.steering.model_dump(mode="json")
                 summary["local_matches"] = [item.model_dump(mode="json") for item in local_matches]
+                summary["source_evaluations"] = [row.model_dump(mode="json") for row in self._source_evaluations(run)]
                 if run.research:
                     summary.update(research=run.research.model_dump(mode="json"),
                                    pivots=[option.pivot.model_dump(mode="json") for option in research_options])

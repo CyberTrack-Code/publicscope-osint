@@ -8,14 +8,15 @@ import { Briefing, CasePanels } from "./evidence-board";
 import { indexShortcuts, publicPhoneDigits } from "./social-links.mjs";
 import { formatQueryField } from "./query-format.mjs";
 import { readSearchStream } from "./search-stream.mjs";
+import { combineEvaluations, wasSearched } from "./source-coverage.mjs";
 import { LocalEvidence } from "./local-evidence";
 import { WebIndexLeads } from "./web-index-leads";
-import { LicensedSearchSetup, NonprofitLookup, PhoneActions, SnapshotResult, SnapshotWorkspace, terraStatus, useTavilySearch } from "./access-tools";
+import { LicensedSearchSetup, NonprofitLookup, PhoneActions, SnapshotResult, SnapshotWorkspace, useTavilySearch } from "./access-tools";
 import type { SnapshotRecord } from "./access-tools";
 import { OperatorSocialEvidence, QuickPin, SocialMatrix } from "./social-command";
 import { CaseShelf, CopyText, citeFact, deskAction } from "./workstation-tools";
 import type { AnalystMode, AnalystPivot, Candidate, ChromeEvidence, ChromeStatus, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
-  Fact, IndexLead, InvestigativeMove, Mode, SearchResult, Section, SteeringChoice } from "./types";
+  Fact, IndexLead, InvestigativeMove, Mode, SearchResult, Section, SteeringChoice, SyncStatus } from "./types";
 
 const GROUPS: [Section, string][] = [
   ["addresses", "Address timeline"],
@@ -314,9 +315,10 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
   </article>;
 }
 
-function CoveragePanel({ rows }: { rows: Coverage[] }) {
-  const available = rows.filter(row => ["ok", "empty", "cached", "fixture"].includes(row.status) ||
-    row.status === "capped" && row.count > 0).length;
+function CoveragePanel({ rows, evaluations, offline }: { rows: Coverage[]; evaluations: Coverage[]; offline: boolean }) {
+  const sources = evaluations.length ? evaluations : rows;
+  const available = sources.filter(wasSearched).length;
+  const replayed = sources.filter(row => row.status === "fixture").length;
   const labels: Record<Coverage["status"], string> = {
     ok: "Live hits", cached: "From cache", fixture: "Offline fixture", empty: "No matches",
     manual: "Direct lookup", blocked: "Publisher access blocked", unavailable: "Lookup did not finish", skipped: "Outside this search",
@@ -334,7 +336,17 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
     return row.detail;
   }
   return <details className="coverage surface">
-    <summary><strong>Source coverage</strong><span>{available} of {rows.length} searched</span></summary>
+    <summary><strong>Source coverage</strong><span>{offline ? `${replayed} replayed · ${available} searched` :
+      `${available} of ${sources.length} searched`}</span></summary>
+    {!!evaluations.length && <section className="coverage-evaluations" aria-label="Registered source evaluations">
+      <h3>{evaluations.length} source groups evaluated</h3>
+      <dl>{evaluations.map(row => <div key={row.provider}>
+        <dt>{row.provider}</dt><dd>
+          <strong className={`coverage-badge coverage-${row.status.replaceAll(" ", "-")}`}>{labels[row.status]}</strong>
+          <span>{row.detail}</span>
+        </dd>
+      </div>)}</dl>
+    </section>}
     <ul>{rows.map((row, index) => <li key={`${row.provider}-${index}`}>
       <div>{sourceLink(row.url, row.provider)}<span>{row.family}</span></div>
       <div><strong className={`coverage-badge coverage-${row.status.replaceAll(" ", "-")}`}><span aria-hidden="true">{row.status === "blocked" ? "⊘" : "•"}</span> {labels[row.status]}
@@ -381,8 +393,10 @@ export default function Workstation() {
   const [mode, setMode] = useState<Mode>("live");
   const tavily = useTavilySearch();
   const tavilyRun = useRef("");
-  const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
+  const [analystMode, setAnalystMode] = useState<AnalystMode>("auto");
   const [terra, setTerra] = useState("missing-key");
+  const [sync, setSync] = useState<SyncStatus>();
+  const [syncRevision, setSyncRevision] = useState(0);
   const [synthesisStatus, setSynthesisStatus] = useState("");
   const [synthesisLead, setSynthesisLead] = useState<IndexLead>();
   const [phoneResult, setPhoneResult] = useState<{ digits: string; rows: SnapshotRecord[] }>();
@@ -450,6 +464,26 @@ export default function Workstation() {
     }).catch(() => undefined);
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: number;
+    async function refresh() {
+      let delay = 30_000;
+      try {
+        const response = await post("bootstrap-status", {}, controller.signal);
+        if (!response.ok) throw new Error("Source sync status unavailable");
+        const status = await response.json() as SyncStatus;
+        if (!controller.signal.aborted) setSync(status);
+        if (status.running) delay = 2000;
+      } catch {
+        if (!controller.signal.aborted) setSync(undefined);
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(refresh, delay);
+    }
+    void refresh();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [syncRevision]);
 
   const discoveryId = result?.status ? result.id : undefined;
   const chromeReady = !!chromeStatus && chromeStatus.status !== "unavailable";
@@ -532,6 +566,7 @@ export default function Workstation() {
   function populateFixture() {
     if (!form.current) return;
     form.current.reset();
+    setPhoneCommand(false);
     setGiven("Bob");
     setFull("");
     setExcluded([]);
@@ -548,6 +583,7 @@ export default function Workstation() {
   function loadExample(value: string) {
     if (!form.current) return;
     form.current.reset();
+    setPhoneCommand(Boolean(publicPhoneDigits(value)));
     setGiven("");
     setFull("");
     setExcluded([]);
@@ -589,6 +625,7 @@ export default function Workstation() {
       let terminal = false;
       function onEvent(event: string, data: unknown, sequence?: number) {
         if (resettingRun.current === prepared.id) return;
+        if (sequence !== undefined && sequence <= cursor && event !== "snapshot") return;
         cursor = Math.max(cursor, sequence ?? 0);
         if (event === "progress") {
           const update = data as DiscoveryProgress;
@@ -612,13 +649,22 @@ export default function Workstation() {
       }
       for (let attempt = 0; attempt < 3; attempt++) {
         const body = { run_id: prepared.id, cursor, owner_epoch: prepared.owner_epoch, chrome_copilot: chromeCopilot };
-        const response = await post("search-stream", body, undefined, prepared.owner_token);
+        let response;
+        try {
+          response = await post("search-stream", body, undefined, prepared.owner_token);
+        } catch (failure) {
+          if (attempt === 2) throw failure;
+          continue;
+        }
         if (resettingRun.current === prepared.id) break;
         if (response.status === 204) {
           const snapshot = await post("discovery-read", { run_id: prepared.id });
           if (!snapshot.ok) throw new Error(await requestError(snapshot));
           const restored = await snapshot.json() as SearchResult;
-          if (resettingRun.current !== prepared.id) setResult(restored);
+          if (resettingRun.current !== prepared.id) {
+            setResult(restored);
+            setLeads(restored.leads ?? []);
+          }
           break;
         }
         if (!response.ok) throw new Error(await requestError(response));
@@ -759,6 +805,7 @@ export default function Workstation() {
       setPlan(undefined);
       setLeads([]);
       setPurgeMessage("Local searches, cache, dossiers and attached photos cleared.");
+      setSyncRevision(revision => revision + 1);
     } catch (error) {
       setPurgeMessage(error instanceof Error ? error.message : "Purge failed.");
     } finally {
@@ -782,7 +829,10 @@ export default function Workstation() {
     setChromePins([]);
     setAccessEpoch(epoch => epoch + 1);
     running.current = true;
-    submitted.current = criteria;
+    const { age_min, age_max, confirm_public_research, confirm_model_cost, ...fields } = criteria;
+    submitted.current = { ...fields, age_min, age_max, confirm_public_research };
+    const costConsent = form.current?.elements.namedItem("confirm_model_cost");
+    if (costConsent instanceof HTMLInputElement) costConsent.checked = false;
     const recent = (criteria.query || [criteria.full_name || [criteria.first_name, criteria.last_name].filter(Boolean).join(" "),
       criteria.handle, criteria.city, criteria.county, criteria.zip_code, criteria.keyword].filter(Boolean).join(" ")).trim();
     if (recent) void deskAction("recent", { query: recent }).then(() => {
@@ -797,7 +847,6 @@ export default function Workstation() {
     setResult(undefined);
     setLeads([]);
     setStreamCoverage([]);
-    const { age_min, age_max, confirm_public_research, confirm_model_cost, ...fields } = criteria;
     setScopeNote("");
     if (fields.city?.includes(",") && !fields.county && !fields.state && !fields.zip_code) {
       fields.locality = fields.city;
@@ -818,8 +867,10 @@ export default function Workstation() {
         age_min: age_min ? Number(age_min) : null, age_max: age_max ? Number(age_max) : null,
         excluded_aliases: deselected, mode, analyst_mode: analystMode,
         chrome_copilot: mode === "live" && chromeCopilot,
-        allow_remote_analyst: analystMode === "openrouter" || analystMode === "openai" && confirm_model_cost === "on",
+        allow_remote_analyst: analystMode === "openrouter" ||
+          (analystMode === "auto" || analystMode === "openai") && terra === "ready" && confirm_model_cost === "on",
         confirm_public_research: confirm_public_research === "on",
+        fec_evaluation: mode === "live" && confirm_public_research === "on",
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
@@ -829,7 +880,9 @@ export default function Workstation() {
       const prepared = await response.json() as DiscoveryPlan;
       if (prepared.county_fips) setDirectoryCounty(prepared.county_fips);
       if (prepared.research || prepared.developer_choices?.length) setInterpretation(prepared);
-      if (prepared.neighborhood) setScopeNote(`${prepared.neighborhood} uses the ${prepared.city} municipal search area.`);
+      if (prepared.neighborhood) setScopeNote(prepared.city ?
+        `${prepared.neighborhood} uses ${prepared.city} for search context.` :
+        `${prepared.neighborhood} is postal context for ZIP ${prepared.zip_code}.`);
       const subject = prepared.research?.subject;
       setContext({ full_name: prepared.research?.intent === "person" ? subject || "" :
         fields.full_name || [fields.first_name, fields.last_name].filter(Boolean).join(" "),
@@ -882,14 +935,14 @@ export default function Workstation() {
   const visibleCandidates = result?.candidates.filter(candidate => narrowing.every(choice => narrows(candidate, choice))) || [];
   const pinnedBrowserPages = [...new Map([...(result?.chrome_evidence || []), ...chromePins].map(pin => [pin.id, pin])).values()];
   const openAISelected = analystMode === "auto" || analystMode === "openai";
-  const openAIWorked = interpretation?.research?.strategist === "openai" || result?.analyst?.used === "openai" ||
-    result?.briefing?.strategist === "openai";
   const providerStatus = analystMode === "ollama" ? "Local Ollama selected" : analystMode === "openrouter" ? "OpenRouter selected" :
-    terraStatus(openAISelected && (openAIWorked || !result && terra === "ready") ? "ready" : "fallback");
+    openAISelected && terra === "ready" ?
+      "Analyst: gpt-6.1-terra Live" : "Analyst: $0 Built-In Strategist";
 
   async function reversePhone(value: string) {
     const digits = publicPhoneDigits(value);
     if (!digits || running.current || purgePending) return;
+    running.current = true;
     setError("");
     setPending(true);
     setPhoneResult(undefined);
@@ -903,6 +956,7 @@ export default function Workstation() {
     } catch {
       setError("The local registry phone lookup could not complete.");
     } finally {
+      running.current = false;
       setPending(false);
     }
   }
@@ -939,6 +993,10 @@ export default function Workstation() {
       <div className="header-inner">
         <Link className="brand" href="/"><span className="brand-mark" aria-hidden="true"><i /></span>
           <span>PublicScope<span className="brand-version"> OSINT</span></span></Link>
+        {sync && <p className="status-chip sync-pill" role="status">
+          {sync.sources.length} registered sources · {sync.paused ? "Auto-sync paused" : sync.running ? "Auto-sync running" :
+            sync.active_snapshots ? `${sync.active_snapshots} local ${sync.active_snapshots === 1 ? "snapshot" : "snapshots"}` : "Awaiting public releases"}
+        </p>}
         <label className="analyst-selector">AI Analyst Mode
           <select value={analystMode} disabled={pending} onChange={event => {
             setAnalystMode(event.target.value as AnalystMode);
@@ -1066,24 +1124,34 @@ export default function Workstation() {
               {mode === "live" && <button type="button" className="button secondary" onClick={openChromeCopilot}>Open in Chrome Co-Pilot</button>}
             </div>
           </div>
-          {analystMode === "openai" && <label className="social-attestation">
-            <input name="confirm_model_cost" type="checkbox" required={!phoneCommand} /> Allow one optional OpenAI advisory call per search, up to $0.02. Only anonymous options leave this workstation.
+          {openAISelected && terra === "ready" && !phoneCommand && <label className="social-attestation">
+            <input name="confirm_model_cost" type="checkbox" /> Allow one optional OpenAI advisory call per search, up to $0.02. Only anonymous options leave this workstation.
           </label>}
           {mode === "live" && <div className="social-investigation">
             <p className="live-note">Live mode sends search terms to the approved registries in the preview.</p>
             <label className="live-note social-attestation">
-              <input type="checkbox" checked={tavily.enabled} disabled={!tavily.ready}
-                onChange={event => { event.stopPropagation(); tavily.select(event.target.checked); }} />
-              Include live web leads from Tavily
-            </label>
-            {!tavily.ready && <p className="live-note">Enable Tavily name and handle searches in Connect provider.</p>}
-            <label className="live-note social-attestation">
-              <input type="checkbox" name="confirm_public_research" required={!phoneCommand} />
+              <input type="checkbox" name="confirm_public_research" required={!phoneCommand} aria-describedby="fec-scope" />
               I confirm a lawful purpose and an adult subject for this live search.
             </label>
+            <p id="fec-scope" className="candidate-note">This confirmation includes noncommercial, non-solicitation use of eligible OpenFEC contributor records.</p>
           </div>}
           {analystMode === "openrouter" && <p className="live-note">OpenRouter receives anonymous signal categories for this search. Record links, names and photos stay on this workstation.</p>}
         </fieldset>
+        {mode === "live" && <div className="social-investigation">
+          <label className="live-note social-attestation">
+            <input type="checkbox" checked={tavily.enabled} disabled={!tavily.ready}
+              onChange={event => {
+                if (!event.target.checked) tavilyRun.current = "";
+                tavily.select(event.target.checked);
+              }} />
+            Include live web leads from Tavily
+          </label>
+          {!tavily.ready && <div className="access-actions">
+            <p className="live-note">{tavily.access?.detail || "Checking Tavily access…"}</p>
+            <button type="button" className="button subtle" onClick={() => document.getElementById("connect-provider")?.click()}>
+              Review Tavily setup</button>
+          </div>}
+        </div>}
       </form>
       </section>
       <CaseShelf query={historyQuery} revision={historyRevision} load={loadExample} />
@@ -1126,6 +1194,8 @@ export default function Workstation() {
           plan.county ? plan.county + " County" + (plan.county_fips ? " (" + plan.county_fips + ")" : "") : "",
           plan.state, plan.zip_code].filter(Boolean).join(" · ")}</p>
         <ul>{plan.recipients.map(item => <li key={item.provider}><strong>{item.provider}</strong> · {item.fields}</li>)}</ul>
+        {plan.recipients.some(item => /property|parcel/i.test(item.provider)) &&
+          <p>Parcel maps with published geometry may load Esri satellite tiles. Google Earth opens from the parcel panel.</p>}
         {!!tavilyQueries.length && <p><strong>Tavily receives</strong> {tavilyQueries.map(query =>
           <code key={query}>{query}</code>)}</p>}
         <p>If an official live parcel supplies a map point, its explorer loads Esri imagery for that area.</p>
@@ -1143,9 +1213,13 @@ export default function Workstation() {
       </section>}
 
       <section className="results" aria-labelledby="results-title">
-        <SnapshotWorkspace />
+        <SnapshotWorkspace sync={sync} onSync={() => setSyncRevision(revision => revision + 1)} />
         <NonprofitLookup />
-        <LicensedSearchSetup key={accessEpoch} onTavilyChange={tavily.refresh} terra={terra} onTerraChange={setTerra} />
+        <LicensedSearchSetup key={accessEpoch} setup={tavily.access} onTavilyChange={tavily.refresh} terra={terra}
+          onTerraChange={status => {
+            setTerra(status);
+            if (status === "ready") setAnalystMode("auto");
+          }} />
         {phoneResult && <section className="surface discovery-panel" aria-label="Published registry phone matches">
           <h2>Published registry phone matches</h2>
           {phoneResult.rows.length ? <ul className="relationship-evidence">{phoneResult.rows.map(row =>
@@ -1158,7 +1232,9 @@ export default function Workstation() {
           </div>}
         </section>}
         {tavily.receipt && <section className="surface discovery-panel" aria-labelledby="tavily-leads-title">
-          <h2 id="tavily-leads-title">Tavily live web leads</h2>
+          <div className="panel-heading"><h2 id="tavily-leads-title">Tavily live web leads</h2>
+            {["ok", "empty", "partial"].includes(tavily.receipt.status) && <span className="status-chip">Tavily Live</span>}
+          </div>
           <p role="status">{tavily.receipt.status === "empty" ? "Tavily returned no web leads for this query." :
             tavily.receipt.detail || tavily.receipt.status}</p>
           <WebIndexLeads leads={tavily.receipt.leads || []} expanded pins={tavily.pins} onPin={tavily.togglePin}
@@ -1212,7 +1288,9 @@ export default function Workstation() {
         {(pending || result) && <SummaryStrip rows={result?.coverage ?? streamCoverage} pending={pending}
           tavilyHits={tavily.receipt?.leads?.length ?? 0} tavilyPending={tavily.receipt?.status === "searching"} />}
         {pending && <div className="stream-status surface" role="status">
-          <h3>Searching {mode === "offline" ? "local fixtures" : "public registries"}…</h3>
+          <h3>{phoneCommand ? "Checking published registry phones…" :
+            `Searching ${mode === "offline" ? "local fixtures" : "public registries"}…`}</h3>
+          <div className="search-skeleton" aria-hidden="true"><span /><span /><span /></div>
           {progress && <p>{progress.stage}</p>}
           {streamCoverage.length > 0 && <p>{streamCoverage.at(-1)?.provider} · {streamCoverage.at(-1)?.count} hits · {streamCoverage.at(-1)?.status}</p>}
           {watching && <p>Read-only view</p>}
@@ -1265,7 +1343,7 @@ export default function Workstation() {
         </section>}
         {pending && progress && progress.outgoing.length > 0 &&
           <details className="surface discovery-panel" aria-label="Outbound requests">
-            <summary>Outbound requests</summary><ol>{progress.outgoing.map(item => <li key={item.url}>
+            <summary>Outbound requests</summary><ol>{progress.outgoing.map((item, index) => <li key={`${item.url}-${index}`}>
               Hop {item.hop} · {item.provider} · {item.state === "queued" ? "Queued" : "Dispatched"}<br /><code>{item.url}</code></li>)}</ol>
           </details>}
         {(pending ? !!progress?.pivots?.length : !!result?.pivots?.length) && <details className="surface discovery-panel">
@@ -1285,10 +1363,11 @@ export default function Workstation() {
           <p className="results-note" role="status">{result.status ? <><strong>{statuses[result.status]}</strong> · {result.partial ?
             `Partial snapshot (${result.partial}). ` : ""}{result.status === "abstained ambiguous" ? "Add a surname, ZIP or employer to narrow the search." :
               "Corroboration applies to linked records. Match estimates are uncalibrated."}</> : result.candidates.length ?
-            "Ranked by match confidence. Scores are heuristic estimates." : "No candidates in the records searched. Check coverage for unavailable sources."}</p>
+            "Ranked by match confidence. Scores are heuristic estimates." : "No candidates in the records searched. Check source coverage or try a more specific search."}</p>
           {result.analyst && <p className="results-note">Analyst used {analystLabels[result.analyst.used]}
             {result.analyst.fallback && " · " + analystLabels[result.analyst.requested] + " unavailable for this run"}.</p>}
-          <CoveragePanel rows={result.coverage} />
+          <CoveragePanel rows={result.coverage} offline={result.mode === "offline"}
+            evaluations={combineEvaluations(result.source_evaluations ?? [], phoneResult ? undefined : tavily.receipt)} />
           {!!result.local_matches?.length && <details className="surface discovery-panel">
             <summary>Local official snapshot matches ({result.local_matches.length})</summary>
             <ContextRecords items={result.local_matches} inspect={inspect} />

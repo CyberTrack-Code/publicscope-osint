@@ -146,11 +146,18 @@ export type Coverage = {
   detail: string;
 };
 
+export type SyncStatus = {
+  enabled: boolean; running: boolean; paused: boolean; active_snapshots: number;
+  sources: { key: string; label: string; url: string; detail: string; availability: string;
+    active_snapshots: number; sync: Record<string, number> }[];
+};
+
 export type SearchResult = {
   id: string;
   mode: Mode;
   candidates: Candidate[];
   coverage: Coverage[];
+  source_evaluations?: Coverage[];
   status?: DiscoveryStatus | null;
   partial?: "cancelled" | "deadline" | null;
   leads?: IndexLead[];

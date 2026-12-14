@@ -1,3 +1,6 @@
 -r requirements.txt
 pytest==9.0.3
+httpx2==2.18.1
+httpcore2==2.18.1
+truststore==0.10.5
 psutil==7.2.2

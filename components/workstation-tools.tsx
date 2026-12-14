@@ -40,12 +40,17 @@ export function CaseShelf({ query, revision, load }: { query: string; revision: 
       <button type="button" className="button secondary" disabled={!query} onClick={() => void change("bookmark", query)}>Bookmark current query</button>
       <button type="button" className="button subtle" disabled={!entries.length} onClick={() => void change("purge")}>Clear bookmarks and history</button>
     </div>
-    {(["Saved cases", "Recent searches"] as const).map((label, index) => <section key={label} aria-label={label}>
-      <h3>{label}</h3>
-      <ul className="case-shelf-list">{entries.filter(row => index === 1 || row.bookmarked).slice(0, 8).map(row =>
-        <li key={row.query}><button type="button" className="button subtle" onClick={() => load(row.query)}>{row.query}</button></li>)}</ul>
-    </section>)}
-    {notice && <p role="status">{notice}</p>}
+    {(["Saved cases", "Recent searches"] as const).map((label, index) => {
+      const rows = entries.filter(row => index === 1 || row.bookmarked).slice(0, 8);
+      return <section key={label} aria-label={label}>
+        <h3>{label}</h3>
+        {rows.length ? <ul className="case-shelf-list">{rows.map(row =>
+          <li key={row.query}><button type="button" className="button subtle" onClick={() => load(row.query)}>{row.query}</button></li>)}</ul> :
+          <p className="candidate-note">{index ? "Run a search to add it to your recent queries." :
+            "Bookmark the current query to find it here later."}</p>}
+      </section>;
+    })}
+    <p role="status" className={notice ? "action-feedback" : "sr-only"}>{notice}</p>
   </details>;
 }
 
@@ -64,6 +69,6 @@ export function CopyText({ children, text }: { children: ReactNode; text: string
         setNotice("Clipboard unavailable");
       }
     }}>{children}</button>
-    {notice && <span role="status">{notice}</span>}
+    <span role="status" className={notice ? "action-feedback" : "sr-only"}>{notice}</span>
   </span>;
 }

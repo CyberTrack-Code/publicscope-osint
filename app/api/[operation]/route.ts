@@ -6,7 +6,8 @@ const PHOTO_BODY = 8 * 1024 * 1024;
 const OPERATIONS = new Set(["search", "dossier", "photo", "photo-preview", "photo-evidence", "avatar", "discovery-options",
   "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge", "smart-plan",
   "research-plan", "search-stream", "active-discovery", "local-index", "photo-draft", "pin-social", "snapshot-search",
-  "snapshot-inventory", "snapshot-import", "snapshot-roles", "nonprofit-lookup", "capture-record", "licensed-provider", "terra-provider", "workstation-state",
+  "snapshot-inventory", "snapshot-import", "snapshot-roles", "bootstrap-status", "bootstrap-now",
+  "nonprofit-lookup", "capture-record", "licensed-provider", "terra-provider", "workstation-state",
   "discovery-transfer", "discovery-reset", "chrome-copilot/status", "chrome-copilot/resume", "chrome-copilot/pin"]);
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };

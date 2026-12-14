@@ -3,6 +3,9 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+// Playwright enables color for subprocesses. Avoid passing the contradictory inherited setting.
+delete process.env.NO_COLOR;
+const providerEnvironment = { OPENAI_API_KEY: "", OPENROUTER_API_KEY: "", TAVILY_API_KEY: "" };
 const token = randomBytes(32).toString("hex");
 const venvPython = process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python";
 const python = existsSync(venvPython) ? `"${path.resolve(venvPython)}"` : "python";
@@ -21,13 +24,12 @@ export default defineConfig({
       env: {
         PUBLICSCOPE_WORKER_TOKEN: token,
         PUBLICSCOPE_RUNTIME: replayRuntime,
-        OPENAI_API_KEY: "",
-        OPENROUTER_API_KEY: "",
+        ...providerEnvironment,
       },
     },
     {
       command: "npm run start", url: "http://127.0.0.1:4319/",
-      env: { PUBLICSCOPE_WORKER_TOKEN: token, NEXT_TELEMETRY_DISABLED: "1" },
+      env: { ...providerEnvironment, PUBLICSCOPE_WORKER_TOKEN: token, NEXT_TELEMETRY_DISABLED: "1" },
     },
   ],
 });

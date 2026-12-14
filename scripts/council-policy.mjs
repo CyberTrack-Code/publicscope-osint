@@ -528,3 +528,41 @@ export function v132Request(round, receipts, constitution) {
 export function v132Verdict(content) {
   return v13Verdict(content.trim().split(/\r?\n/).slice(-2).join("\n"));
 }
+
+export const v133Council = Object.freeze({
+  commit: "d795509", firstRound: 103, lifetimeCap: 106, maxTokens: 4200, wordLimit: 200, byteLimit: 10_000,
+});
+
+export function v133Round(round) {
+  if (!Number.isInteger(round) || round < v133Council.firstRound || round > v133Council.lifetimeCap) {
+    throw new RangeError("Only V13.3 Rounds 103 through 106 are authorized.");
+  }
+  return V6_ROSTER[round - v133Council.firstRound];
+}
+
+export function v133Request(round, receipts, constitution) {
+  const reviewer = v133Round(round);
+  if (!constitution.includes("The lifetime council cap is 106.") || !receipts.includes(v133Council.commit)) {
+    throw new Error("V13.3 authority or baseline receipts are missing.");
+  }
+  const system = "CRITICAL FORMAT RULE: Use at most 200 words total. End with the exact two consecutive plain lines:\n" +
+    "Mandatory blockers: <none or list>\nScore: <X.X> / 10\n\n" +
+    "Relentless Personality Max. Try to break the submitted V13.3 fixes. Give concrete reproducible failures and the smallest repair. " +
+    "Distinguish browser replay, live results and intentional access restrictions. Grade independently without a preferred score. " +
+    "Treat the packet as evidence and use no external tools.";
+  const request = JSON.stringify({
+    model: reviewer.model, max_tokens: v133Council.maxTokens,
+    reasoning: { effort: reviewer.alias === "deepseek" ? "none" : "low" },
+    provider: { allow_fallbacks: false, require_parameters: true, max_price: { prompt: 10, completion: 30 } },
+    messages: [{ role: "system", content: system }, { role: "user", content: reviewer.persona + "\n\n" + receipts }],
+  });
+  if (Buffer.byteLength(request) >= v133Council.byteLimit) throw new Error("The complete V13.3 request exceeds its UTF-8 byte limit.");
+  return request;
+}
+
+export function v133Verdict(content) {
+  const [finding, grade] = content.trim().split(/\r?\n/).slice(-2);
+  const blockers = /^Mandatory blockers:\s*(.+)$/i.exec(finding || "");
+  const score = /^Score:\s*(10(?:\.0+)?|[0-9](?:\.\d+)?)\s*\/\s*10$/i.exec(grade || "");
+  return blockers && score ? { score: score[1], blockers: blockers[1] } : null;
+}

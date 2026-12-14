@@ -155,6 +155,7 @@ def test_terra_lifecycle_only_passes_anonymous_probe(monkeypatch):
 
 async def terra_probe(monkeypatch):
     calls = []
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     vault = {}
     credentials = SimpleNamespace(read=vault.get, write=lambda slot, value: vault.update({slot: dict(value)}))
     monkeypatch.setattr("engine.model_provider.terra_pins", lambda: (1, 5))

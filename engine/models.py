@@ -180,6 +180,7 @@ class SmartSearch(Search):
     analyst_mode: AnalystMode = "offline"
     allow_remote_analyst: bool = False
     chrome_copilot: StrictBool = False
+    fec_evaluation: StrictBool = False
 
     @field_validator("first_name", "last_name", "locality")
     @classmethod
@@ -612,6 +613,7 @@ class SearchResult(BaseModel):
     mode: Mode
     candidates: list[Candidate]
     coverage: list[Coverage]
+    source_evaluations: list[Coverage] = Field(default_factory=list)
     status: DiscoveryStatus | None = None
     partial: Literal["cancelled", "deadline"] | None = None
     leads: list[IndexLead] = Field(default_factory=list)

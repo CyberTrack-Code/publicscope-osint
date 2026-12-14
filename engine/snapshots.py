@@ -12,6 +12,7 @@ import zipfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path, PurePosixPath
 from typing import Literal
 from urllib.parse import urlsplit
@@ -25,15 +26,25 @@ from .record_policy import PROTECTED, allowed_value
 from .resolve import property_owner_kind
 
 DBPR_ROOT = "https://www2.myfloridalicense.com/sto/file_download/extracts/"
+DBPR_CONSTRUCTION = "CONSTRUCTIONLICENSE_1.csv"
 DBPR_FILES = {**{f"RE_rgn{i}.csv": "Real estate licensee" for i in range(1, 15)},
               "cilb_certified.csv": "Certified contractor", "cilb_registered.csv": "Registered contractor",
               "lic38cam.csv": "Community association manager", "lic08el.csv": "Electrical contractor",
-              "lic48auc.csv": "Auctioneer"}
+              "lic48auc.csv": "Auctioneer", DBPR_CONSTRUCTION: "Construction licensee"}
 DBPR_LEGACY = frozenset(DBPR_FILES)
+DBPR_AUTO = DBPR_LEGACY - {"cilb_certified.csv", "cilb_registered.csv"}  # Publisher continuing education feeds.
 DBPR_FILES.update({"COSMETOLOGYLICENSE_1.csv": "Cosmetology licensee", "lic03bb.csv": "Barber licensee",
                    "accountancy": "Accountancy licensee",
                    **{f"hrfood{i}.csv": "Food service establishment" for i in range(1, 8)},
                    **{f"hrlodge{i}.csv": "Lodging establishment" for i in range(1, 8)}})
+FAA_AIRCRAFT_ZIP = "https://registry.faa.gov/database/ReleasableAircraft.zip"
+FAA_AIRMEN_ROOT = "https://registry.faa.gov/database/"
+FCC_AMATEUR_ZIP = "https://data.fcc.gov/download/pub/uls/complete/l_amat.zip"
+DBPR_DOWNLOAD_POLICY = "https://www2.myfloridalicense.com/public-records-read-medisclaimer/"
+DBPR_CONSTRUCTION_POLICY = "https://www2.myfloridalicense.com/construction-industry/public-records/"
+FAA_AIRCRAFT_POLICY = "https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download"
+FAA_AIRMEN_POLICY = "https://www.faa.gov/licenses_certificates/airmen_certification/releasable_airmen_download"
+FCC_DOWNLOAD_POLICY = "https://opendata.fcc.gov/Wireless/FCC-Universal-Licensing-System-ULS-/x28i-i4z4"
 PROFESSION_HOSTS = {"mqa": {"floridahealth.gov", "www.floridahealth.gov", "mqa-internet.doh.state.fl.us",
                             "mqa-flhealth.hydra.ondemand.com"},
                     "bar": {"www.floridabar.org", "floridabar.org"},
@@ -44,11 +55,15 @@ LAYOUTS = {"dbpr": {"dbpr-license-v1", "dbpr-accountancy-17", "dbpr-hospitality"
            "sunbiz": {"sunbiz-corporate-1440", "sunbiz-dba-fixed", "sunbiz-event-fixed"},
            "dor": {"dor-public-nal-v1", "dor-public-sdf-v1"}, "irs": {"irs-990-xml"},
            "nppes": {"nppes-v2", "nppes-deactivation-v2"},
+           "faa-airmen": {"faa-airmen-basic"}, "faa-aircraft": {"faa-aircraft-master"},
+           "fcc": {"fcc-uls-amateur-en"},
            **{family: {"publisher-license-csv"} for family in PROFESSION_HOSTS}}
 MAX_BYTES = {"dbpr": 250_000_000, "sunbiz": 3_000_000_000, "dor": 650_000_000,
-             "irs": 2_000_000_000, "nppes": 4_000_000_000, **dict.fromkeys(PROFESSION_HOSTS, 250_000_000)}
+             "irs": 2_000_000_000, "nppes": 4_000_000_000, "faa-airmen": 100_000_000,
+             "faa-aircraft": 180_000_000, "fcc": 350_000_000, **dict.fromkeys(PROFESSION_HOSTS, 250_000_000)}
 # The Sunbiz quarterly archive contains ten shards. Read just the reviewed member.
-MAX_ARCHIVE_EXPANDED = {**MAX_BYTES, "sunbiz": 10 * MAX_BYTES["sunbiz"], "nppes": 12_000_000_000}
+MAX_ARCHIVE_EXPANDED = {**MAX_BYTES, "sunbiz": 10 * MAX_BYTES["sunbiz"], "nppes": 12_000_000_000,
+                        "faa-airmen": 750_000_000, "faa-aircraft": 600_000_000, "fcc": 1_800_000_000}
 ID = re.compile(r"[A-Z0-9][A-Z0-9 ._/-]{0,64}", re.ASCII)
 ADDR_LABELS = {"STREET": "ST", "AVENUE": "AVE", "ROAD": "RD", "BOULEVARD": "BLVD", "DRIVE": "DR"}
 PROTECTION = {"CONFID_FLG", "CONFIDENTIAL", "PROTECTED", "IS_PROTECTED", "EXEMPT_OWNER"}
@@ -56,6 +71,57 @@ PROTECTION = {"CONFID_FLG", "CONFIDENTIAL", "PROTECTED", "IS_PROTECTED", "EXEMPT
 
 def now_utc():
     return datetime.now(timezone.utc)
+
+
+@dataclass(frozen=True)
+class BootstrapArtifact:
+    url: str
+    layout: str
+    units: tuple[tuple[str, str | None], ...]
+    policy_url: str
+    max_bytes: int
+    refresh_days: int
+    lifetime_days: int
+
+
+def bootstrap_artifacts(today: date):
+    dbpr = tuple(BootstrapArtifact(DBPR_ROOT + name, "dbpr-license-v1", ((f"dbpr:{name}", None),),
+                                   DBPR_CONSTRUCTION_POLICY if name == DBPR_CONSTRUCTION else DBPR_DOWNLOAD_POLICY,
+                                   90_000_000 if name == DBPR_CONSTRUCTION else 45_000_000, 7, 21)
+                 for name in DBPR_FILES if name in DBPR_AUTO)
+    return (*dbpr,
+            BootstrapArtifact(FAA_AIRCRAFT_ZIP, "faa-aircraft-master", (("faa-aircraft:fl", "MASTER.txt"),),
+                              FAA_AIRCRAFT_POLICY, 100_000_000, 3, 10),
+            BootstrapArtifact(f"{FAA_AIRMEN_ROOT}CS{today:%m%Y}.zip", "faa-airmen-basic",
+                              (("faa-airmen:pilot", "PILOT_BASIC.csv"), ("faa-airmen:nonpilot", "NONPILOT_BASIC.csv")),
+                              FAA_AIRMEN_POLICY, 100_000_000, 7, 45),
+            BootstrapArtifact(FCC_AMATEUR_ZIP, "fcc-uls-amateur-en", (("fcc:amateur", "EN.dat"),),
+                              FCC_DOWNLOAD_POLICY, 275_000_000, 7, 21))
+
+
+def bootstrap_artifact(url, today=None):
+    today = today or now_utc().date()
+    return next((item for item in bootstrap_artifacts(today) if item.url == url), None)
+
+
+def bootstrap_manifests(spec, page):
+    if page.url != spec.url:
+        raise ValueError("The publisher redirected the reviewed artifact.")
+    if not page.last_modified:
+        raise ValueError("The publisher did not date the artifact.")
+    modified = parsedate_to_datetime(page.last_modified)
+    if modified.tzinfo is None:
+        raise ValueError("The publisher artifact date has no timezone.")
+    retrieved = page.retrieved_at.astimezone(timezone.utc)
+    modified = modified.astimezone(timezone.utc)
+    if modified > retrieved + timedelta(minutes=1):
+        raise ValueError("The publisher artifact date is in the future.")
+    return [Manifest(unit=unit, layout=spec.layout, artifact_url=page.url, member=member,
+                     publication=modified.date(), retrieved_at=retrieved,
+                     expires_at=min(retrieved, modified) + timedelta(days=spec.lifetime_days),
+                     sha256=page.artifact_sha256, bytes=page.artifact_size, row_limit=3_000_000,
+                     public_distribution_confirmed=True)
+            for unit, member in spec.units]
 
 
 class SourceApproval(BaseModel):
@@ -123,7 +189,8 @@ class Manifest(BaseModel):
         return {"dbpr": "Florida DBPR", "sunbiz": "Florida Sunbiz", "dor": "Florida DOR",
                 "irs": "Internal Revenue Service", "nppes": "CMS NPPES", "mqa": "Florida Health MQA",
                 "bar": "The Florida Bar", "dfs": "Florida DFS", "ofr": "Florida OFR",
-                "education": "Florida Department of Education"}[self.family]
+                "education": "Florida Department of Education", "faa-airmen": "FAA Airmen",
+                "faa-aircraft": "FAA Aircraft", "fcc": "FCC ULS"}[self.family]
 
     @model_validator(mode="after")
     def approved_unit(self):
@@ -176,6 +243,10 @@ class Manifest(BaseModel):
             or family == "nppes" and unit in {"fl", "fl-weekly", "fl-deactivation"} and url.netloc == "download.cms.gov"
             and re.fullmatch(r"/nppes/[A-Za-z0-9_.-]+\.zip", url.path, re.I) and (unit == "fl-deactivation") == (
                 self.layout == "nppes-deactivation-v2") and bool(self.member and re.fullmatch(r"npidata_pfile_[A-Za-z0-9_-]+\.csv", self.member, re.I))
+            or family in {"faa-airmen", "faa-aircraft", "fcc"} and (
+                (review := bootstrap_artifact(self.artifact_url, self.publication)) is not None
+                and self.layout == review.layout and (self.unit, self.member) in review.units
+            )
             or family in PROFESSION_HOSTS and mapped and url.netloc in PROFESSION_HOSTS[family]
             and re.fullmatch(r"[a-z0-9-]{1,40}", unit) and re.fullmatch(r"/[A-Za-z0-9_/%.-]+\.(?:csv|zip)", url.path, re.I)
         )
@@ -201,7 +272,8 @@ class Manifest(BaseModel):
         if (self.retrieved_at.tzinfo is None or self.expires_at.tzinfo is None or self.retrieved_at > now_utc() + timedelta(minutes=1)
                 or self.expires_at <= max(now_utc(), self.retrieved_at)
                 or self.expires_at - self.retrieved_at > timedelta(days={"dbpr": 28, "sunbiz": 125, "dor": 395,
-                                                                        "irs": 395, "nppes": 40,
+                                                                        "irs": 395, "nppes": 40, "faa-airmen": 45,
+                                                                        "faa-aircraft": 10, "fcc": 21,
                                                                         **dict.fromkeys(PROFESSION_HOSTS, 90)}[family])
                 or self.publication > self.retrieved_at.astimezone(timezone.utc).date()):
             raise ValueError("Use the UTC pickup time, publication date and an active bounded expiry.")
@@ -331,6 +403,50 @@ def publisher_license_rows(lines, manifest):
         if clean(name) and clean(val("role")):
             yield Row(val("id").upper(), clean(val("role")), clean(name), clean(val("city")), status=clean(val("status")),
                       locator=f"CSV record {reader.line_num}", business_phone=phone_digits(val("business_phone")))
+
+
+def faa_rows(lines, layout):
+    reader = csv.reader(lines, strict=True)
+    header = [re.sub(r"[^A-Z0-9]", "", value.upper()) for value in next(reader, ())]
+    aircraft = layout == "faa-aircraft-master"
+    required = ("NNUMBER", "NAME", "CITY", "STATE") if aircraft else ("UNIQUEID", "FIRST", "LAST", "CITY", "STATE")
+    aliases = {"FIRST": {"FIRSTNAME", "FIRSTMIDDLENAME", "FIRSTANDMIDDLENAME"},
+               "LAST": {"LASTNAME", "LASTNAMESUFFIX", "LASTNAMEANDSUFFIX"}}
+    positions = []
+    for field in required:
+        found = [i for i, value in enumerate(header) if value in aliases.get(field, {field})]
+        if len(found) != 1:
+            raise ValueError("The FAA columns differ from the published layout.")
+        positions.append(found[0])
+    for raw in reader:
+        if not raw:
+            continue
+        if len(raw) != len(header):
+            raise ValueError("Unexpected FAA record width.")
+        if any(PROTECTED.search(value) for value in raw):
+            continue
+        identifier, *names, city, state = (raw[i].strip() for i in positions)
+        pattern = r"[1-9][A-Z0-9]{0,4}" if aircraft else r"[AC][0-9]{7}"
+        if state == "FL" and re.fullmatch(pattern, identifier):
+            yield Row("N" + identifier if aircraft else identifier,
+                      "Aircraft registrant as published" if aircraft else "Airman as published",
+                      clean(" ".join(names)), clean(city), locator=f"CSV record {reader.line_num}")
+
+
+def fcc_amateur_rows(lines):
+    for number, line in enumerate(lines, 1):
+        if not line:
+            continue
+        raw = line.split("|")
+        if not 23 <= len(raw) <= 32 or raw[0] != "EN" or not re.fullmatch(r"[0-9]{1,9}", raw[1]):
+            raise ValueError("Unexpected FCC Entity record layout.")
+        if raw[5] != "L" or raw[17].strip() != "FL" or any(PROTECTED.search(value) for value in raw):
+            continue
+        call = raw[4].strip()
+        name = raw[7].strip() or " ".join(value.strip() for value in raw[8:12])
+        if re.fullmatch(r"[A-Z0-9]{3,10}", call):
+            yield Row(call, "Amateur radio licensee as published", clean(name), clean(raw[16]),
+                      locator=f"EN record {number}, ULS ID {raw[1]}")
 
 
 def dba_rows(lines, manifest):
@@ -551,7 +667,8 @@ def member_stream(stream, manifest):
         selected = archive.getinfo(manifest.member)
         if selected.is_dir() or selected.file_size > MAX_BYTES[manifest.family]:
             raise ValueError("The reviewed member exceeds the source bounds or is a directory.")
-        if not selected.filename.lower().endswith((".csv", ".txt", ".xml")):
+        if (not selected.filename.lower().endswith((".csv", ".txt", ".xml"))
+                and not (manifest.layout == "fcc-uls-amateur-en" and selected.filename == "EN.dat")):
             raise ValueError("Select a CSV or fixed-width text member.")
         with archive.open(selected) as member:
             yield member
@@ -609,6 +726,10 @@ def _read_artifact(stream, manifest, statistics):
             rows = publisher_license_rows(lines(), manifest)
         elif manifest.layout in {"dbpr-accountancy-17", "dbpr-hospitality"}:
             rows = dbpr_trade_rows(lines(), unit, manifest.layout, statistics)
+        elif manifest.family in {"faa-airmen", "faa-aircraft"}:
+            rows = faa_rows(lines(), manifest.layout)
+        elif manifest.layout == "fcc-uls-amateur-en":
+            rows = fcc_amateur_rows(lines())
         elif manifest.fixed_width:
             rows = dba_rows(lines(), manifest)
         else:
