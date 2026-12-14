@@ -9,7 +9,7 @@ import httpx
 from engine.models import SearchResult
 from engine.registries import live_news
 from engine.run_stream import RunStream
-from engine.transport import RegistryClient
+from engine.transport import RegistryClient, SEC_USER_AGENT
 
 
 def test_news_adapter_cites_bounded_live_index_rows_and_owner_delivery():
@@ -63,5 +63,5 @@ def test_news_adapter_cites_bounded_live_index_rows_and_owner_delivery():
 def test_edgar_default_agent_requires_no_environment(monkeypatch):
     monkeypatch.delenv("PUBLICSCOPE_SEC_CONTACT", raising=False)
     assert RegistryClient.agent("www.sec.gov") == (
-        "PublicScope-OSINT/8.0 (contact: publicscope-osint@users.noreply.github.com)"
+        f"{SEC_USER_AGENT} (contact: publicscope-osint@users.noreply.github.com)"
     )

@@ -47,6 +47,7 @@ class RunStream:
         self.observers = 0
         self.timer = None
         self.task = None
+        self.tavily_preview = None
         self.leads_until = 0.0
         self.transfer_offer = None
         self.prepared_transfer = None

@@ -24,8 +24,8 @@ from httpcore._backends.auto import AutoBackend
 from protego import Protego
 
 AGENT = "PublicScope-OSINT"
-USER_AGENT = AGENT + "/10.0 (+https://github.com/CyberTrack-Code/publicscope-osint)"
-SEC_USER_AGENT = AGENT + "/8.0"
+USER_AGENT = AGENT + "/13.6 (+https://github.com/CyberTrack-Code/publicscope-osint)"
+SEC_USER_AGENT = AGENT + "/13.6"
 SEC_CONTACT = "publicscope-osint@users.noreply.github.com"
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov"})
 HOSTS = frozenset({
@@ -292,7 +292,8 @@ class RegistryClient:
                 error = UpstreamRateLimited if limited else UpstreamError
                 raise error("The provider is in a persisted quota or cooldown period.")
         try:
-            async with self._slots, asyncio.timeout(180 if artifact else 6):
+            seconds = 180 if artifact else 3 if host == "api.gdeltproject.org" else 6
+            async with self._slots, asyncio.timeout(seconds):
                 if self.wall() >= ROUTE_POLICY_EXPIRES or (permit and not permit()):
                     raise UpstreamBlocked("The robots or authorization permit expired before dispatch.")
                 if reserve and not await reserve():
@@ -512,7 +513,7 @@ class RegistryClient:
                 except TransientFailure as error:
                     opened = await self._outcome(group, True, probe)
                     retryable = (error.status == 503 and delay <= 2
-                                 or host == "api.gdeltproject.org" and error.status in {500, 502, 503, 504} and delay <= 5)
+                                 or host == "api.gdeltproject.org" and delay <= 5)
                     if (reserve or artifact or body is not None or opened or not retryable
                             or group in self._cooldowns and self._cooldowns[group][0] > self.steady()):
                         raise

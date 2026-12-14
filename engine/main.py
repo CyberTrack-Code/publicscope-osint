@@ -238,7 +238,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "13.5.0", "ready": True,
+        return {"service": "PublicScope-OSINT", "version": "13.6.0", "ready": True,
                 "instance": os.getenv("PUBLICSCOPE_INSTANCE", ""), "build": os.getenv("PUBLICSCOPE_BUILD", "")}
 
     @app.post("/terra-provider")
@@ -483,6 +483,23 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             raise HTTPException(403, "Only the run owner can perform this action.")
         return channel
 
+    @app.post("/tavily-run")
+    async def tavily_run(request: Request):
+        spec = await parse_request(request, OwnerRequest)
+        channel = check_owner(spec)
+        if not channel.task or not channel.tavily_preview:
+            return {"status": "skipped", "detail": "No additional Tavily dispatch is available for this run."}
+        terms, deadline = channel.tavily_preview
+        channel.tavily_preview = None
+
+        def permit():
+            return time.monotonic() < deadline and channel.owns(spec.owner_token, spec.owner_epoch)
+
+        try:
+            return await app.state.licensed.automatic_subject(terms, permit)
+        except (ValueError, OSError, KeyError, TypeError):
+            return {"status": "policy disabled", "detail": "Review the saved Tavily authorization."}
+
     @app.post("/discovery-run", response_model=SearchResult)
     async def discovery_run(request: Request):
         spec = await parse_request(request, OwnerRequest)
@@ -552,6 +569,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             if app.state.live.locked():
                 raise HTTPException(409, "A registry operation is already active.")
             await app.state.live.acquire()
+            if plan.query.mode == "live" and (terms := app.state.discovery._tavily_query(plan.query, plan.place)):
+                channel.tavily_preview = (terms, plan.created + 120)
             channel.task = asyncio.create_task(execute())
         if channel.terminal is not None and spec.cursor >= channel.sequence:
             return Response(status_code=204)

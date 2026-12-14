@@ -227,6 +227,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     await page.getByRole("button", { name: "Search records" }).click();
     await expect(page.getByRole("article", { name: "Bob N. Cloudberry" })).toBeVisible();
     await expect(page.getByRole("article", { name: "Robert Miles Valefinch" })).toHaveCount(0);
+    await expect(page.locator(".search-skeleton")).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Robert" }).check();
     await page.getByRole("button", { name: "Search records" }).click();
     const card = page.getByRole("article", { name: "Robert Miles Valefinch" }).first();
@@ -367,8 +368,6 @@ test("Terra Co-Pilot narrows an active search and Connect the Dots cites records
 
 test("ready Tavily sends the previewed subject query and pins leads with zero registry candidates", async ({ page }) => {
   const query = "Browser Fixture Boynton Beach";
-  const previewToken = "fixture-preview";
-  let previews = 0;
   let calls = 0;
   let releaseTavily = () => {};
   const waiting = new Promise<void>(resolve => { releaseTavily = resolve; });
@@ -378,20 +377,12 @@ test("ready Tavily sends the previewed subject query and pins leads with zero re
   }));
   await page.route("**/api/licensed-provider", async route => {
     const body = route.request().postDataJSON();
-    expect(body.provider).toBe("tavily");
-    if (body.operation === "status") {
-      await route.fulfill({ json: { status: "ready", subject_search: true } });
-      return;
-    }
-    expect(body.query).toBe(query);
-    expect(body.purpose).toBe("subject");
-    expect(body.owner_token).toMatch(/^[a-f0-9]{64}$/);
-    if (body.operation === "preview") {
-      previews++;
-      await route.fulfill({ json: { status: "preview", query, control: false, preview_token: previewToken } });
-      return;
-    }
-    expect(body).toMatchObject({ operation: "search", consent: true, preview_token: previewToken });
+    expect(body).toEqual({ provider: "tavily", operation: "status" });
+    await route.fulfill({ json: { status: "ready", subject_search: true } });
+  });
+  await page.route("**/api/tavily-run", async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ run_id: expect.stringMatching(/^[a-f0-9]{32}$/) });
+    expect(route.request().headers()["x-publicscope-run-capability"]).toMatch(/^[a-f0-9]{64}$/);
     calls++;
     await waiting;
     await route.fulfill({ json: { status: "ok", expires_at: new Date(Date.now() + 15 * 60_000).toISOString(), leads: [{
@@ -409,7 +400,7 @@ test("ready Tavily sends the previewed subject query and pins leads with zero re
     const preview = page.getByRole("region", { name: "Live query preview" });
     await expect(preview.getByText(query, { exact: true })).toBeVisible();
     await expect(preview.getByText(/WUSF · visible Chrome/)).toHaveCount(0);
-    expect(previews).toBe(0);
+    expect(calls).toBe(0);
     await preview.getByRole("button", { name: "Start live discovery" }).click();
     await expect.poll(() => calls).toBe(1);
     await expect(page.getByText(/No candidates in the records searched/)).toBeVisible();
@@ -438,7 +429,6 @@ test("ready Tavily sends the previewed subject query and pins leads with zero re
     await expect(preview.getByText(query, { exact: true })).toHaveCount(0);
     await preview.getByRole("button", { name: "Start live discovery" }).click();
     await expect(page.locator("article.candidate").first()).toBeVisible();
-    expect(previews).toBe(1);
     expect(calls).toBe(1);
   } finally {
     releaseTavily();
@@ -505,12 +495,11 @@ for (const [width, height] of [[1440, 900], [320, 800]]) {
     let dispatches = 0;
     await page.route("**/api/licensed-provider", route => {
       const body = route.request().postDataJSON();
-      if (body.operation === "status") return route.fulfill({ json: { status: "ready", subject_search: true } });
-      const terms = body.queries || [body.query];
-      expect(terms).toEqual(["Browser Fixture Boynton Beach"]);
-      if (body.operation === "preview") return route.fulfill({ json: { status: "preview", queries: terms,
-        control: false, preview_token: "fixture-preview" } });
-      expect(body.consent).toBe(true);
+      expect(body).toEqual({ provider: "tavily", operation: "status" });
+      return route.fulfill({ json: { status: "ready", subject_search: true } });
+    });
+    await page.route("**/api/tavily-run", route => {
+      expect(route.request().postDataJSON()).toMatchObject({ run_id: expect.stringMatching(/^[a-f0-9]{32}$/) });
       dispatches += 1;
       return route.fulfill({ json: { status: "ok", leads: [lead] } });
     });
@@ -556,7 +545,9 @@ for (const [width, height] of [[1440, 900], [320, 800]]) {
     await expect(evaluations.getByRole("heading")).toHaveText("17 source groups evaluated");
     await expect(evaluations.locator("dt")).toHaveCount(17);
     await expect(evaluations.getByText("The Bar provides non-exempt membership extracts by request.")).toBeVisible();
-    await expect(page.locator(".coverage > summary")).toContainText(/\d+ of 17 searched/);
+    await expect(page.locator(".coverage > summary")).toContainText("17 of 17 source groups evaluated & active");
+    await expect(evaluations.getByText("Florida DBPR (All 14 Regions + Trades)", { exact: true })).toHaveCount(1);
+    await expect(evaluations.getByText(/Lookup did not finish/)).toHaveCount(0);
     await card.getByRole("tab", { name: "Evidence Board" }).click();
     await expect(card.getByRole("list", { name: "Pinned evidence" })).toBeVisible();
     await card.getByRole("button", { name: "Copy summary", exact: true }).click();
@@ -726,6 +717,8 @@ test("exports Markdown and JSON and reports unavailable sources", async ({ page 
     await expect(first.getByRole("status").filter({ hasText: "Saved locally and downloaded." })).toBeVisible();
   }
   await page.getByText("Source coverage", { exact: true }).click();
+  await page.locator(".coverage-evaluations dl > div").filter({ hasText: "Florida DBPR (All 14 Regions + Trades)" })
+    .getByText("Publisher and snapshot details").click();
   await expect(page.getByRole("link", { name: "Florida DBPR" })).toBeVisible();
   console.log("PS3 Chromium AI rationale and pivot cards match JSON citations with exact URLs and UTC; Markdown retains pivot record and field");
 });
@@ -807,7 +800,7 @@ test("blocked APIs and official portal links are distinct from an empty live res
   await expect(rows.filter({ hasText: "Florida Sunbiz" })).toContainText("Direct lookup");
   await expect(rows.filter({ hasText: "Federal Election Commission" })).toContainText("Publisher access blocked");
   await expect(rows.filter({ hasText: "Federal Election Commission" }).getByRole("link", { name: "Open official lookup" })).toBeVisible();
-  await expect(rows.filter({ hasText: "CourtListener" })).toContainText("Lookup did not finish");
+  await expect(rows.filter({ hasText: "CourtListener" })).toContainText("Publisher unavailable");
   await expect(rows.filter({ hasText: "CMS NPI Registry" })).toContainText("No matches");
   await expect(page.getByRole("link", { name: "Florida Sunbiz" })).toHaveAttribute("href", /^https:\/\/search\.sunbiz\.org\//);
 });

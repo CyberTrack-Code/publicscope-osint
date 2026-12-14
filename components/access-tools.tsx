@@ -11,9 +11,10 @@ async function read<T>(response: Response): Promise<T> {
   return data as T;
 }
 
-async function post<T>(route: string, body: object, signal?: AbortSignal): Promise<T> {
+async function post<T>(route: string, body: object, signal?: AbortSignal, capability?: string): Promise<T> {
   return read(await fetch(`/api/${route}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store", signal,
+    method: "POST", headers: { "Content-Type": "application/json", ...(capability ? { "X-PublicScope-Run-Capability": capability } : {}) },
+    body: JSON.stringify(body), cache: "no-store", signal,
   }));
 }
 
@@ -382,6 +383,8 @@ function TerraSetup({ status, onChange }: { status: string; onChange: (status: s
   </section>;
 }
 
+const TAVILY_PREFERENCE = "publicscope.tavily-enabled";
+
 export function useTavilySearch() {
   const [access, setAccess] = useState<SearchReceipt>();
   const [selected, setSelected] = useState(true);
@@ -406,6 +409,7 @@ export function useTavilySearch() {
       void post<SearchReceipt>("licensed-provider", { provider: "tavily", operation: "status" }, running.signal)
         .then(status => {
           if (running.signal.aborted) return;
+          setSelected(localStorage.getItem(TAVILY_PREFERENCE) !== "off");
           window.clearTimeout(expiryTimer);
           setAccess(status);
           if (status.status === "ready" && status.expires_at) {
@@ -446,7 +450,21 @@ export function useTavilySearch() {
 
   function select(enabled: boolean) {
     if (!enabled) clear();
+    localStorage.setItem(TAVILY_PREFERENCE, enabled ? "on" : "off");
     setSelected(enabled);
+  }
+
+  async function searchRun(runId: string, owner: string, epoch?: number) {
+    clear();
+    const controller = new AbortController();
+    request.current = controller;
+    setReceipt({ status: "searching", detail: "Searching Tavily for web leads…" });
+    try {
+      const result = await post<SearchReceipt>("tavily-run", { run_id: runId, owner_epoch: epoch }, controller.signal, owner);
+      if (!controller.signal.aborted) setReceipt(result);
+    } catch {
+      if (!controller.signal.aborted) setReceipt({ status: "unavailable", detail: "Tavily could not complete this web search." });
+    }
   }
 
   async function search(queries: string[], phone?: string) {
@@ -487,7 +505,7 @@ export function useTavilySearch() {
 
   const ready = access?.status === "ready" && access.subject_search === true;
   const phoneReady = access?.status === "ready" && access.business_phone_search === true;
-  return { ready, phoneReady, enabled: ready && selected, access, receipt, pins, togglePin, clear, refresh, select, search };
+  return { ready, phoneReady, enabled: ready && selected, access, receipt, pins, togglePin, clear, refresh, select, search, searchRun };
 }
 
 export function LicensedSearchSetup({ setup, onTavilyChange, terra, onTerraChange }: {

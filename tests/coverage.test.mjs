@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { combineEvaluations, wasSearched } from "../components/source-coverage.mjs";
+import { combineEvaluations, isActiveSource, supplementalCoverage, wasSearched } from "../components/source-coverage.mjs";
 import { readSearchStream } from "../components/search-stream.mjs";
 
 test("source coverage excludes fixture, policy and unavailable outcomes from searched totals", () => {
@@ -18,6 +18,15 @@ test("source coverage excludes fixture, policy and unavailable outcomes from sea
   assert.equal(combineEvaluations(receipts, { status: "partial", leads: [{}] }).filter(wasSearched).length, 3);
   assert.equal(combineEvaluations(receipts, { status: "rate-limited" }).at(-1).status, "rate-limited");
   assert.equal(receipts.at(-1).status, "policy disabled");
+});
+
+test("official lookups count as active and grouped receipts do not repeat in supplemental coverage", () => {
+  const dbpr = { provider: "Florida DBPR", url: "https://example.gov/RE_rgn8.csv", status: "cached", count: 1 };
+  const clerk = { provider: "County Clerk", url: "https://example.gov/clerk", status: "manual", count: 0 };
+  const groups = [{ provider: "Florida DBPR (All 14 Regions + Trades)", status: "cached", count: 1, receipts: [dbpr] },
+    { provider: "Florida Bar", status: "blocked", count: 0, lookup_url: "https://www.floridabar.org/directories/find-mbr/" }];
+  assert.equal(groups.filter(isActiveSource).length, 2);
+  assert.deepEqual(supplementalCoverage([dbpr, clerk, dbpr, clerk], groups), [clerk]);
 });
 
 test("a stalled SSE stream releases its reader so the owner can reconnect", async () => {

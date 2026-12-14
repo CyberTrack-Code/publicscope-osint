@@ -44,11 +44,10 @@ def test_research_live_sweep_uses_applicable_connectors_and_local_units(tmp_path
     prepared = discovery.prepare(query, place=place, research=plan)
     run = discovery.plans[prepared["id"]]
     providers = [job.provider for job in discovery._research_jobs(run)]
-    assert {"parcel", "palm-beach-parcel", "dbpr", "npi", "fec", "sec", "court", "gdelt", "wikipedia", "wikidata"} <= set(providers)
-    assert providers.count("dbpr") == 3
-    assert not {"github", "orcid", "dev", "brave"} & set(providers)
+    assert {"parcel", "palm-beach-parcel", "npi", "fec", "sec", "court", "gdelt", "github", "orcid", "wikipedia", "wikidata"} <= set(providers)
+    assert not {"dbpr", "dev", "brave"} & set(providers)
     receipts, coverage = discovery._local_sweep(run)
-    assert len(receipts) == 2 and all(row.count == 1 and row.status == "cached" for row in coverage)
+    assert len(receipts) == 1 and len([row for row in coverage if row.status == "cached" and row.count == 1]) == 1
     assert all(item.facts[0].source.record_id == "TEST123" for item in receipts)
 
 
@@ -77,6 +76,12 @@ def test_address_and_trust_pivots_are_cited_and_never_enter_resolution(monkeypat
     dbpr = Record(key="D1", name="Jordan Example", city=record.city, state="FL", zip_code=record.zip_code,
                   address="123 SW FABLE ST", address_kind="mailing", source=official("Florida DBPR", "D1"),
                   fields=(fact("licenses", "DBPR license number", "D1"),))
+    store.import_snapshot(artifact("dbpr:RE_rgn8.csv", "dbpr-license-v1", DBPR_ROOT + "RE_rgn8.csv"), [
+        Row("D1", "Real estate licensee", dbpr.name, dbpr.city, locator="CSV record 1",
+            street_key=("boynton beach", "33435", ("123", *symbols))),
+        Row("D2", "Real estate licensee", dbpr.name, dbpr.city, locator="CSV record 2",
+            street_key=("boynton beach", "33435", ("123", *symbols, "APT", "2"))),
+    ])
     npi = dbpr.model_copy(update={"key": "N1", "source": official("CMS NPI Registry", "N1"), "address_kind": "business",
                                  "fields": (fact("licenses", "National Provider Identifier", "N1"),)})
     neighbor = Record(key="P2", name="P2", subject_kind="parcel", source=official(county_source, "P2"), fields=(
@@ -92,12 +97,6 @@ def test_address_and_trust_pivots_are_cited_and_never_enter_resolution(monkeypat
         assert (city, zip_code, street_keys) == (record.city, record.zip_code, {("123", *symbols)})
         return batch([Observation(npi, "practice", 2, npi.key)])
 
-    async def local_dbpr(_client, _query, _place, filename, _specialty, *, address_match, pages):
-        scheduled.add(filename)
-        assert address_match(dbpr)
-        assert not address_match(dbpr.model_copy(update={"address": "123 SW FABLE ST APT 2"}))
-        return batch([Observation(dbpr, "owner mailing", 2, dbpr.key)])
-
     async def same_street(_client, county, city, street):
         scheduled.add("street")
         assert (county, city, street) == (record.county, record.city, "SW FABLE ST")
@@ -112,12 +111,11 @@ def test_address_and_trust_pivots_are_cited_and_never_enter_resolution(monkeypat
     monkeypatch.setattr(discovery, "_research_jobs", lambda _: [Job("palm-beach-parcel", seed)])
     monkeypatch.setattr(discovery, "_pivot_jobs", lambda *_: [])
     monkeypatch.setattr(module, "npi_street_context", local_npi)
-    monkeypatch.setattr(module, "smart_dbpr", local_dbpr)
     monkeypatch.setattr(module, "same_street_parcels", same_street)
     monkeypatch.setattr(module, "subdivision_parcels", same_subdivision)
     query, place, plan = deterministic_plan(ResearchRequest(query="Fable Holdings LLC In Boynton Beach", mode="live"))
     result = asyncio.run(discovery.run(discovery.prepare(query, place=place, research=plan)["id"]))
-    assert {"CMS", "street", "subdivision", "lic48auc.csv", "lic08el.csv", "RE_rgn8.csv"} == scheduled
+    assert {"CMS", "street", "subdivision"} == scheduled
     card, = result.candidates
     context, = card.parcel_context
     assert all(fact.record_key == "P1" for fact in card.facts)
@@ -135,7 +133,8 @@ def test_address_and_trust_pivots_are_cited_and_never_enter_resolution(monkeypat
     assert "456 Orchid Lane" not in restored.model_dump_json()
     store.revoke_snapshot("sunbiz", "L12345678900")
     refreshed = store.read_discovery(result.id).candidates[0].parcel_context[0]
-    assert not refreshed.entity_records and not any(item.snapshot_unit for item in refreshed.address_records)
+    assert not refreshed.entity_records
+    assert {item.snapshot_unit for item in refreshed.address_records if item.snapshot_unit} == {"dbpr:RE_rgn8.csv"}
 
     unknown = record.model_copy(update={"fields": (fact("properties", "Parcel ID", "P1"),)})
     assert parcel_signal(unknown) is None

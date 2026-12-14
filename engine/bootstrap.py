@@ -136,8 +136,8 @@ class Bootstrap:
         specs = self.artifacts(now.date())
         for lane in SEARCH_LANES:
             units = [unit for spec in specs for unit, _ in spec.units if unit.split(":")[0] == lane.key]
-            statuses = Counter("revoked" if unit in revoked or lane.key in revoked else self.activity.get(unit, "scheduled")
-                               for unit in units)
+            statuses = Counter("revoked" if unit in revoked or lane.key in revoked else self.activity.get(
+                unit, "active" if inventory.get(unit, (0,))[0] > now.timestamp() else "scheduled") for unit in units)
             sources.append({"key": lane.key, "label": lane.label, "url": lane.url, "detail": lane.detail,
                             "availability": lane.availability, "active_snapshots": sum(counts[p] for p in lane.snapshots),
                             "sync": statuses})

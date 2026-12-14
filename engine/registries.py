@@ -857,7 +857,8 @@ DISCOVERY_SOURCES.update({f"county-{code}": (f"{name} County Property Search", P
 DISCOVERY_SOURCES.update({
     "clerk-directory": ("Florida County Clerk Official Records", PROPERTY, CLERK_DIRECTORY),
     "dbpr-directory": ("DBPR license and trade records", LICENSES, "https://www2.myfloridalicense.com/instant-public-records/"),
-    "fdacs-security": ("FDACS private security licensing", LICENSES, "https://www.fdacs.gov/Business-Services/Private-Security"),
+    "fdacs-security": ("FDACS private security licensing", LICENSES,
+                       "https://www.fdacs.gov/Business-Services/Private-Security/Search-for-a-Licensee"),
     "sunbiz-officer": ("Sunbiz officer and registered agent lookup", CORPORATIONS,
                        SUNBIZ + "/Inquiry/CorporationSearch/ByOfficerOrRegisteredAgent"),
 })
@@ -872,6 +873,7 @@ class SearchLane:
     snapshots: tuple[str, ...] = ()
     availability: str = "on search"
     detail: str = "Eligible queries are checked through the publisher API."
+    lookup: str = ""
 
     def matches(self, receipt):
         return (receipt.provider in self.snapshots or
@@ -879,40 +881,54 @@ class SearchLane:
 
 
 SEARCH_LANES = (
-    SearchLane("dbpr", "Florida DBPR", DISCOVERY_SOURCES["dbpr-directory"][2], ("dbpr",), ("Florida DBPR",), "sync",
-               "Approved division extracts sync in the background. Other divisions require a reviewed release."),
+    SearchLane("dbpr", "Florida DBPR (All 14 Regions + Trades)", DISCOVERY_SOURCES["dbpr-directory"][2],
+               ("dbpr", "dbpr-directory"), ("Florida DBPR",), "sync",
+               "Current regional and trade extracts are searched locally as they finish syncing.",
+               DISCOVERY_SOURCES["dbpr"][2]),
     SearchLane("sunbiz", "Florida Sunbiz", "https://dos.fl.gov/sunbiz/other-services/data-downloads/quarterly-data/",
-               (), ("Florida Sunbiz",), "publisher access", "The bulk portal requires its published sign-in workflow."),
+               ("sunbiz", "sunbiz-officer"), ("Florida Sunbiz",), "publisher access",
+               "The bulk portal requires its published sign-in workflow.", DISCOVERY_SOURCES["sunbiz"][2]),
     SearchLane("faa-airmen", "FAA Airmen", DISCOVERY_SOURCES["faa-airmen"][2],
-               (), ("FAA Airmen",), "sync", "Florida records from the FAA releasable airmen files."),
+               ("faa-airmen",), ("FAA Airmen",), "sync", "Florida records from the FAA releasable airmen files.",
+               DISCOVERY_SOURCES["faa-airmen"][2]),
     SearchLane("faa-aircraft", "FAA Aircraft", DISCOVERY_SOURCES["faa-aircraft"][2],
-               (), ("FAA Aircraft",), "sync", "Florida registrants from the FAA releasable aircraft file."),
+               ("faa-aircraft",), ("FAA Aircraft",), "sync", "Florida registrants from the FAA releasable aircraft file.",
+               DISCOVERY_SOURCES["faa-aircraft"][2]),
     SearchLane("fcc", "FCC ULS", DISCOVERY_SOURCES["fcc"][2],
-               (), ("FCC ULS",), "sync", "Florida licensee records from the FCC amateur radio archive."),
+               ("fcc",), ("FCC ULS",), "sync", "Florida licensee records from the FCC amateur radio archive.",
+               "https://wireless2.fcc.gov/UlsSearch/searchLicense.jsp"),
     SearchLane("cms", "CMS NPI / NPPES", DISCOVERY_SOURCES["npi"][2], ("npi",), ("CMS NPPES",),
-               detail="The live NPI API and any current approved Florida NPPES snapshot."),
+               detail="The live NPI API and any current approved Florida NPPES snapshot.", lookup=DISCOVERY_SOURCES["npi"][2]),
     SearchLane("dor", "Florida DOR", "https://floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx",
-               (), ("Florida DOR",), "source review", "A current, redacted roll release and its schema must be reviewed for automation."),
+               (), ("Florida DOR",), "source review", "A current, redacted roll release and its schema must be reviewed for automation.",
+               DISCOVERY_SOURCES["county-directory"][2]),
     SearchLane("bar", "The Florida Bar", "https://www.floridabar.org/about/faq/rec-request/",
-               (), ("The Florida Bar",), "publisher request", "The Bar provides non-exempt membership extracts by request."),
+               (), ("The Florida Bar",), "publisher request", "The Bar provides non-exempt membership extracts by request.",
+               "https://www.floridabar.org/directories/find-mbr/"),
     SearchLane("mqa", "Florida Health MQA", "https://flhealthsource.gov/data-portal/",
-               (), ("Florida Health MQA",), "publisher access", "The publisher's licensure download portal requires sign-in."),
+               (), ("Florida Health MQA",), "publisher access", "The publisher's licensure download portal requires sign-in.",
+               "https://mqa-internet.doh.state.fl.us/MQASearchServices/"),
     SearchLane("fdacs", "Florida FDACS", "https://www.fdacs.gov/divisions-offices/licensing/statistical-reports",
-               (), (), "source review", "The Chapter 493 bulk route needs permitted automated access and a reviewed schema."),
+               ("fdacs-security",), (), "source review", "The Chapter 493 bulk route needs permitted automated access and a reviewed schema.",
+               DISCOVERY_SOURCES["fdacs-security"][2]),
     SearchLane("fec", "OpenFEC", DISCOVERY_SOURCES["fec"][2], ("fec",), (), "restricted",
-               "Schedule A requires eligible noncommercial, non-solicitation use and publisher access."),
-    SearchLane("gdelt", "GDELT news", DISCOVERY_SOURCES["gdelt"][2], ("gdelt",)),
+               "Schedule A requires eligible noncommercial, non-solicitation use and publisher access.", DISCOVERY_SOURCES["fec"][2]),
+    SearchLane("gdelt", "GDELT news", DISCOVERY_SOURCES["gdelt"][2], ("gdelt",),
+               lookup="https://api.gdeltproject.org/api/v2/summary/summary"),
     SearchLane("tavily", "Tavily", "https://docs.tavily.com/documentation/api-reference/endpoint/search",
-               (), (), "restricted", "Dispatch requires current provider rights and consent to the exact previewed query."),
+               (), (), "restricted", "Enable Tavily with a saved public subject scope and a verified zero-charge account."),
     SearchLane("gis", "Florida property GIS", DISCOVERY_SOURCES["county-directory"][2],
                ("parcel", "orange-parcel", "miami-parcel", "polk-parcel", "pinellas-public-parcel",
-                "palm-beach-parcel", "hillsborough-parcel", "lee-parcel", "volusia-parcel"),
-               detail="The statewide layer and any supported county layer are checked for the query locality."),
-    SearchLane("sec", "SEC EDGAR", DISCOVERY_SOURCES["sec"][2], ("sec",)),
-    SearchLane("court", "CourtListener", DISCOVERY_SOURCES["court"][2], ("court",)),
-    SearchLane("profiles", "Public profile APIs", DISCOVERY_SOURCES["github"][2],
+                "palm-beach-parcel", "hillsborough-parcel", "lee-parcel", "volusia-parcel", "county-directory",
+                *(f"county-{code}" for code in COUNTY_PORTALS)),
+               detail="The statewide layer and any supported county layer are checked for the query locality.",
+               lookup=DISCOVERY_SOURCES["county-directory"][2]),
+    SearchLane("sec", "SEC EDGAR", DISCOVERY_SOURCES["sec"][2], ("sec",), lookup=DISCOVERY_SOURCES["sec"][2]),
+    SearchLane("court", "CourtListener", DISCOVERY_SOURCES["court"][2], ("court",), lookup=DISCOVERY_SOURCES["court"][2]),
+    SearchLane("profiles", "Public Profile APIs", DISCOVERY_SOURCES["github"][2],
                ("github", "dev", "gravatar", "wikipedia", "wikidata", "orcid"),
-               detail="Exact identifiers and publisher-specific profile permissions determine eligibility."),
+               detail="Name indexes are checked by name. DEV Community and Gravatar use exact handles.",
+               lookup=DISCOVERY_SOURCES["github"][2]),
 )
 
 
@@ -957,7 +973,8 @@ class DiscoveryBatch:
 
 
 def batch(rows, *, capped=False, cached=False, detail=""):
-    return DiscoveryBatch(tuple(rows), "capped" if capped else "cached" if cached else "ok" if rows else "empty", detail)
+    rows = tuple(rows)
+    return DiscoveryBatch(rows, "capped" if capped else "cached" if cached else "ok" if rows else "empty", detail)
 
 
 async def sparse_parcels(client, store, place: Place, variants: tuple[str, ...], now: datetime):

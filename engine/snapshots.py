@@ -18,7 +18,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 from .geography import DATA, DOR_COUNTIES, county_key, place_key
 from .postal_address import street_parts
@@ -27,13 +27,15 @@ from .resolve import property_owner_kind
 
 DBPR_ROOT = "https://www2.myfloridalicense.com/sto/file_download/extracts/"
 DBPR_CONSTRUCTION = "CONSTRUCTIONLICENSE_1.csv"
-DBPR_FILES = {**{f"RE_rgn{i}.csv": "Real estate licensee" for i in range(1, 15)},
+DBPR_REGIONAL = tuple(f"RE_rgn{i}.csv" for i in range(1, 15))
+DBPR_COSMETOLOGY = "COSMETOLOGYLICENSE_1.csv"
+DBPR_FILES = {**dict.fromkeys(DBPR_REGIONAL, "Real estate licensee"),
               "cilb_certified.csv": "Certified contractor", "cilb_registered.csv": "Registered contractor",
               "lic38cam.csv": "Community association manager", "lic08el.csv": "Electrical contractor",
               "lic48auc.csv": "Auctioneer", DBPR_CONSTRUCTION: "Construction licensee"}
 DBPR_LEGACY = frozenset(DBPR_FILES)
-DBPR_AUTO = DBPR_LEGACY - {"cilb_certified.csv", "cilb_registered.csv"}  # Publisher continuing education feeds.
-DBPR_FILES.update({"COSMETOLOGYLICENSE_1.csv": "Cosmetology licensee", "lic03bb.csv": "Barber licensee",
+DBPR_AUTO = (DBPR_LEGACY - {"cilb_certified.csv", "cilb_registered.csv"}) | {DBPR_COSMETOLOGY, "lic03bb.csv"}
+DBPR_FILES.update({DBPR_COSMETOLOGY: "Cosmetology licensee", "lic03bb.csv": "Barber licensee",
                    "accountancy": "Accountancy licensee",
                    **{f"hrfood{i}.csv": "Food service establishment" for i in range(1, 8)},
                    **{f"hrlodge{i}.csv": "Lodging establishment" for i in range(1, 8)}})
@@ -42,6 +44,10 @@ FAA_AIRMEN_ROOT = "https://registry.faa.gov/database/"
 FCC_AMATEUR_ZIP = "https://data.fcc.gov/download/pub/uls/complete/l_amat.zip"
 DBPR_DOWNLOAD_POLICY = "https://www2.myfloridalicense.com/public-records-read-medisclaimer/"
 DBPR_CONSTRUCTION_POLICY = "https://www2.myfloridalicense.com/construction-industry/public-records/"
+DBPR_POLICIES = {**dict.fromkeys(DBPR_REGIONAL, "https://www2.myfloridalicense.com/real-estate-commission/public-records/"),
+                 DBPR_CONSTRUCTION: DBPR_CONSTRUCTION_POLICY,
+                 DBPR_COSMETOLOGY: "https://www2.myfloridalicense.com/cosmetology/public-records/",
+                 "lic03bb.csv": "https://www2.myfloridalicense.com/barbers/public-records/"}
 FAA_AIRCRAFT_POLICY = "https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download"
 FAA_AIRMEN_POLICY = "https://www.faa.gov/licenses_certificates/airmen_certification/releasable_airmen_download"
 FCC_DOWNLOAD_POLICY = "https://opendata.fcc.gov/Wireless/FCC-Universal-Licensing-System-ULS-/x28i-i4z4"
@@ -86,8 +92,8 @@ class BootstrapArtifact:
 
 def bootstrap_artifacts(today: date):
     dbpr = tuple(BootstrapArtifact(DBPR_ROOT + name, "dbpr-license-v1", ((f"dbpr:{name}", None),),
-                                   DBPR_CONSTRUCTION_POLICY if name == DBPR_CONSTRUCTION else DBPR_DOWNLOAD_POLICY,
-                                   90_000_000 if name == DBPR_CONSTRUCTION else 45_000_000, 7, 21)
+                                   DBPR_POLICIES.get(name, DBPR_DOWNLOAD_POLICY),
+                                   MAX_BYTES["dbpr"], 7, 21)
                  for name in DBPR_FILES if name in DBPR_AUTO)
     return (*dbpr,
             BootstrapArtifact(FAA_AIRCRAFT_ZIP, "faa-aircraft-master", (("faa-aircraft:fl", "MASTER.txt"),),
@@ -116,11 +122,11 @@ def bootstrap_manifests(spec, page):
     modified = modified.astimezone(timezone.utc)
     if modified > retrieved + timedelta(minutes=1):
         raise ValueError("The publisher artifact date is in the future.")
-    return [Manifest(unit=unit, layout=spec.layout, artifact_url=page.url, member=member,
+    return [Manifest.model_validate(dict(unit=unit, layout=spec.layout, artifact_url=page.url, member=member,
                      publication=modified.date(), retrieved_at=retrieved,
                      expires_at=min(retrieved, modified) + timedelta(days=spec.lifetime_days),
                      sha256=page.artifact_sha256, bytes=page.artifact_size, row_limit=3_000_000,
-                     public_distribution_confirmed=True)
+                     public_distribution_confirmed=True), context={"bootstrap": spec})
             for unit, member in spec.units]
 
 
@@ -193,7 +199,7 @@ class Manifest(BaseModel):
                 "faa-aircraft": "FAA Aircraft", "fcc": "FCC ULS"}[self.family]
 
     @model_validator(mode="after")
-    def approved_unit(self):
+    def approved_unit(self, info: ValidationInfo):
         family, _, unit = self.unit.partition(":")
         url = urlsplit(self.artifact_url)
         dba = self.layout in {"sunbiz-dba-fixed", "sunbiz-event-fixed"}
@@ -253,7 +259,10 @@ class Manifest(BaseModel):
         if not allowed or bool(self.member) != url.path.lower().endswith(".zip"):
             raise ValueError("Use the official artifact URL and name the data member of a ZIP.")
         modern = mapped or family in {"irs", "nppes"} or dba or family == "dbpr" and unit not in DBPR_LEGACY
-        if modern and (not self.approval or self.expected_records is None):
+        automatic = (info.context or {}).get("bootstrap")
+        packaged = automatic is not None and automatic == bootstrap_artifact(self.artifact_url) and (
+            self.unit, self.member) in automatic.units and self.layout == automatic.layout
+        if modern and not packaged and (not self.approval or self.expected_records is None):
             raise ValueError("Provide dated source approval and a verified admitted record count.")
         if self.approval and (
                 not {"id", "name", "role"} <= set(self.approval.fields)
@@ -352,7 +361,11 @@ def dbpr_rows(lines, unit, statistics):
             statistics["malformed_rows"] += 1
             continue
         statistics["validated_rows"] += 1
-        if raw[9].strip().upper() != "FL" or any(PROTECTED.search(value) for value in raw[2:11]):
+        if raw[9].strip().upper() != "FL":
+            continue
+        if unit == "RE_rgn14.csv" and raw[12].strip():
+            statistics["florida_primary_ids"] = statistics.get("florida_primary_ids", 0) + 1
+        if any(PROTECTED.search(value) for value in raw[2:11]):
             continue
         identifier = raw[20].strip() if len(raw) > 20 and raw[20].strip() else raw[12].strip()
         yield Row(identifier.upper(), DBPR_FILES[unit], clean(raw[2]), clean(raw[8]), status=clean(raw[13]),

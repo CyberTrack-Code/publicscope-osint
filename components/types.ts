@@ -144,6 +144,8 @@ export type Coverage = {
     "rate-limited" | "capped" | "policy disabled" | "terms unreviewed";
   count: number;
   detail: string;
+  lookup_url?: string | null;
+  receipts?: Coverage[];
 };
 
 export type SyncStatus = {

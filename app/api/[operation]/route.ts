@@ -7,7 +7,7 @@ const OPERATIONS = new Set(["search", "dossier", "photo", "photo-preview", "phot
   "discovery-plan", "discovery-run", "discovery-status", "discovery-stop", "discovery-read", "purge", "smart-plan",
   "research-plan", "search-stream", "active-discovery", "local-index", "photo-draft", "pin-social", "snapshot-search",
   "snapshot-inventory", "snapshot-import", "snapshot-roles", "bootstrap-status", "bootstrap-now",
-  "nonprofit-lookup", "capture-record", "licensed-provider", "terra-provider", "workstation-state",
+  "nonprofit-lookup", "capture-record", "licensed-provider", "tavily-run", "terra-provider", "workstation-state",
   "discovery-transfer", "discovery-reset", "chrome-copilot/status", "chrome-copilot/resume", "chrome-copilot/pin"]);
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -46,7 +46,7 @@ export async function POST(request: Request, context: { params: Promise<{ operat
     return error("PublicScope requires a same-origin loopback request.", 403);
   }
   const capability = request.headers.get("x-publicscope-run-capability");
-  if (capability && (!(["search-stream", "discovery-stop", "discovery-transfer", "discovery-run", "discovery-reset"].includes(operation)
+  if (capability && (!(["search-stream", "discovery-stop", "discovery-transfer", "discovery-run", "discovery-reset", "tavily-run"].includes(operation)
       || operation.startsWith("chrome-copilot/"))
       || !/^[a-f0-9]{64}$/.test(capability))) return error("Invalid run capability.", 403);
   const upload = operation === "photo" || operation === "photo-draft";

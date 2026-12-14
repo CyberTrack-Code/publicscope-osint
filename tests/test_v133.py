@@ -1,13 +1,16 @@
 import asyncio
 import json
+import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 
 from engine.ai_strategist import deterministic_plan
+from engine.discovery import Discovery
 from engine.licensed import CONTROL, LicensedRequest, LicensedSearch
 from engine.model_provider import OPENAI_MODEL, TerraConnection, TerraRequest, VERIFIED_USAGE
-from engine.models import ResearchRequest
+from engine.main import DISCOVERY_FIXTURE
+from engine.models import ResearchRequest, SmartSearch
 from engine.storage import Storage
 from engine.transport import RegistryClient
 from tests.test_v10_access import MemoryCredentials
@@ -63,6 +66,77 @@ def test_runtime_tavily_requires_scope_and_survives_authorization_refresh(tmp_pa
         finally:
             await client.close()
     asyncio.run(exercise())
+
+
+def test_saved_researcher_rights_dispatch_the_unquoted_query_after_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("TAVILY_API_KEY", "fixture-tavily-runtime")
+    store, vault = Storage(tmp_path), MemoryCredentials()
+    sent = []
+
+    def provider(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /search")
+        sent.append(json.loads(request.content)["query"])
+        return httpx.Response(200, json={"results": []})
+
+    async def exercise():
+        async with httpx.AsyncClient():
+            client = RegistryClient(transport=httpx.MockTransport(provider))
+            try:
+                broker = LicensedSearch(store, client, b"a" * 32, vault)
+                now = datetime.now(timezone.utc)
+                approval = {"account": "Test", "plan": "$0 Researcher", "agreement": "Written scope",
+                            "terms_version": "2026", "approval_url": "https://example.org/authorization",
+                            "jurisdiction": "Florida", "fields": "title-url", "expires_at": now + timedelta(days=2),
+                            "balance_verified_at": now - timedelta(days=2), "free_remaining": 20,
+                            "written_organization_scope": True, "written_subject_scope": True,
+                            "downstream_and_retention_reviewed": True, "zero_charge_no_topup": True, "upstream_rights": True}
+                assert (await broker.operate(LicensedRequest(provider="tavily", operation="connect", approval=approval)))
+                broker = LicensedSearch(Storage(tmp_path), client, b"b" * 32, vault)
+                assert (await broker.operate(LicensedRequest(provider="tavily", operation="status")))["status"] == "ready"
+                assert (await broker.automatic_subject("Avery Example Boca Raton", lambda: False))["status"] == "policy disabled"
+                assert (await broker.automatic_subject("Avery Example Boca Raton", lambda: True))["status"] == "empty"
+                assert sent == ["Avery Example Boca Raton"] and "key" not in vault.read("tavily")
+            finally:
+                await client.close()
+
+    asyncio.run(exercise())
+
+
+def test_name_and_handle_profile_plans_keep_one_coverage_group(tmp_path):
+    calls = []
+
+    def publisher(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /")
+        calls.append(request.url.host)
+        payload = {"api.github.com": {"items": []}, "pub.orcid.org": {"num-found": 0},
+                   "en.wikipedia.org": {"query": {"pages": []}}, "www.wikidata.org": {"search": []}}
+        return httpx.Response(200, json=payload[request.url.host])
+
+    async def no_delay(_):
+        pass
+
+    async def exercise():
+        client = RegistryClient(transport=httpx.MockTransport(publisher), sleep=no_delay)
+        discovery = Discovery(client, Storage(tmp_path), DISCOVERY_FIXTURE)
+        try:
+            plan = discovery.prepare(SmartSearch(full_name="Avery Example", city="Boca Raton", mode="live"))
+            assert plan["tavily_queries"] == ["Avery Example Boca Raton"]
+            run = discovery.plans[plan["id"]]
+            run.deadline = time.monotonic() + 5
+            profiles = discovery._profile_providers(run.query)
+            await discovery._phase(run, 1, [job for job in discovery._smart_jobs(run) if job.provider in profiles])
+            groups = discovery._source_evaluations(run)
+            assert len(groups) == len({group.provider for group in groups}) == 17
+            profile, = (group for group in groups if group.provider == "Public Profile APIs")
+            assert profile.status == "empty" and len(profile.receipts) == 4
+            assert "dev" in discovery._profile_providers(SmartSearch(handle="fixture"))
+        finally:
+            await client.close()
+
+    asyncio.run(exercise())
+    assert set(calls) == {"api.github.com", "pub.orcid.org", "en.wikipedia.org", "www.wikidata.org"}
 
 
 def test_terra_detects_runtime_key_and_requires_fresh_activation(tmp_path, monkeypatch):

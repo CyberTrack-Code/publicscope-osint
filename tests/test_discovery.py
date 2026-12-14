@@ -376,8 +376,8 @@ def test_one_run_evaluates_17_groups_and_preserves_distinct_outcomes(tmp_path, m
         assert len(receipts) == len(SEARCH_LANES) == 17
         assert receipts["CMS NPI / NPPES"].status == "empty"
         assert receipts["OpenFEC"].status == "blocked"
-        assert receipts["The Florida Bar"].status == "policy disabled"
-        assert receipts["FAA Aircraft"].status == "unavailable"
+        assert receipts["The Florida Bar"].status == "manual" and receipts["The Florida Bar"].lookup_url
+        assert receipts["FAA Aircraft"].status == "manual" and receipts["FAA Aircraft"].lookup_url
         assert discovery.store.read_discovery(result.id).source_evaluations == result.source_evaluations
 
     asyncio.run(exercise())

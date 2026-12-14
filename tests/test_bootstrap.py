@@ -13,7 +13,10 @@ from fastapi.testclient import TestClient
 
 from engine import main
 from engine.bootstrap import Bootstrap
-from engine.snapshots import DBPR_ROOT, bootstrap_artifacts, bootstrap_manifests, read_artifact
+from engine.snapshots import DBPR_AUTO, DBPR_REGIONAL, DBPR_ROOT, SnapshotQuery, bootstrap_artifacts, bootstrap_manifests, read_artifact
+from engine.discovery import Discovery
+from engine.main import DISCOVERY_FIXTURE
+from engine.models import SmartSearch
 from engine.storage import Storage
 from engine.transport import Page, RegistryClient
 
@@ -34,6 +37,49 @@ def test_dbpr_auto_catalog_uses_the_construction_licensee_release():
     assert DBPR_ROOT + "CONSTRUCTIONLICENSE_1.csv" in urls
     assert DBPR_ROOT + "cilb_certified.csv" not in urls
     assert DBPR_ROOT + "cilb_registered.csv" not in urls
+    assert set(DBPR_REGIONAL) | {"COSMETOLOGYLICENSE_1.csv", "lic03bb.csv", "lic38cam.csv", "lic08el.csv", "lic48auc.csv"} <= DBPR_AUTO
+
+
+def test_every_dbpr_release_syncs_and_local_fts_searches_boca_across_regions(tmp_path):
+    store = Storage(tmp_path)
+    urls = set()
+
+    def publisher(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /sto/file_download/extracts/")
+        filename = request.url.path.rsplit("/", 1)[1]
+        urls.add(filename)
+        city = b"BOCA RATON" if filename in {"RE_rgn8.csv", "COSMETOLOGYLICENSE_1.csv"} else b"MIAMI"
+        state = b"GA" if filename == "RE_rgn14.csv" else b"FL"
+        row = PUBLIC_LICENSE.replace(b"BOYNTON BEACH,FL", city + b"," + state)
+        return httpx.Response(200, content=row, headers={
+            "Content-Type": "text/csv", "Last-Modified": format_datetime(datetime.now(timezone.utc), usegmt=True),
+        })
+
+    async def no_delay(_):
+        pass
+
+    async def sync():
+        client = RegistryClient(transport=httpx.MockTransport(publisher), sleep=no_delay)
+        worker = Bootstrap(store, client, asyncio.Lock(), artifacts=lambda today: [
+            spec for spec in bootstrap_artifacts(today) if spec.url.startswith(DBPR_ROOT)])
+        try:
+            await worker.sync()
+            assert (await worker.status())["sources"][0]["active_snapshots"] == len(DBPR_AUTO)
+        finally:
+            await client.close()
+
+    asyncio.run(sync())
+    assert urls == DBPR_AUTO
+    terms = SnapshotQuery(text="Ariadne Syncsample", city="Boca Raton")
+    units = tuple(f"dbpr:{name}" for name in DBPR_AUTO)
+    assert {row["source"]["unit"] for row in store.search_snapshots(terms, units=units)} == {
+        "dbpr:RE_rgn8.csv", "dbpr:COSMETOLOGYLICENSE_1.csv"}
+    discovery = Discovery(None, store, DISCOVERY_FIXTURE)
+    plan = discovery.prepare(SmartSearch(full_name=terms.text, city=terms.city, state="FL", mode="live"))
+    matches, receipts = discovery._local_sweep(discovery.plans[plan["id"]])
+    assert len(matches) == 2
+    assert len([row for row in receipts if row.status == "cached"]) == 1
 
 
 def test_workstation_starts_bootstrap_and_searches_index_without_upload(tmp_path, monkeypatch):

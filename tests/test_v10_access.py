@@ -221,7 +221,7 @@ def test_licensed_preview_budget_and_isolation(tmp_path):
 
 @pytest.mark.parametrize(("command", "expected"), [
     ("Kalvaitis Boca Raton", "Kalvaitis Boca Raton"),
-    ("Taylor Example Boca Raton FL", "Taylor Example Boca Raton FL"),
+    ("Taylor Example Boca Raton FL", "Taylor Example Boca Raton"),
     ("@sample_handle 33432", "@sample_handle 33432"),
 ])
 def test_tavily_sends_the_confirmed_subject_query(tmp_path, command, expected):

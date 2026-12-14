@@ -12,7 +12,7 @@ from engine.registries import (
     COURTLISTENER, OPEN_FEC, ORCID, PROVIDERS, Registries, courtlistener, edgar, open_fec, orcid, parcels,
 )
 from engine.storage import Storage
-from engine.transport import RegistryClient, UpstreamBlocked, UpstreamError
+from engine.transport import RegistryClient, SEC_USER_AGENT, UpstreamBlocked, UpstreamError
 
 QUERY = Search(full_name="Robert Valefinch", state="FL", mode="live")
 
@@ -62,7 +62,7 @@ def test_edgar_custom_agent_on_policy_index_submissions_and_archives(monkeypatch
 
     record, = run_with_transport(edgar, handler, QUERY.model_copy(update={"keyword": "HERON"}))
     assert len(trace) == 5 and {user_agent for _, _, user_agent in trace} == {
-        "PublicScope-OSINT/8.0 (contact: research@example.invalid)"
+        f"{SEC_USER_AGENT} (contact: research@example.invalid)"
     }
     assert record.name == "Valefinch, Robert Miles"
     assert record.reported_name == "Valefinch Robert Miles"

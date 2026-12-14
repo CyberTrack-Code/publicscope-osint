@@ -18,7 +18,7 @@ test("the West Boca ZIP shortcut resolves to the Palm Beach scope", async ({ pag
   await expect(interpretation).toContainText("ZIP 33498");
 });
 
-test("Tavily upgrades organization approval in place and sends a consented subject query", async ({ page, request }) => {
+test("Tavily upgrades organization approval in place and dispatches automatically with live discovery", async ({ page, request }) => {
   const endpoint = "/api/licensed-provider";
   const provider = "tavily";
   const owner_token = "3".repeat(64);
@@ -61,7 +61,11 @@ test("Tavily upgrades organization approval in place and sends a consented subje
     await dialog.getByRole("button", { name: "Close provider setup" }).click();
     await page.reload();
     await expect(toggle).toBeEnabled();
+    await expect(toggle).toBeChecked();
     await toggle.uncheck();
+    await page.reload();
+    await expect(toggle).toBeEnabled();
+    await expect(toggle).not.toBeChecked();
     await toggle.check();
     await page.getByRole("textbox", { name: "Ask or Search Anything" }).fill("Browser Fixture in Boynton Beach");
     await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();

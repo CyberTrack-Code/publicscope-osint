@@ -432,7 +432,11 @@ class Storage:
                 (unit,family,publisher_id,role,name,city,city_key,county,county_key,status,locator,organization,entity_key,context)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", admitted())
             count = db.execute("SELECT count(*) FROM official_record WHERE unit=?", (unit,)).fetchone()[0]
-            if not count:
+            statistics = getattr(values, "statistics", {})
+            # The publisher's unknown/out-of-state release can lack primary IDs for every Florida row.
+            empty_unknown_region = (scope == "dbpr:RE_rgn14.csv" and automatic_policy and not old_count
+                                    and statistics.get("validated_rows", 0) > 0 and not statistics.get("florida_primary_ids"))
+            if not count and not empty_unknown_region:
                 raise ValueError("Snapshot contained no admissible records.")
             if manifest.expected_records is not None and count != manifest.expected_records:
                 raise ValueError("Admitted row count differs from the verified manifest.")
@@ -462,12 +466,12 @@ class Storage:
             while rows > SESSION_STREET_ROWS:
                 rows -= self._street_index.pop(next(iter(self._street_index)))[2]
 
-    def snapshot_inventory(self, *, connection=None):
+    def snapshot_inventory(self, *, connection=None, include_counts=True):
         if connection is None:
             with self.connect() as db:
-                return self.snapshot_inventory(connection=db)
-        rows = connection.execute("""SELECT s.unit,s.expires,s.receipt,(SELECT count(*) FROM official_record r WHERE r.unit=s.unit)
-            FROM official_snapshot s ORDER BY s.unit""").fetchall()
+                return self.snapshot_inventory(connection=db, include_counts=include_counts)
+        count = "(SELECT count(*) FROM official_record r WHERE r.unit=s.unit)" if include_counts else "0"
+        rows = connection.execute(f"SELECT s.unit,s.expires,s.receipt,{count} FROM official_snapshot s ORDER BY s.unit").fetchall()
         now = datetime.now(timezone.utc).timestamp()
         loaded = {unit: {"unit": unit, "status": "active" if expires > now else "expired", "records": count,
                          "source": json.loads(receipt)} for unit, expires, receipt, count in rows}
@@ -497,10 +501,10 @@ class Storage:
                               (ein, datetime.now(timezone.utc).timestamp()))
             return [self._snapshot_row(row) for row in rows]
 
-    def search_snapshots(self, query, *, connection=None, unit="", limit=50, allow_unknown_city=False, locality_only=False):
+    def search_snapshots(self, query, *, connection=None, unit="", units=(), limit=50, allow_unknown_city=False, locality_only=False):
         if connection is None:
             with self.connect() as db:
-                return self.search_snapshots(query, connection=db, unit=unit, limit=limit,
+                return self.search_snapshots(query, connection=db, unit=unit, units=units, limit=limit,
                                              allow_unknown_city=allow_unknown_city, locality_only=locality_only)
         terms = re.findall(r"[^\W_]+", query.text, re.UNICODE)
         if not terms or len(terms) > 12 or (query.prefix and (query.exact_id or len(terms[-1]) < 3)):
@@ -515,6 +519,9 @@ class Storage:
         if unit:
             clauses.append("s.unit=?")
             args.append(unit)
+        if units:
+            clauses.append(f"s.unit IN ({','.join('?' for _ in units)})")
+            args.extend(units)
         for field, value in (("city_key", place_key(query.city)), ("county_key", county_key(query.county))):
             if value:
                 clauses.append(f"(r.{field}=? OR r.{field}='')" if field == "city_key" and allow_unknown_city else f"r.{field}=?")

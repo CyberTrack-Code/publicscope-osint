@@ -381,6 +381,10 @@ input[type=radio] { margin: 0; accent-color: #075985; width: 16px; height: 16px;
   border: 1px solid #b1cade; border-radius: 9px; background: #fff; font-size: .82rem; overflow-wrap: anywhere; }
 .coverage-evaluations dt { font-weight: 750; }
 .coverage-evaluations dd { display: grid; justify-items: start; gap: 8px; }
+.source-receipts { max-width: 100%; }
+.source-receipts summary { min-height: 24px; }
+.source-receipts ul { padding: 8px 0 0; }
+.source-receipts li { grid-template-columns: 1fr; gap: 8px; }
 .sync-details[open] > :not(summary) { margin-top: 8px; }
 .briefing-lines li > a, .briefing-lines li > button { max-width: 100%; overflow-wrap: anywhere; }
 .briefing-lines li:has(> a):has(> button) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

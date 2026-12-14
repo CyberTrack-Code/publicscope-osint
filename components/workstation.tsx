@@ -8,7 +8,7 @@ import { Briefing, CasePanels } from "./evidence-board";
 import { indexShortcuts, publicPhoneDigits } from "./social-links.mjs";
 import { formatQueryField } from "./query-format.mjs";
 import { readSearchStream } from "./search-stream.mjs";
-import { combineEvaluations, wasSearched } from "./source-coverage.mjs";
+import { combineEvaluations, isActiveSource, supplementalCoverage, wasSearched } from "./source-coverage.mjs";
 import { LocalEvidence } from "./local-evidence";
 import { WebIndexLeads } from "./web-index-leads";
 import { LicensedSearchSetup, NonprofitLookup, PhoneActions, SnapshotResult, SnapshotWorkspace, useTavilySearch } from "./access-tools";
@@ -318,10 +318,11 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
 function CoveragePanel({ rows, evaluations, offline }: { rows: Coverage[]; evaluations: Coverage[]; offline: boolean }) {
   const sources = evaluations.length ? evaluations : rows;
   const available = sources.filter(wasSearched).length;
+  const active = sources.filter(isActiveSource).length;
   const replayed = sources.filter(row => row.status === "fixture").length;
   const labels: Record<Coverage["status"], string> = {
     ok: "Live hits", cached: "From cache", fixture: "Offline fixture", empty: "No matches",
-    manual: "Direct lookup", blocked: "Publisher access blocked", unavailable: "Lookup did not finish", skipped: "Outside this search",
+    manual: "Direct lookup", blocked: "Publisher access blocked", unavailable: "Publisher unavailable", skipped: "Query scope",
     "rate-limited": "Publisher asked us to wait", capped: "Bounded coverage", "policy disabled": "Setup or approval required", "terms unreviewed": "Publisher terms need review",
   };
   function explanation(row: Coverage) {
@@ -335,19 +336,31 @@ function CoveragePanel({ rows, evaluations, offline }: { rows: Coverage[]; evalu
       return "PublicScope needs the required setup or publisher approval before it can search this source.";
     return row.detail;
   }
+  const supplemental: Coverage[] = supplementalCoverage(rows, evaluations);
   return <details className="coverage surface">
     <summary><strong>Source coverage</strong><span>{offline ? `${replayed} replayed · ${available} searched` :
-      `${available} of ${sources.length} searched`}</span></summary>
+      evaluations.length ? `${active} of ${sources.length} source groups evaluated & active` :
+        `${available} of ${sources.length} searched`}</span></summary>
     {!!evaluations.length && <section className="coverage-evaluations" aria-label="Registered source evaluations">
       <h3>{evaluations.length} source groups evaluated</h3>
       <dl>{evaluations.map(row => <div key={row.provider}>
         <dt>{row.provider}</dt><dd>
           <strong className={`coverage-badge coverage-${row.status.replaceAll(" ", "-")}`}>{labels[row.status]}</strong>
           <span>{row.detail}</span>
+          {row.lookup_url && sourceLink(row.lookup_url, "Open official lookup")}
+          {row.receipts?.some(receipt => receipt.url !== row.lookup_url) && <details className="source-receipts">
+            <summary>Publisher and snapshot details</summary>
+            <ul>{row.receipts.filter(receipt => receipt.url !== row.lookup_url).map(receipt =>
+              <li key={`${receipt.provider}-${receipt.url}`}>
+                {sourceLink(receipt.url, receipt.family === "Local official snapshots" && receipt.status === "manual"
+                  ? receipt.detail : receipt.provider)}
+                {receipt.status !== "manual" && <span>{labels[receipt.status]} · {receipt.count}</span>}
+              </li>)}</ul>
+          </details>}
         </dd>
       </div>)}</dl>
     </section>}
-    <ul>{rows.map((row, index) => <li key={`${row.provider}-${index}`}>
+    <ul>{supplemental.map(row => <li key={`${row.provider}-${row.url}`}>
       <div>{sourceLink(row.url, row.provider)}<span>{row.family}</span></div>
       <div><strong className={`coverage-badge coverage-${row.status.replaceAll(" ", "-")}`}><span aria-hidden="true">{row.status === "blocked" ? "⊘" : "•"}</span> {labels[row.status]}
         {(["ok", "empty", "cached", "fixture"].includes(row.status) || row.status === "capped" && row.count > 0) &&
@@ -668,9 +681,9 @@ export default function Workstation() {
           break;
         }
         if (!response.ok) throw new Error(await requestError(response));
-        if (tavilyRun.current === prepared.id) {
+        if (tavilyRun.current === prepared.id && prepared.owner_token) {
           tavilyRun.current = "";
-          void tavily.search(tavilyQueries);
+          void tavily.searchRun(prepared.id, prepared.owner_token, prepared.owner_epoch);
         }
         try {
           await readSearchStream(response, onEvent);

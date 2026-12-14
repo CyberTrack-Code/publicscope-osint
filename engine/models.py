@@ -378,6 +378,16 @@ class Coverage(BaseModel):
     _validate_url = field_validator("url")(public_url)
 
 
+class SourceEvaluation(Coverage):
+    lookup_url: str | None = None
+    receipts: list[Coverage] = Field(default_factory=list)
+
+    @field_validator("lookup_url")
+    @classmethod
+    def validate_lookup(cls, value):
+        return public_url(value) if value else None
+
+
 class Factor(BaseModel):
     label: str
     weight: float
@@ -613,7 +623,7 @@ class SearchResult(BaseModel):
     mode: Mode
     candidates: list[Candidate]
     coverage: list[Coverage]
-    source_evaluations: list[Coverage] = Field(default_factory=list)
+    source_evaluations: list[SourceEvaluation] = Field(default_factory=list)
     status: DiscoveryStatus | None = None
     partial: Literal["cancelled", "deadline"] | None = None
     leads: list[IndexLead] = Field(default_factory=list)
