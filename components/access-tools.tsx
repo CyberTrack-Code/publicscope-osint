@@ -22,9 +22,9 @@ function token() {
 }
 
 type Receipt = { unit: string; artifact_url: string; retrieved_at: string; publication: string; publisher: string };
-type SnapshotRecord = {
+export type SnapshotRecord = {
   publisher_id: string; role: string; name: string; city: string; county: string; status: string; locator: string;
-  organization: string; source: Receipt; context: Record<string, string>;
+  organization: string; source: Receipt; context: Record<string, string>; phone?: string; phone_label?: string;
 };
 type Inventory = { unit: string; status: string; records?: number; source?: Receipt }[];
 
@@ -34,13 +34,25 @@ function ReceiptLine({ record }: { record: SnapshotRecord }) {
     <time dateTime={record.source.retrieved_at}>{record.source.retrieved_at}</time></div>;
 }
 
-function SnapshotResult({ record }: { record: SnapshotRecord }) {
+export function PhoneActions({ phone, onReverse }: { phone: string; onReverse?: (phone: string) => void }) {
+  const [message, setMessage] = useState("");
+  return <div className="access-actions">
+    <strong>Published Business / Registry Phone · {phone}</strong>
+    <button type="button" className="button secondary" onClick={() => void navigator.clipboard.writeText(phone)
+      .then(() => setMessage("Phone copied."), () => setMessage("Clipboard unavailable."))}>Copy Phone</button>
+    {onReverse && <button type="button" className="button subtle" onClick={() => onReverse(phone)}>Reverse-Search This Number</button>}
+    {message && <span role="status">{message}</span>}
+  </div>;
+}
+
+export function SnapshotResult({ record, onReverse }: { record: SnapshotRecord; onReverse?: (phone: string) => void }) {
   const [related, setRelated] = useState<{ status: string; roles: SnapshotRecord[]; related_role_count?: number }>();
   const [busy, setBusy] = useState(false);
   const context = record.context;
   return <li><strong>{record.name || record.publisher_id}</strong>
     <div>{[record.role, record.organization, record.city, record.county, record.status].filter(Boolean).join(" · ")}</div>
     <ReceiptLine record={record} />
+    {record.phone && <PhoneActions phone={record.phone} onReverse={onReverse} />}
     {context.owner_kind && <div>Roll cue {context.owner_kind}{context.situs_mailing ? ` · Situs and mailing ${context.situs_mailing}` : ""}</div>}
     {(context.instrument || context.book || context.sale_month) && <div>Reported sale or instrument
       {` ${[context.sale_month, context.instrument, context.book && `Book ${context.book}`, context.page && `Page ${context.page}`].filter(Boolean).join(" · ")}`}
@@ -147,6 +159,46 @@ export function SnapshotWorkspace() {
   </details>;
 }
 
+export function NonprofitLookup() {
+  const [status, setStatus] = useState("");
+  const [rows, setRows] = useState<{ ein: string; name: string; city: string; source: { url: string; retrieved_at: string };
+    roles: SnapshotRecord[] }[]>([]);
+  const [pending, setPending] = useState(false);
+  async function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setStatus("");
+    setRows([]);
+    setPending(true);
+    try {
+      const text = String(new FormData(event.currentTarget).get("organization") || "");
+      const result = await post<{ status: string; organizations: typeof rows }>("nonprofit-lookup", { text });
+      setRows(result.organizations);
+      setStatus(result.status === "empty" ? "No Florida organizations matched." : result.status === "policy disabled"
+        ? "This lookup needs a reviewed publisher authorization." : result.status === "ok" ? "" : "The publisher could not complete this lookup.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "The lookup could not complete.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return <details className="surface discovery-panel">
+    <summary>Florida nonprofit filings</summary>
+    <form className="access-form" onSubmit={search}>
+      <label>Organization name or EIN<input name="organization" maxLength={120} required /></label>
+      <button type="submit" className="button secondary" disabled={pending}>Search ProPublica Florida organizations</button>
+    </form>
+    <a href="https://projects.propublica.org/nonprofits/" target="_blank" rel="noopener noreferrer">Open Nonprofit Explorer</a>
+    {status && <p role="status">{status}</p>}
+    {!!rows.length && <ul className="relationship-evidence">{rows.map(row => <li key={row.ein}>
+      <strong>{row.name} · {row.ein}</strong>{row.city && <> · {row.city}</>}
+      <small><a href={row.source.url} target="_blank" rel="noopener noreferrer">ProPublica observation</a>{" · "}
+        <time dateTime={row.source.retrieved_at}>{row.source.retrieved_at}</time></small>
+      {row.roles.length > 0 ? <ul>{row.roles.map(role => <SnapshotResult key={role.publisher_id + role.locator} record={role} />)}</ul>
+        : <p>No approved electronic IRS officer filing is installed for this organization.</p>}
+    </li>)}</ul>}
+  </details>;
+}
+
 const CAPTURE_FIELDS = ["Case status", "Court division", "Entity name", "Filing status",
   "Registered agent", "Officer as listed", "Parcel classification", "Municipality", "Assessment year",
   "Grantor as listed", "Grantee as listed", "Trustee as listed", "Public video title", "Public video description",
@@ -239,11 +291,75 @@ const DASHBOARDS = {
   serper: ["Serper", "https://serper.dev/"]
 } as const;
 type Provider = keyof typeof DASHBOARDS;
-type SearchReceipt = { status: string; detail?: string; query?: string; control?: boolean; preview_token?: string;
-  expires_at?: string; leads?: IndexLead[]; subject_search?: boolean };
+type SearchReceipt = { status: string; detail?: string; query?: string; queries?: string[]; control?: boolean; preview_token?: string;
+  expires_at?: string; leads?: IndexLead[]; subject_search?: boolean; business_phone_search?: boolean };
+
+const terraReasons: Record<string, string> = {
+  "missing-key": "Connect a project key to test Terra.",
+  "missing-pins": "Install the reviewed tokenizer and configure the approved model rates before testing.",
+  "vault-error": "The Windows credential vault could not be accessed.",
+  untested: "Run the synthetic check to verify this key and model.",
+  disconnected: "Terra is disconnected. Local search is available.",
+  "rejected-key": "OpenAI rejected this project's credentials or permissions.",
+  "model-unavailable": "This project cannot access the selected Terra model.",
+  quota: "OpenAI did not have quota available for this request.",
+  deadline: "The OpenAI request reached its deadline.",
+  unavailable: "OpenAI could not complete the connection.",
+  refused: "The model declined the verification request.",
+  "schema-error": "The model response did not pass verification.",
+};
+
+export function terraStatus(status: string) {
+  return status === "ready" ? "Ready · gpt-6.1-terra" : "Fallback · Built-In Strategist";
+}
+
+function TerraSetup({ status, onChange }: { status: string; onChange: (status: string) => void }) {
+  const [pending, setPending] = useState(false);
+  const [agree, setAgree] = useState(false);
+  async function send(operation: string, key?: string) {
+    setPending(true);
+    try {
+      const data = await post<{ status: string }>("terra-provider", {
+        operation, ...(key ? { key } : {}), consent: operation !== "disconnect",
+      });
+      onChange(data.status);
+    } catch {
+      onChange("unavailable");
+    } finally {
+      setPending(false);
+      setAgree(false);
+    }
+  }
+  function connect(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!agree || pending) return;
+    const form = event.currentTarget;
+    const key = String(new FormData(form).get("terra-key") || "");
+    form.reset();
+    void send("connect", key);
+  }
+  return <section className="access-tools" aria-labelledby="terra-connect-title">
+    <h3 id="terra-connect-title">Connect OpenAI (gpt-6.1-terra)</h3>
+    <p role="status">{pending ? "Testing the Terra connection…" : terraStatus(status)}</p>
+    {!pending && terraReasons[status] && <p>{terraReasons[status]}</p>}
+    <form className="access-form" onSubmit={connect}>
+      <label>OpenAI project API key<input name="terra-key" type="password" required maxLength={240} autoComplete="off" /></label>
+      <label className="live-note"><input type="checkbox" checked={agree} onChange={event => setAgree(event.target.checked)} />
+        Allow one billable synthetic verification request (up to $0.02)</label>
+      <div className="access-actions">
+        <button type="submit" className="button secondary" disabled={!agree || pending}>Save and test Terra</button>
+        <button type="button" className="button subtle" disabled={!agree || pending} onClick={() => void send("test")}>Test saved key</button>
+        <button type="button" className="button subtle" disabled={!agree || pending} onClick={() => void send("legacy")}>Test runtime key</button>
+        <button type="button" className="button subtle" disabled={pending || status === "disconnected"}
+          onClick={() => void send("disconnect")}>Disconnect Terra</button>
+      </div>
+    </form>
+  </section>;
+}
 
 export function useTavilySearch() {
   const [ready, setReady] = useState(false);
+  const [phoneReady, setPhoneReady] = useState(false);
   const [selected, setSelected] = useState(true);
   const [revision, setRevision] = useState(0);
   const [receipt, setReceipt] = useState<SearchReceipt>();
@@ -263,8 +379,9 @@ export function useTavilySearch() {
       .then(status => {
         if (controller.signal.aborted) return;
         setReady(status.status === "ready" && status.subject_search === true);
+        setPhoneReady(status.status === "ready" && status.business_phone_search === true);
         if (status.status === "ready" && status.expires_at) {
-          expiryTimer = window.setTimeout(() => setReady(false), Math.max(0, Date.parse(status.expires_at) - Date.now()));
+          expiryTimer = window.setTimeout(() => { setReady(false); setPhoneReady(false); }, Math.max(0, Date.parse(status.expires_at) - Date.now()));
         }
       })
       .catch(() => { if (!controller.signal.aborted) setReady(false); });
@@ -295,18 +412,20 @@ export function useTavilySearch() {
     setSelected(enabled);
   }
 
-  async function search(query: string) {
+  async function search(queries: string[], phone?: string) {
     clear();
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
     const owner_token = token();
-    const scope = { provider: "tavily", purpose: "subject", query, owner_token };
+    const scope = { provider: "tavily", purpose: phone ? "phone" : "subject", owner_token,
+      ...(phone ? { query: phone } : queries.length === 1 ? { query: queries[0] } : { queries }) };
     setReceipt({ status: "searching", detail: "Searching Tavily for web leads…" });
     try {
       const preview = await post<SearchReceipt>("licensed-provider", { ...scope, operation: "preview" }, signal);
       if (signal.aborted) return;
-      if (preview.control !== false || preview.query !== query || !preview.preview_token || preview.status !== "preview") {
+      if (preview.control !== false || JSON.stringify(preview.queries || [preview.query]) !== JSON.stringify(queries) ||
+          !preview.preview_token || preview.status !== "preview") {
         if (preview.control || preview.status === "policy disabled") setReady(false);
         setReceipt({ status: "skipped", detail: preview.detail || "Review the Tavily authorization in Connect provider." });
         return;
@@ -329,10 +448,12 @@ export function useTavilySearch() {
     setPinnedUrls(urls => urls.includes(lead.url) ? urls.filter(url => url !== lead.url) : [...urls, lead.url]);
   }
 
-  return { ready, enabled: ready && selected, receipt, pins, togglePin, clear, refresh, select, search };
+  return { ready, phoneReady, enabled: ready && selected, receipt, pins, togglePin, clear, refresh, select, search };
 }
 
-export function LicensedSearchSetup({ onTavilyChange }: { onTavilyChange: () => void }) {
+export function LicensedSearchSetup({ onTavilyChange, terra, onTerraChange }: {
+  onTavilyChange: () => void; terra: string; onTerraChange: (status: string) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const owner = useRef("");
   const request = useRef<AbortController>(undefined);
@@ -380,6 +501,7 @@ export function LicensedSearchSetup({ onTavilyChange }: { onTavilyChange: () => 
       free_remaining: Number(fields.get("free_remaining")), trial_ceiling: Number(fields.get("trial_ceiling")),
       written_organization_scope: approved, downstream_and_retention_reviewed: approved,
       written_subject_scope: provider === "tavily" && fields.get("subject_scope") === "on",
+      written_business_phone_scope: provider === "tavily" && fields.get("phone_scope") === "on",
       zero_charge_no_topup: approved, upstream_rights: approved,
     } });
   }
@@ -393,8 +515,9 @@ export function LicensedSearchSetup({ onTavilyChange }: { onTavilyChange: () => 
   return <section className="surface discovery-panel access-tools">
     <button type="button" className="button secondary" onClick={() => dialog.current?.showModal()}>Connect provider</button>
     <dialog ref={dialog} className="access-dialog" aria-labelledby="licensed-title" onClose={clear}>
-      <header className="access-actions"><h2 id="licensed-title">Licensed public web search</h2>
+      <header className="access-actions"><h2 id="licensed-title">Connect provider</h2>
         <button className="button subtle" type="button" onClick={() => dialog.current?.close()}>Close provider setup</button></header>
+      <TerraSetup status={terra} onChange={onTerraChange} />
       <p>Optional provider access requires documented public-organization search rights and verified free credit.</p>
       <label>Search provider<select value={provider} onChange={event => { clear(); setProvider(event.target.value as Provider); }}>
         {Object.entries(DASHBOARDS).map(([id, [label]]) => <option key={id} value={id}>{label}</option>)}</select></label>
@@ -412,6 +535,8 @@ export function LicensedSearchSetup({ onTavilyChange }: { onTavilyChange: () => 
           <label>Approval expires (local time)<input name="expires_at" type="datetime-local" required /></label>
           <label>Credit verified (local time)<input name="balance_verified_at" type="datetime-local" required /></label>
           <label>Verified free credit remaining<input name="free_remaining" type="number" min={1} max={100000} required /></label>
+          {provider === "tavily" && <label className="live-note"><input name="phone_scope" type="checkbox" />
+            Written authorization covers approved registry business-phone searches</label>}
           <label>Lifetime limit for one-time trial<input name="trial_ceiling" type="number" min={provider === "serper" ? 1 : 0} max={100000}
             required defaultValue={provider === "serper" ? undefined : "0"} /></label>
           <label className="live-note"><input name="reviewed" type="checkbox" required /> I verified written scope, upstream rights,

@@ -447,6 +447,7 @@ test("ready Tavily sends the previewed subject query and pins leads with zero re
 
 test("live Chrome pauses without blocking sources and pins public context beside interactive parcel evidence", async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 800 });
+  await page.route("https://services.arcgisonline.com/**", route => route.abort());
   await page.goto("/");
   await page.getByRole("textbox", { name: "Ask or Search Anything" }).fill("browser fixture in boynton beach");
   await page.getByLabel("I confirm a lawful purpose and an adult subject for this live search.").check();
@@ -467,6 +468,7 @@ test("live Chrome pauses without blocking sources and pins public context beside
   await chrome.getByRole("button", { name: /Take Control in Chrome/ }).click();
   await chrome.getByRole("button", { name: "Pin to Evidence Board & Update Terra Summary" }).click();
   const card = page.locator("article.candidate").first();
+  await expect(card.getByRole("region", { name: "Satellite and Google Earth parcel explorer" })).toBeVisible();
   await card.getByRole("tab", { name: "Connect the Dots" }).click();
   await expect(card.getByRole("region", { name: "AI Intelligence Summary" }).getByRole("link", { name: "Public browser fixture headline" }))
     .toHaveAttribute("href", "https://www.wusf.org/local/2025-06-14/browser-fixture");
@@ -475,14 +477,58 @@ test("live Chrome pauses without blocking sources and pins public context beside
   await expect(map.getByRole("button", { name: /Independent Example LLC/ })).toBeVisible();
   await expect(map.getByRole("link", { name: "Open in Google Earth 3D" })).toHaveAttribute("href",
     "https://earth.google.com/web/@26.5253,-80.0698,120a,350d,35y,0h,45t,0r");
+  await expect(map.locator("img").first()).toHaveAttribute("src", /World_Imagery\/MapServer\/tile\/17\//);
+  await map.getByRole("button", { name: "Hide satellite imagery" }).click();
   await expect(map.locator("img")).toHaveCount(0);
-  await page.route("https://services.arcgisonline.com/**", route => route.abort());
   await map.getByRole("button", { name: "Load satellite imagery" }).click();
   await expect(map.locator("img").first()).toHaveAttribute("src", /World_Imagery\/MapServer\/tile\/17\//);
   await map.getByRole("button", { name: "Zoom in" }).click();
   await expect(map.locator("img").first()).toHaveAttribute("src", /World_Imagery\/MapServer\/tile\/18\//);
   await expect(card.getByRole("button", { name: /Inspect edge.*Independent Example LLC/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("a published reverse phone stays in the cited local lane and offers clipboard copy", async ({ page }) => {
+  const phone = "(561) 555-0199";
+  await page.route("**/api/snapshot-search", async route => {
+    expect(route.request().postDataJSON()).toEqual({ text: "5615550199", phone: true });
+    await route.fulfill({ json: [{ name: "Example Practice", role: "Practice", city: "Miami", county: "Miami-Dade",
+      status: "Current", organization: "", context: {}, locator: "CSV record 7", phone,
+      publisher_id: "FIXTURE001", source: { unit: "mqa:fixture", publication: "2026-01-01",
+        publisher: "Florida Health MQA", artifact_url: "https://www.floridahealth.gov/fixture.csv",
+        retrieved_at: "2026-01-01T00:00:00Z" } }] });
+  });
+  const external: string[] = [];
+  page.on("request", request => {
+    if (!request.url().startsWith("http://127.0.0.1:4319/")) external.push(request.url());
+  });
+  await page.goto("/");
+  const search = page.getByRole("textbox", { name: "Ask or Search Anything" });
+  await search.fill("+1 (561) 555-0199");
+  await search.press("Enter");
+  const result = page.getByRole("region", { name: "Published registry phone matches" });
+  await expect(result.getByText(`Published Business / Registry Phone · ${phone}`)).toBeVisible();
+  await expect(result.getByRole("button", { name: "Copy Phone" })).toBeVisible();
+  await expect(result.getByText(/FIXTURE001.*CSV record 7/)).toBeVisible();
+  await expect(result.getByRole("link", { name: "Florida Health MQA artifact" }))
+    .toHaveAttribute("href", "https://www.floridahealth.gov/fixture.csv");
+  expect(external).toEqual([]);
+});
+
+test("Connect Provider shows Terra verification without returning the submitted key", async ({ page }) => {
+  const fixtureKey = "fixture-api-value";
+  await page.route("**/api/terra-provider", async route => {
+    expect(route.request().postDataJSON()).toEqual({ operation: "connect", consent: true, key: fixtureKey });
+    await route.fulfill({ json: { status: "ready", model: "gpt-6.1-terra" } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Connect provider" }).click();
+  const panel = page.getByRole("dialog", { name: "Connect provider" });
+  await panel.getByLabel("OpenAI project API key").fill(fixtureKey);
+  await panel.getByRole("checkbox", { name: /Allow one billable synthetic verification/ }).check();
+  await panel.getByRole("button", { name: "Save and test Terra" }).click();
+  await expect(panel.getByText("Ready · gpt-6.1-terra", { exact: true })).toBeVisible();
+  await expect(panel.getByLabel("OpenAI project API key")).toHaveValue("");
 });
 
 test("sparse routes reject cross-origin POSTs and explain unsupported geography", async ({ page, request }) => {
@@ -532,6 +578,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     await expect(dialog.getByRole("link").first()).toHaveAttribute("href", /^https:\/\/publicscope-fixture\.invalid\//);
     await expect(dialog.getByText(/Match confidence for this record/)).toBeVisible();
     expect(await dialog.evaluate(element => (element as HTMLElement).offsetWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: test.info().outputPath(`v132-provenance-${width}x${height}.png`) });
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(entry).toBeFocused();
@@ -659,8 +706,9 @@ test("blocked APIs and official portal links are distinct from an empty live res
   await page.getByText("Source coverage").click();
   const rows = page.locator(".coverage li");
   await expect(rows.filter({ hasText: "Florida Sunbiz" })).toContainText("Direct lookup");
-  await expect(rows.filter({ hasText: "Federal Election Commission" })).toContainText("Automated access blocked");
-  await expect(rows.filter({ hasText: "CourtListener" })).toContainText("Service unavailable");
+  await expect(rows.filter({ hasText: "Federal Election Commission" })).toContainText("Publisher access blocked");
+  await expect(rows.filter({ hasText: "Federal Election Commission" }).getByRole("link", { name: "Open official lookup" })).toBeVisible();
+  await expect(rows.filter({ hasText: "CourtListener" })).toContainText("Lookup did not finish");
   await expect(rows.filter({ hasText: "CMS NPI Registry" })).toContainText("No matches");
   await expect(page.getByRole("link", { name: "Florida Sunbiz" })).toHaveAttribute("href", /^https:\/\/search\.sunbiz\.org\//);
 });
@@ -803,7 +851,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     });
     await page.goto("/");
     await page.getByRole("radio", { name: "Offline fixtures" }).check();
-    await expect(page.getByText("Built-In AI Strategist Active — Add OPENAI_API_KEY anytime for live GPT-6.1 Terra synthesis")).toBeVisible();
+    await expect(page.locator(".strategist-status")).toHaveText("Fallback · Built-In Strategist");
     const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
     await expect(page.locator(".search-hero")).toHaveCSS("background-image", /rgb\(125, 211, 252\)/);
     await command.fill("alex in boynton beach fl @mixed.handle");
@@ -851,7 +899,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
 
 test("provider status distinguishes configuration from a successful OpenAI response", async ({ page }) => {
   await page.route("**/api/discovery-options", route => route.fulfill({ json: {
-    aliases: {}, openai_configured: true, openai_model: "gpt-6.1-terra",
+    aliases: {}, openai_configured: true, openai_model: "gpt-6.1-terra", terra_status: "untested",
   } }));
   await page.route("**/api/research-plan", async route => {
     const response = await route.fetch();
@@ -862,10 +910,10 @@ test("provider status distinguishes configuration from a successful OpenAI respo
   await page.goto("/");
   await page.getByRole("radio", { name: "Offline fixtures" }).check();
   await page.getByRole("combobox", { name: "AI Analyst Mode" }).selectOption("auto");
-  await expect(page.getByText("OpenAI GPT-6.1 Terra configured")).toBeVisible();
+  await expect(page.locator(".strategist-status")).toHaveText("Fallback · Built-In Strategist");
   const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
   await command.fill("Boynton");
   await command.press("Enter");
-  await expect(page.getByText("OpenAI GPT-6.1 Terra Connected")).toBeVisible();
+  await expect(page.locator(".strategist-status")).toHaveText("Ready · gpt-6.1-terra");
   await expect(page.getByRole("region", { name: "AI Executive Intelligence Briefing" })).toBeVisible();
 });

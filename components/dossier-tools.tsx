@@ -87,7 +87,8 @@ function RollContext({ candidate, inspect, parcelLinks }: {
     <button className="briefing-claim" type="button" onClick={event => inspect(context.parcel, event.currentTarget)}>
       Parcel {String(context.parcel.value)}</button>
     <p className="candidate-note">Nearby parcels are independent roll observations with zero identity weight.</p>
-    <ParcelMap inspect={inspect} lots={[
+    <ParcelMap inspect={inspect} autoImagery={context.point?.evidence.source.kind === "official" &&
+      context.point.evidence.provenance?.status === "live"} lots={[
       ...(context.point ? [{ id: String(context.parcel.value), point: context.point,
         fields: candidate.facts.filter(fact => fact.record_key === context.parcel.record_key) }] : []),
       ...context.nearby.flatMap(record => {
@@ -97,14 +98,14 @@ function RollContext({ candidate, inspect, parcelLinks }: {
     ].filter((lot, index, all) => all.findIndex(item => item.id === lot.id) === index)} />
     {context.nearby.length ? <ContextRecords items={context.nearby} inspect={inspect} /> : <p>No nearby roll records are available for this parcel.</p>}
     {!!context.signals.length && <div className="roll-signal">
-      <strong>Non-Homestead / Potential Rental Situs</strong>
+      <strong>Publisher-reported parcel comparison</strong>
       {context.signals.map(fact => <button key={fact.label} className="briefing-claim" type="button"
         onClick={event => inspect(fact, event.currentTarget)}>{String(fact.value)}</button>)}
       <p className="candidate-note">The parcel signal leaves occupancy and tenancy undetermined.</p>
     </div>}
     {!!context.address_records.length && <><h4>Public records at the same situs</h4>
       <ContextRecords items={context.address_records} inspect={inspect} /></>}
-    {!!context.entity_records.length && <><h4>Exact-name Sunbiz filing suggestion</h4>
+    {!!context.entity_records.length && <><h4>Published filing comparisons</h4>
       <ContextRecords items={context.entity_records} inspect={inspect} /></>}
     {!!context.deed_records?.length && <><h4>Cited roll sale and deed references</h4>
       <ContextRecords items={context.deed_records} inspect={inspect} /></>}

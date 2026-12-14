@@ -19,17 +19,21 @@ function world(point: Pick<ParcelPoint, "lat" | "lon">, zoom: number) {
   return { x: (point.lon + 180) / 360 * scale, y: (1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2 * scale };
 }
 
-export function ParcelMap({ lots, inspect }: {
+export function ParcelMap({ lots, inspect, autoImagery = false }: {
   lots: Lot[];
   inspect: (fact: Fact, control: HTMLElement | SVGElement) => void;
+  autoImagery?: boolean;
 }) {
   const [selectedId, select] = useState(lots[0]?.id);
   const [zoom, setZoom] = useState(17);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [imagery, setImagery] = useState(false);
+  const [imagery, setImagery] = useState(autoImagery);
   const drag = useRef<{ x: number; y: number; from: typeof pan }>(null);
   const selected = lots.find(lot => lot.id === selectedId) || lots[0];
-  if (!selected) return <p className="candidate-note">The publisher supplied no parcel geometry for this view.</p>;
+  if (!selected) return <section className="parcel-map" aria-label="Satellite and Google Earth parcel explorer">
+    <h4>Satellite &amp; Google Earth 3D Parcel Explorer</h4>
+    <p className="candidate-note">The publisher supplied no parcel geometry for this view.</p>
+  </section>;
   const focus = world(selected.point, zoom);
   const west = focus.x - WIDTH / 2 + pan.x;
   const north = focus.y - HEIGHT / 2 + pan.y;

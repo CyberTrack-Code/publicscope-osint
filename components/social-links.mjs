@@ -53,6 +53,30 @@ function queryLink(endpoint, parameter, terms) {
   return url.href;
 }
 
+export function publicPhoneDigits(value) {
+  const text = String(value || "").trim();
+  return /^(?:\+?1[ .-]?)?(?:[2-9][0-9]{2}|\([2-9][0-9]{2}\))[ .-]?[2-9][0-9]{2}[ .-]?[0-9]{4}$/.test(text)
+    ? text.replace(/\D/g, "").slice(-10) : "";
+}
+
+export function officialProfessionLinks(name, city) {
+  const parts = literal(name).split(" ").filter(Boolean);
+  const locality = literal(city);
+  const bar = new URL("https://www.floridabar.org/directories/find-mbr/");
+  if (parts.length > 1) bar.searchParams.set("fName", parts[0]);
+  if (parts.length) bar.searchParams.set("lName", parts.at(-1));
+  if (locality) bar.searchParams.set("cName", locality);
+  return [
+    ["Florida Bar Member Lookup", bar.href],
+    ["Florida DOH Practitioner Lookup", "https://mqa-internet.doh.state.fl.us/MQASearchServices/HealthCareProviders"],
+    ["Florida DFS Licensee Search", "https://licenseesearch.fldfs.com/"],
+    ["Florida OFR Verify a License", "https://flofr.gov/divisions-offices/division-of-consumer-finance/frequently-asked-questions"],
+    ["Florida Educator Certification", "https://flcertify.fldoe.org/datamart/"],
+    ["Florida DBPR License Search", "https://www.myfloridalicense.com/portalsearches/VerifyLicensee/"],
+    ["Florida County Property Rolls", "https://www.floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx"],
+  ];
+}
+
 export function socialShortcuts(name, handle, city) {
   return socialLinks(handle, name, city).flatMap(row => {
     const url = row.byName || row.byHandle;
@@ -79,6 +103,7 @@ export function indexShortcuts(name, city, county = "") {
     ...newsRoutes.map(([label, endpoint, param]) => ({ label, terms: plain, url: queryLink(endpoint, param, plain) })),
     { label: "Sunbiz business search", terms: subject, url: queryLink(sunbiz, "searchTerm", subject) },
     { label: "County recorded documents", terms: "", url: clerk },
+    ...officialProfessionLinks(name, city).map(([label, url]) => ({ label, terms: "", url })),
     ...(palmBeach ? [{ label: "Palm Beach Property Appraiser", terms: "", url: "https://pbcpao.gov/PropertySearch" }] : []),
     ...socialShortcuts(subject.startsWith("@") ? "" : subject, subject.startsWith("@") ? subject : "", locality),
     ...[["Threads", "https://www.threads.net/search"], ["Bluesky", "https://bsky.app/search"]].map(([label, endpoint]) =>

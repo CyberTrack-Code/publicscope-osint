@@ -5,12 +5,13 @@ import Link from "next/link";
 import { ContextRecords, DossierTools, LiveRecordSources, PublicTopicLinks } from "./dossier-tools";
 import { ChromeEvidenceList } from "./chrome-evidence";
 import { Briefing, CasePanels } from "./evidence-board";
-import { indexShortcuts } from "./social-links.mjs";
+import { indexShortcuts, publicPhoneDigits } from "./social-links.mjs";
 import { formatQueryField } from "./query-format.mjs";
 import { readSearchStream } from "./search-stream.mjs";
 import { LocalEvidence } from "./local-evidence";
 import { WebIndexLeads } from "./web-index-leads";
-import { LicensedSearchSetup, SnapshotWorkspace, useTavilySearch } from "./access-tools";
+import { LicensedSearchSetup, NonprofitLookup, PhoneActions, SnapshotResult, SnapshotWorkspace, terraStatus, useTavilySearch } from "./access-tools";
+import type { SnapshotRecord } from "./access-tools";
 import { OperatorSocialEvidence, QuickPin, SocialMatrix } from "./social-command";
 import { CaseShelf, CopyText, citeFact, deskAction } from "./workstation-tools";
 import type { AnalystMode, AnalystPivot, Candidate, ChromeEvidence, ChromeStatus, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
@@ -130,6 +131,7 @@ function Inspector({ fact, related, dismiss }: { fact: Fact; related: Fact[]; di
         {fact.provenance && <>
           <div><dt>Hop and mode</dt><dd>Hop {fact.provenance.hop} · {fact.provenance.status}</dd></div>
           <div><dt>Record field</dt><dd>{fact.provenance.locator}</dd></div>
+          {fact.provenance.reported_value && <div><dt>Publisher text</dt><dd>{fact.provenance.reported_value}</dd></div>}
           <div><dt>Observation</dt><dd>{fact.provenance.locality_role}{fact.provenance.observed && ` · ${fact.provenance.observed}`}</dd></div>
           <div><dt>Source lineage</dt><dd>{fact.provenance.lineage}</dd></div>
           {fact.provenance.duplicates?.map(peer => <div key={peer.record_key}><dt>Duplicate observation</dt>
@@ -167,7 +169,8 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
 
 type QueryContext = { full_name: string; handle: string; city: string; state: string; county?: string; keyword?: string; zip?: string };
 
-function CandidateCard({ candidate, context, inspect, follow, leads, captureOwner, parcelLinks, summaryModel, chromePins, tavilyPins }: {
+function CandidateCard({ candidate, context, inspect, follow, leads, captureOwner, parcelLinks, summaryModel, chromePins, tavilyPins,
+  reversePhone }: {
   candidate: Candidate;
   context: QueryContext;
   leads: IndexLead[];
@@ -178,10 +181,27 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
   tavilyPins: IndexLead[];
   inspect: (fact: Fact, button: HTMLElement | SVGElement, related?: Fact[]) => void;
   follow: (pivot: Pick<AnalystPivot, "query">) => void;
+  reversePhone: (phone: string) => void;
 }) {
   const [exportState, setExportState] = useState("");
   const [format, setFormat] = useState<"md" | "json">("md");
   const [exporting, setExporting] = useState(false);
+  const [registryPhones, setRegistryPhones] = useState<SnapshotRecord[]>([]);
+  useEffect(() => {
+    const ids = candidate.facts.filter(fact => ["DBPR license number", "National Provider Identifier"].includes(fact.label));
+    if (!ids.length) return;
+    const controller = new AbortController();
+    void Promise.all(ids.slice(0, 4).map(async fact => {
+      const response = await post("snapshot-search", { text: String(fact.value), exact_id: true }, controller.signal);
+      if (!response.ok) return [];
+      const rows: SnapshotRecord[] = await response.json();
+      const publisher = fact.source.provider === "CMS NPI Registry" ? "CMS NPPES" : fact.source.provider;
+      return rows.filter(row => row.phone && row.source.publisher === publisher);
+    })).then(groups => {
+      if (!controller.signal.aborted) setRegistryPhones(groups.flat());
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [candidate.facts]);
   const source = candidate.facts.find(fact => fact.label === "Name as reported") ??
     candidate.facts.find(fact => fact.relation === "public-handle" || ["Issuer", "Parcel ID"].includes(fact.label));
   const current = candidate.facts.filter(fact => fact.label === "Source-reported current residence");
@@ -274,6 +294,11 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
       <CopyText text={citeFact(source)}>Copy citation</CopyText>
     </div>}
     {candidate.status && canExport && <QuickPin entityId={candidate.id} ownerToken={captureOwner} />}
+    {registryPhones.map(row => <div className="dossier-panel" key={row.source.unit + row.locator}>
+      <PhoneActions phone={row.phone!} onReverse={reversePhone} />
+      <a href={row.source.artifact_url} target="_blank" rel="noopener noreferrer">{row.source.publisher} · {row.publisher_id}</a>
+      {" · "}{row.locator}{" · "}<time dateTime={row.source.retrieved_at}>{row.source.retrieved_at}</time>
+    </div>)}
     <DossierTools candidate={candidate} context={context} inspect={inspect} leads={leads} captureOwner={captureOwner}
       parcelLinks={parcelLinks} summaryModel={summaryModel} chromePins={chromePins} tavilyPins={tavilyPins} />
     {canExport && <div className="export-controls">
@@ -294,16 +319,30 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
     row.status === "capped" && row.count > 0).length;
   const labels: Record<Coverage["status"], string> = {
     ok: "Live hits", cached: "From cache", fixture: "Offline fixture", empty: "No matches",
-    manual: "Direct lookup", blocked: "Automated access blocked", unavailable: "Service unavailable", skipped: "Skipped",
-    "rate-limited": "Rate limited", capped: "Bounded coverage", "policy disabled": "Policy disabled", "terms unreviewed": "Terms unreviewed",
+    manual: "Direct lookup", blocked: "Publisher access blocked", unavailable: "Lookup did not finish", skipped: "Outside this search",
+    "rate-limited": "Publisher asked us to wait", capped: "Bounded coverage", "policy disabled": "Setup or approval required", "terms unreviewed": "Publisher terms need review",
   };
+  function explanation(row: Coverage) {
+    if (row.status === "blocked" && /robots|automated|challenge/i.test(row.detail))
+      return "This source did not provide usable permission for an automated lookup.";
+    if (row.status === "unavailable" && /size limit|byte count/i.test(row.detail))
+      return "This publisher file is too large for live search. Import an approved release in Local official snapshots.";
+    if (row.status === "unavailable" && /timed? out|deadline/i.test(row.detail))
+      return "The publisher did not respond before this search ended.";
+    if (row.status === "policy disabled" || row.status === "terms unreviewed")
+      return "PublicScope needs the required setup or publisher approval before it can search this source.";
+    return row.detail;
+  }
   return <details className="coverage surface">
     <summary><strong>Source coverage</strong><span>{available} of {rows.length} searched</span></summary>
     <ul>{rows.map((row, index) => <li key={`${row.provider}-${index}`}>
       <div>{sourceLink(row.url, row.provider)}<span>{row.family}</span></div>
       <div><strong className={`coverage-badge coverage-${row.status.replaceAll(" ", "-")}`}><span aria-hidden="true">{row.status === "blocked" ? "⊘" : "•"}</span> {labels[row.status]}
         {(["ok", "empty", "cached", "fixture"].includes(row.status) || row.status === "capped" && row.count > 0) &&
-          ` · ${row.count}`}</strong><span>{row.detail}</span></div>
+          ` · ${row.count}`}</strong><span>{explanation(row)}</span>
+        {["blocked", "unavailable", "policy disabled", "terms unreviewed"].includes(row.status) &&
+          sourceLink(row.provider === "CMS NPI Registry" ? "https://npiregistry.cms.hhs.gov/search" : row.url, "Open official lookup")}
+      </div>
     </li>)}</ul>
   </details>;
 }
@@ -343,7 +382,11 @@ export default function Workstation() {
   const tavily = useTavilySearch();
   const tavilyRun = useRef("");
   const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
-  const [openAI, setOpenAI] = useState({ configured: false, model: "gpt-6.1-terra" });
+  const [terra, setTerra] = useState("missing-key");
+  const [synthesisStatus, setSynthesisStatus] = useState("");
+  const [synthesisLead, setSynthesisLead] = useState<IndexLead>();
+  const [phoneResult, setPhoneResult] = useState<{ digits: string; rows: SnapshotRecord[] }>();
+  const [phoneCommand, setPhoneCommand] = useState(false);
   const [given, setGiven] = useState("");
   const [full, setFull] = useState("");
   const [aliases, setAliases] = useState<Record<string, string[]>>({});
@@ -397,12 +440,12 @@ export default function Workstation() {
     void post("discovery-options", {}, controller.signal).then(async response => {
       if (response.ok) {
         const data = await response.json() as {
-          aliases: Record<string, string[]>; openai_configured: boolean; openai_model: string;
+          aliases: Record<string, string[]>; terra_status?: string;
           counties?: typeof countyDirectory;
         };
         setAliases(data.aliases);
         setCountyDirectory(data.counties || []);
-        setOpenAI({ configured: data.openai_configured, model: data.openai_model });
+        setTerra(data.terra_status ?? "missing-key");
       }
     }).catch(() => undefined);
     return () => controller.abort();
@@ -516,9 +559,11 @@ export default function Workstation() {
   }
 
   async function runDiscovery(prepared: Pick<DiscoveryPlan, "id"> & Partial<Pick<DiscoveryPlan, "owner_token" | "owner_epoch">>,
-    { chromeCopilot = false, tavilyQuery = "" } = {}) {
+    { chromeCopilot = false, tavilyQueries = [] as string[] } = {}) {
     tavily.clear();
-    tavilyRun.current = tavilyQuery ? prepared.id : "";
+    setSynthesisLead(undefined);
+    setSynthesisStatus("");
+    tavilyRun.current = tavilyQueries.length ? prepared.id : "";
     resettingRun.current = "";
     setActive(prepared.id);
     runOwner.current = prepared.owner_token;
@@ -579,7 +624,7 @@ export default function Workstation() {
         if (!response.ok) throw new Error(await requestError(response));
         if (tavilyRun.current === prepared.id) {
           tavilyRun.current = "";
-          void tavily.search(tavilyQuery);
+          void tavily.search(tavilyQueries);
         }
         try {
           await readSearchStream(response, onEvent);
@@ -724,6 +769,11 @@ export default function Workstation() {
   async function submit(criteria: Record<string, string>, deselected: string[] = [],
     { forceResearch = false, chromeCopilot = false } = {}) {
     if (running.current || purgePending) return;
+    if (publicPhoneDigits(criteria.query || criteria.keyword || criteria.full_name)) {
+      await reversePhone(criteria.query || criteria.keyword || criteria.full_name);
+      return;
+    }
+    setPhoneResult(undefined);
     tavily.clear();
     criteria = Object.fromEntries(Object.entries(criteria).map(([field, value]) => [field, formatQueryField(field, value)]));
     setCaptureOwner("");
@@ -827,19 +877,62 @@ export default function Workstation() {
   }
 
   const shortcuts = indexShortcuts(context.full_name || context.handle || context.keyword || "", context.city, context.county);
-  const tavilyQuery = tavily.enabled ? plan?.tavily_query || "" : "";
+  const tavilyQueries = tavily.enabled ? plan?.tavily_queries ?? (plan?.tavily_query ? [plan.tavily_query] : []) : [];
   const steering = result?.steering || progress?.steering;
   const visibleCandidates = result?.candidates.filter(candidate => narrowing.every(choice => narrows(candidate, choice))) || [];
   const pinnedBrowserPages = [...new Map([...(result?.chrome_evidence || []), ...chromePins].map(pin => [pin.id, pin])).values()];
   const openAISelected = analystMode === "auto" || analystMode === "openai";
   const openAIWorked = interpretation?.research?.strategist === "openai" || result?.analyst?.used === "openai" ||
     result?.briefing?.strategist === "openai";
-  const openAILabel = openAI.model === "gpt-6.1-terra" ? "GPT-6.1 Terra" : openAI.model;
-  const providerStatus = openAISelected && openAIWorked ? `OpenAI ${openAILabel} Connected` :
-    openAISelected && openAI.configured ?
-      result ? "Built-In AI Strategist Active — OpenAI was unavailable for this search" : `OpenAI ${openAILabel} configured` :
-    analystMode === "ollama" ? "Local Ollama selected" : analystMode === "openrouter" ? "OpenRouter selected" :
-    "Built-In AI Strategist Active — Add OPENAI_API_KEY anytime for live GPT-6.1 Terra synthesis";
+  const providerStatus = analystMode === "ollama" ? "Local Ollama selected" : analystMode === "openrouter" ? "OpenRouter selected" :
+    terraStatus(openAISelected && (openAIWorked || !result && terra === "ready") ? "ready" : "fallback");
+
+  async function reversePhone(value: string) {
+    const digits = publicPhoneDigits(value);
+    if (!digits || running.current || purgePending) return;
+    setError("");
+    setPending(true);
+    setPhoneResult(undefined);
+    setPlan(undefined);
+    setInterpretation(undefined);
+    tavily.clear();
+    try {
+      const receipt = await post("snapshot-search", { text: digits, phone: true });
+      if (!receipt.ok) throw new Error(await requestError(receipt));
+      setPhoneResult({ digits, rows: await receipt.json() });
+    } catch {
+      setError("The local registry phone lookup could not complete.");
+    } finally {
+      setPending(false);
+    }
+  }
+  const phoneQuery = phoneResult && `"${phoneResult.digits.slice(0, 3)}-${phoneResult.digits.slice(3, 6)}-${phoneResult.digits.slice(6)}" OR "(${phoneResult.digits.slice(0, 3)}) ${phoneResult.digits.slice(3, 6)}-${phoneResult.digits.slice(6)}"`;
+
+  async function synthesizeLead() {
+    if (!synthesisLead) return;
+    const lead = synthesisLead;
+    setSynthesisLead(undefined);
+    if (!tavily.pins.some(pin => pin.url === lead.url)) tavily.togglePin(lead);
+    setSynthesisStatus("Checking Terra…");
+    const options = [{ category: "public index lead", label: "Open the pinned publisher" }];
+    if (result?.candidates.length) options.push({ category: "official record", label: "Review cited registry records" });
+    if (result?.candidates.some(candidate => candidate.deduction?.timeline.length)) {
+      options.push({ category: "dated observation", label: "Check the cited timeline" });
+    }
+    try {
+      const response = await fetch("/api/terra-provider", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+          operation: "synthesize", consent: true, options: options.map(option => option.category),
+        }) });
+      if (!response.ok) throw new Error("Terra unavailable");
+      const answer: { status: string; order?: number[] } = await response.json();
+      const ranking = answer.order?.map(index => options[index]?.label);
+      setSynthesisStatus(answer.status === "ready" && ranking?.length === options.length && ranking.every(Boolean)
+        ? `Terra review order: ${ranking.join(" · ")}.` : "Lead pinned. Terra could not verify the synthesis.");
+    } catch {
+      setSynthesisStatus("Lead pinned. Terra could not complete the synthesis.");
+    }
+  }
 
   return <div className={solid ? "workstation solid" : "workstation"}>
     <header className="topbar">
@@ -879,7 +972,10 @@ export default function Workstation() {
           <div className="command">
             <label className="field command-field">Ask or Search Anything
               <input name="query" autoComplete="off" maxLength={280} placeholder="Alex In Boynton Beach"
-                onChange={() => setInterpretation(undefined)} />
+                onChange={event => {
+                  setPhoneCommand(Boolean(publicPhoneDigits(event.target.value)));
+                  setInterpretation(undefined);
+                }} />
             </label>
             <p className="strategist-status">{providerStatus}</p>
             <div className="command-actions" aria-label="Quick-start examples">
@@ -965,12 +1061,13 @@ export default function Workstation() {
             </fieldset>
             <div className="search-actions">
               <button type="button" className="button subtle" onClick={populateFixture}>Load sample</button>
-              <button type="submit" className="button primary"><span className="search-icon" aria-hidden="true" /> {mode === "live" ? "Preview live search" : "Search records"}</button>
+              <button type="submit" className="button primary"><span className="search-icon" aria-hidden="true" />
+                {phoneCommand ? "Search registry phone" : mode === "live" ? "Preview live search" : "Search records"}</button>
               {mode === "live" && <button type="button" className="button secondary" onClick={openChromeCopilot}>Open in Chrome Co-Pilot</button>}
             </div>
           </div>
           {analystMode === "openai" && <label className="social-attestation">
-            <input name="confirm_model_cost" type="checkbox" required /> Allow one optional OpenAI advisory call per search, up to $0.02. Only anonymous options leave this workstation.
+            <input name="confirm_model_cost" type="checkbox" required={!phoneCommand} /> Allow one optional OpenAI advisory call per search, up to $0.02. Only anonymous options leave this workstation.
           </label>}
           {mode === "live" && <div className="social-investigation">
             <p className="live-note">Live mode sends search terms to the approved registries in the preview.</p>
@@ -981,7 +1078,7 @@ export default function Workstation() {
             </label>
             {!tavily.ready && <p className="live-note">Enable Tavily name and handle searches in Connect provider.</p>}
             <label className="live-note social-attestation">
-              <input type="checkbox" name="confirm_public_research" required />
+              <input type="checkbox" name="confirm_public_research" required={!phoneCommand} />
               I confirm a lawful purpose and an adult subject for this live search.
             </label>
           </div>}
@@ -1029,7 +1126,9 @@ export default function Workstation() {
           plan.county ? plan.county + " County" + (plan.county_fips ? " (" + plan.county_fips + ")" : "") : "",
           plan.state, plan.zip_code].filter(Boolean).join(" · ")}</p>
         <ul>{plan.recipients.map(item => <li key={item.provider}><strong>{item.provider}</strong> · {item.fields}</li>)}</ul>
-        {tavilyQuery && <p><strong>Tavily receives</strong> <code>{tavilyQuery}</code></p>}
+        {!!tavilyQueries.length && <p><strong>Tavily receives</strong> {tavilyQueries.map(query =>
+          <code key={query}>{query}</code>)}</p>}
+        <p>If an official live parcel supplies a map point, its explorer loads Esri imagery for that area.</p>
         {plan.preview_bounds && <p>Up to {plan.preview_bounds.hops} hops and {plan.preview_bounds.requests} requests.
           Follow-up hops can use up to {plan.preview_bounds.pivots_per_followup} cited pivots each.</p>}
         <div className="discovery-actions">
@@ -1038,19 +1137,38 @@ export default function Workstation() {
             onClick={() => {
               if (running.current) return;
               running.current = true;
-              void runDiscovery(plan, { chromeCopilot: plan.chrome_copilot, tavilyQuery });
+              void runDiscovery(plan, { chromeCopilot: plan.chrome_copilot, tavilyQueries });
             }}>Start live discovery</button>
         </div>
       </section>}
 
       <section className="results" aria-labelledby="results-title">
         <SnapshotWorkspace />
-        <LicensedSearchSetup key={accessEpoch} onTavilyChange={tavily.refresh} />
+        <NonprofitLookup />
+        <LicensedSearchSetup key={accessEpoch} onTavilyChange={tavily.refresh} terra={terra} onTerraChange={setTerra} />
+        {phoneResult && <section className="surface discovery-panel" aria-label="Published registry phone matches">
+          <h2>Published registry phone matches</h2>
+          {phoneResult.rows.length ? <ul className="relationship-evidence">{phoneResult.rows.map(row =>
+            <SnapshotResult key={row.source.unit + row.locator} record={row} />)}</ul> :
+            <p role="status">No matching published business number in the active local registry snapshots.</p>}
+          {phoneResult.rows.length > 0 && tavily.phoneReady && <div className="access-actions">
+            <code>{phoneQuery}</code>
+            <button type="button" className="button secondary"
+              onClick={() => { if (phoneQuery) void tavily.search([phoneQuery], phoneResult.digits); }}>Send this registry phone to Tavily</button>
+          </div>}
+        </section>}
         {tavily.receipt && <section className="surface discovery-panel" aria-labelledby="tavily-leads-title">
           <h2 id="tavily-leads-title">Tavily live web leads</h2>
           <p role="status">{tavily.receipt.status === "empty" ? "Tavily returned no web leads for this query." :
             tavily.receipt.detail || tavily.receipt.status}</p>
-          <WebIndexLeads leads={tavily.receipt.leads || []} expanded pins={tavily.pins} onPin={tavily.togglePin} />
+          <WebIndexLeads leads={tavily.receipt.leads || []} expanded pins={tavily.pins} onPin={tavily.togglePin}
+            onSynthesize={setSynthesisLead} />
+          {synthesisLead && <div className="access-actions">
+            <span>Allow a billable Terra request using an anonymous lead category?</span>
+            <button type="button" className="button secondary" onClick={() => void synthesizeLead()}>Confirm Terra synthesis</button>
+            <button type="button" className="button subtle" onClick={() => setSynthesisLead(undefined)}>Cancel</button>
+          </div>}
+          {synthesisStatus && <p role="status">{synthesisStatus}</p>}
         </section>}
         <nav className="command-actions" aria-label="Investigation views">
           <button type="button" className="button secondary" aria-pressed={view === "records"} onClick={() => setView("records")}>Evidence Board</button>
@@ -1190,7 +1308,7 @@ export default function Workstation() {
             (a.ai_rank ?? Infinity) - (b.ai_rank ?? Infinity) || b.confidence - a.confidence).map(candidate =>
             <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} follow={follow} leads={leads}
               captureOwner={captureOwner} parcelLinks={result.parcel_links || {}} summaryModel={result.briefing?.model_id}
-              chromePins={pinnedBrowserPages} tavilyPins={tavily.pins} />)}</div>
+              chromePins={pinnedBrowserPages} tavilyPins={tavily.pins} reversePhone={phone => void reversePhone(phone)} />)}</div>
         </>}
       </section>
       <details className="surface discovery-panel purge-panel">

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, model_
 from .models import public_url
 from .record_policy import allowed_value
 from .registries import index_batch, tavily_terms
+from .snapshots import format_phone, phone_digits
 from .transport import UpstreamBlocked, UpstreamError, UpstreamRateLimited
 
 Provider = Literal["brave", "tavily", "serper"]
@@ -94,6 +95,7 @@ class Approval(BaseModel):
     trial_ceiling: int = Field(default=0, ge=0, le=100_000, strict=True)
     written_organization_scope: Literal[True]
     written_subject_scope: StrictBool = False
+    written_business_phone_scope: StrictBool = False
     downstream_and_retention_reviewed: Literal[True]
     zero_charge_no_topup: Literal[True]
     upstream_rights: Literal[True]
@@ -113,11 +115,12 @@ class LicensedRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation: Literal["status", "connect", "disconnect", "preview", "search"]
     provider: Provider
-    purpose: Literal["organization", "subject"] = "organization"
+    purpose: Literal["organization", "subject", "phone"] = "organization"
     owner_token: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     key: SecretStr | None = Field(default=None, min_length=8, max_length=240)
     approval: Approval | None = None
     query: str | None = Field(default=None, max_length=180)
+    queries: list[str] | None = Field(default=None, min_length=2, max_length=3)
     preview_token: str | None = Field(default=None, pattern=r"^\d{10}\.[a-f0-9]{64}$")
     consent: StrictBool = False
 
@@ -127,7 +130,8 @@ class LicensedRequest(BaseModel):
         if ((self.approval is not None) != connect or (self.key is not None) != connect
                 or (self.owner_token is not None) != preview or self.consent != send
                 or (self.preview_token is not None) != send or (not preview and self.query is not None)
-                or (self.purpose == "subject" and (self.provider != "tavily" or not preview))):
+                or (self.queries is not None and (self.query is not None or not preview or self.purpose != "subject"))
+                or (self.purpose != "organization" and (self.provider != "tavily" or not preview))):
             raise ValueError("Complete the fields for this provider action.")
         if self.key and not re.fullmatch(r"[A-Za-z0-9._~-]+", self.key.get_secret_value()):
             raise ValueError("Enter the provider API key without whitespace or prefixes.")
@@ -139,6 +143,41 @@ def organization_terms(value):
     if not re.fullmatch(r"[A-Za-z ., &'()-]{3,150}", terms) or not PUBLIC_TOPIC.search(terms) or not allowed_value(terms):
         return ""
     return terms
+
+
+PHONE_PUBLISHERS = frozenset({"www.myfloridalicense.com", "www2.myfloridalicense.com",
+                              "mqa-internet.doh.state.fl.us", "www.floridabar.org", "npiregistry.cms.hhs.gov",
+                              "search.sunbiz.org", "dos.fl.gov"})
+BROKERS = {"truepeoplesearch.com", "whitepages.com", "spokeo.com", "beenverified.com", "fastpeoplesearch.com",
+           "intelius.com", "peoplefinders.com", "radaris.com", "usphonebook.com"}
+CONTACT = re.compile(r"(?i)\b(?:business|practice|office|work|registry)\s+(?:telephone|phone|tel)[\s:#-]*"
+                     r"((?:\+?1[ .-]?)?(?:\([2-9][0-9]{2}\)|[2-9][0-9]{2})[ .-]?[2-9][0-9]{2}[ .-]?[0-9]{4})(?!\d)")
+
+
+def licensed_tavily_rows(rows, approval, *, phone=""):
+    from urllib.parse import urlsplit
+
+    if not isinstance(rows, list):
+        return rows, {}
+    filtered, phones = [], {}
+    for row in rows[:20]:
+        if not isinstance(row, dict) or not isinstance(row.get("url"), str):
+            continue
+        try:
+            host = urlsplit(row["url"]).hostname or ""
+        except ValueError:
+            continue
+        if any(host == broker or host.endswith("." + broker) for broker in BROKERS) or phone and host not in PHONE_PUBLISHERS:
+            continue
+        if approval.written_business_phone_scope and approval.fields == "title-url-snippet" and host in PHONE_PUBLISHERS:
+            snippet = row.get("content")
+            if isinstance(snippet, str):
+                business = {digits for match in CONTACT.finditer(snippet[:2000])
+                            if (digits := phone_digits(match.group(1))) and (not phone or digits == phone)}
+                if business:
+                    phones[row["url"]] = [format_phone(digits) for digits in sorted(business)[:3]]
+        filtered.append(row)
+    return filtered, phones
 
 
 class LicensedSearch:
@@ -176,22 +215,33 @@ class LicensedSearch:
             return {"status": "policy disabled", "detail": "The rights or verified free balance have expired."}
         if spec.operation == "status":
             return {"status": "ready" if config["tested"] else "needs test", "expires_at": approval.valid_until().isoformat(),
-                    "subject_search": provider == "tavily" and approval.written_subject_scope}
+                    "subject_search": provider == "tavily" and approval.written_subject_scope,
+                    "business_phone_search": provider == "tavily" and approval.written_business_phone_scope}
         if spec.operation == "search" and spec.preview_token in self.consumed:
             raise ValueError("Preview the provider and exact terms again before sending.")
         control = not config["tested"]
+        phone = ""
         if spec.purpose == "subject":
             if control or not approval.written_subject_scope:
                 return {"status": "policy disabled", "detail": "Tavily requires reviewed written name or handle search rights and a completed setup test."}
-            terms = tavily_terms(spec.query)
-            if not terms:
+            requested = spec.queries or [spec.query]
+            angles = [tavily_terms(query) for query in requested]
+            if not all(angles) or len(set(angles)) != len(angles):
                 return {"status": "skipped", "detail": "Enter a name or handle and locality using ordinary search terms."}
+            terms = angles if spec.queries else angles[0]
+        elif spec.purpose == "phone":
+            phone = phone_digits(spec.query or "")
+            if (control or not approval.written_business_phone_scope or not phone
+                    or not await asyncio.to_thread(self.store.search_registry_phone, phone)):
+                return {"status": "policy disabled", "detail": "Tavily needs written business-phone rights and an active cited registry match."}
+            terms = f'"{phone[:3]}-{phone[3:6]}-{phone[6:]}" OR "{format_phone(phone)}"'
         else:
             terms = CONTROL if control else organization_terms(spec.query)
         if not terms:
             return {"status": "skipped", "detail": "Use an approved public organization or public records topic."}
         if spec.operation == "preview":
-            return {"status": "preview", "query": terms, "provider": LABELS[provider], "control": control,
+            preview_terms = {"queries": terms} if isinstance(terms, list) else {"query": terms}
+            return {"status": "preview", **preview_terms, "provider": LABELS[provider], "control": control,
                     "preview_token": self.ticket(spec, config, terms, int(time.time()) + 120)}
         expiry = int(spec.preview_token.partition(".")[0])
         self.consumed = {ticket: until for ticket, until in self.consumed.items() if until > time.time()}
@@ -205,20 +255,41 @@ class LicensedSearch:
         def permit():
             return time.time() < expiry and datetime.now(timezone.utc) < approval.valid_until()
 
+        queries = terms if isinstance(terms, list) else [terms]
+        reserved = False
+
         async def reserve():
-            return await asyncio.to_thread(self.store.reserve_licensed, provider, bool(approval.trial_ceiling),
-                                           datetime.now(timezone.utc), approval.balance_verified_at,
-                                           approval.free_remaining, approval.trial_ceiling)
+            nonlocal reserved
+            if not reserved:
+                reserved = await asyncio.to_thread(self.store.reserve_licensed, provider, bool(approval.trial_ceiling),
+                                                   datetime.now(timezone.utc), approval.balance_verified_at,
+                                                   approval.free_remaining, approval.trial_ceiling, len(queries))
+            return reserved
 
         try:
-            page = await self.client.licensed_search(provider, terms, config["key"], permit, reserve)
+            if len(queries) > 1:
+                leads = {}
+                for query in queries:
+                    page = await self.client.licensed_search(provider, query, config["key"], permit, reserve)
+                    rows, phones = licensed_tavily_rows(page.json().get("results"), approval)
+                    batch = index_batch(page, rows, LABELS[provider], "results", hop=1, limit=5,
+                                        show_title=approval.fields != "url")
+                    for lead in batch.leads:
+                        lead.published_phones = phones.get(lead.url, [])
+                        leads.setdefault(lead.url, lead)
+                until = min(approval.valid_until(), datetime.now(timezone.utc) + timedelta(minutes=15))
+                return {"status": "ok" if leads else "empty", "leads": list(leads.values()), "expires_at": until.isoformat()}
+            scope = {"include_domains": sorted(PHONE_PUBLISHERS)} if phone else {}
+            page = await self.client.licensed_search(provider, terms, config["key"], permit, reserve, **scope)
             data = page.json()
+            phones = {}
             if provider == "brave":
                 web = data.get("web")
                 rows = web.get("results") if isinstance(web, dict) else [] if "web" not in data and data.get("type") == "search" else None
                 locator, snippet = "web.results", "description"
             elif provider == "tavily":
-                rows, locator, snippet = data.get("results"), "results", "content"
+                rows, phones = licensed_tavily_rows(data.get("results"), approval, phone=phone)
+                locator, snippet = "results", ""
             else:
                 organic = data.get("organic")
                 rows = [{**row, "url": row.get("link")} if isinstance(row, dict) else row for row in organic] if isinstance(organic, list) else None
@@ -226,6 +297,8 @@ class LicensedSearch:
             batch = index_batch(page, rows, LABELS[provider], locator, hop=1, limit=5,
                                 snippet_field=snippet if approval.fields == "title-url-snippet" else "",
                                 show_title=approval.fields != "url")
+            for lead in batch.leads:
+                lead.published_phones = phones.get(lead.url, [])
             if control and batch.leads:
                 self.credentials.write(provider, {**config, "tested": True})
             until = min(approval.valid_until(), datetime.now(timezone.utc) + timedelta(minutes=15))

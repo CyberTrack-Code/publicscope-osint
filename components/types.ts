@@ -27,6 +27,7 @@ export type Fact = {
 };
 
 export type Provenance = {
+  reported_value?: string | null;
   hop: 1 | 2 | 3;
   locator: string;
   policy: string;
@@ -41,7 +42,7 @@ export type Provenance = {
 };
 
 export type DiscoveryStatus = "corroborated" | "provisional" | "abstained ambiguous" | "abstained no-match";
-export type IndexLead = { url: string; title?: string; snippet?: string; source: Source; provenance: Provenance };
+export type IndexLead = { url: string; title?: string; snippet?: string; published_phones?: string[]; source: Source; provenance: Provenance };
 export type ResearchPlan = {
   query: string; subject: string; intent: "person" | "handle" | "keyword" | "locality";
   alternate_surname: string; location_hint: string; note: string; zip_hints: string[]; angles: string[];
@@ -56,6 +57,7 @@ export type DiscoveryPlan = {
   owner_epoch: number;
   chrome_copilot: boolean;
   tavily_query?: string;
+  tavily_queries?: string[];
   geography: string; recipients: { provider: string; fields: string }[];
   preview_bounds?: { hops: number; pivots_per_followup: number; requests: number };
   neighborhood?: string;

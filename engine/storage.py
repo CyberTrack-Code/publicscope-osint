@@ -20,8 +20,8 @@ from .models import (DISCOVERY_POLICY, BriefingLine, Candidate, ContextRecord, C
 from .social import POLICY as SOCIAL_POLICY
 from .record_policy import public_record
 from .geography import county_key, place_key
-from .resolve import corporate_key
-from .snapshots import DBPR_FILES, ID
+from .resolve import corporate_key, display_person_name
+from .snapshots import DBPR_FILES, ID, PHONE_LABEL, format_phone, phone_digits
 
 ROOT = Path(__file__).resolve().parents[1]
 SESSION_STREET_ROWS = 100_000
@@ -141,6 +141,24 @@ END;
 CREATE TRIGGER IF NOT EXISTS official_delete AFTER DELETE ON official_record BEGIN
   INSERT INTO official_fts(official_fts,rowid,name,organization) VALUES('delete',old.rowid,old.name,old.organization);
 END;
+CREATE TABLE IF NOT EXISTS official_phone(
+  record_id INTEGER PRIMARY KEY REFERENCES official_record(rowid) ON DELETE CASCADE, digits TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS official_phone_exact ON official_phone(digits,record_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS official_phone_fts USING fts5(digits,content='official_phone',content_rowid='record_id');
+CREATE TRIGGER IF NOT EXISTS official_phone_record_insert AFTER INSERT ON official_record
+  WHEN json_extract(new.context,'$.business_phone') IS NOT NULL BEGIN
+    INSERT INTO official_phone(record_id,digits) VALUES(new.rowid,json_extract(new.context,'$.business_phone'));
+  END;
+CREATE TRIGGER IF NOT EXISTS official_phone_insert AFTER INSERT ON official_phone BEGIN
+  INSERT INTO official_phone_fts(rowid,digits) VALUES(new.record_id,new.digits);
+END;
+CREATE TRIGGER IF NOT EXISTS official_phone_delete AFTER DELETE ON official_phone BEGIN
+  INSERT INTO official_phone_fts(official_phone_fts,rowid,digits) VALUES('delete',old.record_id,old.digits);
+END;
+CREATE INDEX IF NOT EXISTS official_corporate_ref ON official_record(json_extract(context,'$.corporate_filing'))
+  WHERE family IN ('dor','sunbiz');
+CREATE INDEX IF NOT EXISTS official_nonprofit_ein ON official_record(json_extract(context,'$.ein')) WHERE family='irs';
+CREATE TABLE IF NOT EXISTS nppes_deactivation(npi TEXT PRIMARY KEY, publication TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS capture_owner(entity_id TEXT PRIMARY KEY REFERENCES resolved_entities ON DELETE CASCADE,digest TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS capture_pin(id TEXT PRIMARY KEY,entity_id TEXT NOT NULL REFERENCES capture_owner ON DELETE CASCADE,
   payload TEXT NOT NULL,expires REAL NOT NULL,revoked INTEGER NOT NULL DEFAULT 0);
@@ -319,7 +337,9 @@ class Storage:
         publication = manifest.publication.isoformat()
         family = manifest.family
         scope = manifest.unit
-        unit = f"{scope}-{publication}" if scope == "sunbiz:daily" else scope
+        corporate = manifest.layout == "sunbiz-corporate-1440"
+        delta = scope in {"sunbiz:daily", "nppes:fl-weekly", "nppes:fl-deactivation"}
+        unit = f"{scope}-{publication}" if delta else scope
         street_index = {}
         street_rows = 0
 
@@ -341,8 +361,14 @@ class Storage:
                     self._activate_street_index(unit, manifest, street_rows, street_index)
                     return {"unit": unit, "status": "already active"}
                 raise ValueError("Publication is not newer than the watermark.")
-            if scope == "sunbiz:daily" and previous and manifest.previous_sha256 != previous[1]:
+            if delta and previous and manifest.previous_sha256 != previous[1]:
                 raise ValueError("Daily publication continuity is unverified. Replay the missing artifact or refresh the baseline.")
+            if family == "nppes" and delta:
+                baseline = db.execute("SELECT publication,receipt FROM official_snapshot WHERE unit='nppes:fl' AND expires>?",
+                                      (datetime.now(timezone.utc).timestamp(),)).fetchone()
+                if not baseline or publication < baseline[0] or (not previous and
+                        manifest.previous_sha256 != json.loads(baseline[1])["sha256"]):
+                    raise ValueError("Apply NPPES deltas to a reviewed current baseline.")
             old_count = db.execute("SELECT count(*) FROM official_record WHERE unit=?", (unit,)).fetchone()[0]
             denied = {row[0] for row in db.execute("SELECT publisher_id FROM official_revocation WHERE scope IN (?,?)", (scope, family))}
             if "" in denied:
@@ -354,20 +380,48 @@ class Storage:
             def admitted():
                 eligible = False
                 for row in values:
-                    if family == "sunbiz" and row.role == "Sunbiz entity":
+                    if corporate and row.role == "Sunbiz entity":
                         eligible = row.identifier not in denied and db.execute("""INSERT INTO sunbiz_versions VALUES(?,?,?)
                             ON CONFLICT(publisher_id) DO UPDATE SET unit=excluded.unit,publication=excluded.publication
                             WHERE excluded.publication>sunbiz_versions.publication RETURNING publisher_id""",
                             (row.identifier, unit, publication)).fetchone() is not None
                         if eligible:
-                            db.execute("DELETE FROM official_record WHERE family='sunbiz' AND publisher_id=? AND unit!=?",
+                            db.execute("""DELETE FROM official_record WHERE family='sunbiz' AND publisher_id=? AND unit!=?
+                                AND (unit GLOB 'sunbiz:[0-9]' OR unit GLOB 'sunbiz:daily-*')""",
                                        (row.identifier, unit))
-                    if row.identifier in denied or family == "sunbiz" and not eligible:
+                    if row.identifier in denied or corporate and not eligible:
                         continue
+                    if family == "nppes":
+                        if row.role == "NPI deactivation as published":
+                            db.execute("""INSERT INTO nppes_deactivation VALUES (?,?) ON CONFLICT(npi) DO UPDATE
+                                SET publication=MAX(publication,excluded.publication)""", (row.identifier, publication))
+                        else:
+                            if db.execute("SELECT 1 FROM nppes_deactivation WHERE npi=?", (row.identifier,)).fetchone():
+                                continue
+                        if db.execute("""SELECT 1 FROM official_record r JOIN official_snapshot s USING(unit)
+                            WHERE r.family='nppes' AND r.publisher_id=? AND s.publication>?""",
+                                      (row.identifier, publication)).fetchone():
+                            continue
+                        db.execute("DELETE FROM official_record WHERE family='nppes' AND publisher_id=? AND unit!=?",
+                                   (row.identifier, unit))
                     remember(row)
-                    yield (unit, family, row.identifier, row.role, row.name, row.city, place_key(row.city), row.county,
-                           county_key(row.county), row.status, row.locator, row.organization,
-                           corporate_key(row.name) if row.role == "Sunbiz entity" else None, json.dumps(row.context or {}))
+                    fields = set(manifest.approval.fields) if manifest.approval else None
+                    context = dict(row.context or {})
+                    if fields is not None:
+                        if "taxonomy" not in fields:
+                            context.pop("taxonomy", None)
+                        if "period" not in fields:
+                            for field in ("tax_period", "event_date"):
+                                context.pop(field, None)
+                        if "official_links" not in fields:
+                            context.pop("corporate_filing", None)
+                        if "business_phone" in fields and row.business_phone:
+                            context["business_phone"] = row.business_phone
+                    city = row.city if fields is None or "locality" in fields else ""
+                    status = row.status if fields is None or "status" in fields else ""
+                    yield (unit, family, row.identifier, row.role, row.name, city, place_key(city), row.county,
+                           county_key(row.county), status, row.locator, row.organization,
+                           corporate_key(row.name) if row.role == "Sunbiz entity" else None, json.dumps(context))
 
             db.executemany("""INSERT INTO official_record
                 (unit,family,publisher_id,role,name,city,city_key,county,county_key,status,locator,organization,entity_key,context)
@@ -380,6 +434,7 @@ class Storage:
             if old_count >= 100 and abs(count - old_count) > old_count * .05 and manifest.expected_records is None:
                 raise ValueError("Unexpected snapshot size change. Provide a verified expected row count before activation.")
             db.execute("INSERT INTO official_fts(official_fts,rank) VALUES('integrity-check',1)")
+            db.execute("INSERT INTO official_phone_fts(official_phone_fts,rank) VALUES('integrity-check',1)")
             if family == "dbpr" and hasattr(values, "statistics"):
                 receipt.update(values.statistics)
                 db.execute("UPDATE official_snapshot SET receipt=? WHERE unit=?", (json.dumps(receipt), unit))
@@ -406,7 +461,30 @@ class Storage:
         loaded = {unit: {"unit": unit, "status": "active" if expires > now else "expired", "records": count,
                          "source": json.loads(receipt)} for unit, expires, receipt, count in rows}
         return [loaded.get(f"dbpr:{name}", {"unit": f"dbpr:{name}", "status": "listed, no local snapshot"})
-                for name in DBPR_FILES] + [row for unit, row in loaded.items() if not unit.startswith("dbpr:")]
+                for name in DBPR_FILES] + [row for unit, row in loaded.items()
+                                         if unit.removeprefix("dbpr:") not in DBPR_FILES]
+
+    def search_registry_phone(self, number, *, connection=None):
+        digits = phone_digits(number)
+        if not digits:
+            return []
+        if connection is None:
+            with self.connect() as db:
+                return self.search_registry_phone(digits, connection=db)
+        rows = connection.execute("""SELECT r.publisher_id,r.role,r.name,r.city,r.county,r.status,r.locator,r.organization,
+            r.context,s.receipt FROM official_phone p JOIN official_record r ON p.record_id=r.rowid
+            JOIN official_snapshot s USING(unit) WHERE p.digits=? AND s.expires>?
+            ORDER BY p.record_id LIMIT 50""", (digits, datetime.now(timezone.utc).timestamp()))
+        return [self._snapshot_row(row) for row in rows]
+
+    def nonprofit_roles(self, ein):
+        with self.connect() as db:
+            rows = db.execute("""SELECT r.publisher_id,r.role,r.name,r.city,r.county,r.status,r.locator,r.organization,
+                r.context,s.receipt FROM official_record r JOIN official_snapshot s USING(unit)
+                WHERE r.family='irs' AND json_extract(r.context,'$.ein')=? AND s.expires>?
+                ORDER BY json_extract(r.context,'$.tax_period') DESC,s.publication DESC,r.publisher_id,r.locator LIMIT 20""",
+                              (ein, datetime.now(timezone.utc).timestamp()))
+            return [self._snapshot_row(row) for row in rows]
 
     def search_snapshots(self, query, *, connection=None, unit="", limit=50, allow_unknown_city=False, locality_only=False):
         if connection is None:
@@ -418,6 +496,11 @@ class Storage:
             return []
         clauses = ["s.expires>?"]
         args = [datetime.now(timezone.utc).timestamp()]
+        clauses.append("""(r.unit NOT IN ('sunbiz:dba','sunbiz:dba-events') OR EXISTS (
+            SELECT 1 FROM official_snapshot pair WHERE pair.unit=CASE r.unit WHEN 'sunbiz:dba'
+                THEN 'sunbiz:dba-events' ELSE 'sunbiz:dba' END AND pair.publication=s.publication
+                AND pair.expires>?))""")
+        args.append(args[0])
         if unit:
             clauses.append("s.unit=?")
             args.append(unit)
@@ -425,6 +508,7 @@ class Storage:
             if value:
                 clauses.append(f"(r.{field}=? OR r.{field}='')" if field == "city_key" and allow_unknown_city else f"r.{field}=?")
                 args.append(value)
+        ordering_args = []
         if locality_only:
             if not unit or not (query.city or query.county):
                 return []
@@ -439,10 +523,14 @@ class Storage:
             join = "official_fts JOIN official_record r ON r.rowid=official_fts.rowid"
             clauses.append("official_fts MATCH ?")
             args.append(" AND ".join(f'"{term}"' for term in terms) + ("*" if query.prefix else ""))
-            order = "bm25(official_fts),s.unit,r.publisher_id,r.role,r.locator"
+            # BM25 can scan a common term's entire posting list even when the FTS match is selective.
+            # Prioritize exact published labels, then give equally eligible records a stable order.
+            order = """CASE WHEN r.name=? COLLATE NOCASE THEN 0 WHEN r.organization=? COLLATE NOCASE
+                THEN 1 ELSE 2 END,s.unit,r.publisher_id,r.role,r.locator"""
+            ordering_args = [query.text, query.text]
         rows = connection.execute(f"""SELECT r.publisher_id,r.role,r.name,r.city,r.county,r.status,r.locator,r.organization,
             r.context,s.receipt FROM {join} JOIN official_snapshot s ON s.unit=r.unit
-            WHERE {' AND '.join(clauses)} ORDER BY {order} LIMIT ?""", (*args, limit))
+            WHERE {' AND '.join(clauses)} ORDER BY {order} LIMIT ?""", (*args, *ordering_args, limit))
         return [self._snapshot_row(row) for row in rows]
 
     def snapshot_entities(self, name, *, connection):
@@ -452,6 +540,26 @@ class Storage:
             JOIN official_snapshot s USING(unit) WHERE r.family='sunbiz' AND r.role='Sunbiz entity' AND {criteria}
             AND s.expires>? ORDER BY r.publisher_id LIMIT 2""", (normalized or name, datetime.now(timezone.utc).timestamp())).fetchall()
         return [row[0] for row in rows]
+
+    def corporate_filing_context(self, identifier, *, connection):
+        now = datetime.now(timezone.utc).timestamp()
+        predicates = """r.family='sunbiz' AND s.expires>? AND
+            ((r.publisher_id=? AND (r.unit GLOB 'sunbiz:[0-9]' OR r.unit GLOB 'sunbiz:daily-*'))
+            OR (json_extract(r.context,'$.corporate_filing')=? AND r.unit IN ('sunbiz:dba','sunbiz:dba-events')
+                AND EXISTS (SELECT 1 FROM official_snapshot pair WHERE pair.unit=CASE r.unit WHEN 'sunbiz:dba'
+                    THEN 'sunbiz:dba-events' ELSE 'sunbiz:dba' END AND pair.publication=s.publication AND pair.expires>?)))"""
+        params = (now, identifier, identifier, now)
+        degree = connection.execute(f"""SELECT count(*) FROM (
+            SELECT r.rowid FROM official_record r JOIN official_snapshot s USING(unit) WHERE {predicates} LIMIT 501)""",
+                                    params).fetchone()[0]
+        if degree > 500:
+            return []
+        rows = connection.execute(f"""SELECT r.publisher_id,r.role,r.name,r.city,r.county,r.status,r.locator,r.organization,
+            r.context,s.receipt FROM official_record r JOIN official_snapshot s USING(unit) WHERE {predicates}
+            ORDER BY CASE WHEN r.publisher_id=? THEN 0 ELSE 1 END,
+            CASE r.role WHEN 'Sunbiz entity' THEN 0 WHEN 'Fictitious name' THEN 1 WHEN 'Registered agent' THEN 2 ELSE 3 END,
+            s.publication DESC,r.publisher_id,r.unit,r.locator LIMIT 20""", (*params, identifier))
+        return [self._snapshot_row(row) for row in rows]
 
     def snapshot_street_matches(self, street, *, connection):
         now = datetime.now(timezone.utc).timestamp()
@@ -485,11 +593,18 @@ class Storage:
     def _snapshot_row(row):
         pid, role, name, city, county, status, locator, org, context, receipt = row
         fields = json.loads(context)
+        phone = fields.pop("business_phone", "")
+        provenance = json.loads(receipt)
+        person_role = not re.search(r"entity|establishment|type 2|fictitious name|accountancy firm", role, re.I)
+        if person_role and name and (formatted := display_person_name(name)) != name:
+            provenance["reported_name"] = name
+            name = formatted
         if not fields.pop("entity_comparison_approved", False):
             fields.pop("situs_mailing", None)
         fields.pop("homestead_code", None)
         return {"publisher_id": pid, "role": role, "name": name, "city": city, "county": county, "status": status,
-                "locator": locator, "organization": org, "context": fields, "source": json.loads(receipt)}
+                "locator": locator, "organization": org, "context": fields, "source": provenance,
+                **({"phone": format_phone(phone), "phone_label": PHONE_LABEL} if phone_digits(phone) else {})}
 
     def snapshot_roles(self, parcel_id, county, roll_unit):
         from .deduction import roll_entity_lookup
@@ -519,7 +634,7 @@ class Storage:
                     "truncated": False, "roles": [self._snapshot_row(row) for row in rows]}
 
     def revoke_snapshot(self, unit, identifier=None):
-        if not re.fullmatch(r"(?:dbpr|sunbiz|dor)(?::[A-Za-z0-9_:.-]{1,60})?", unit) or identifier and not ID.fullmatch(identifier.upper()):
+        if not re.fullmatch(r"(?:dbpr|sunbiz|dor|irs|nppes|mqa|bar|dfs|ofr|education)(?::[A-Za-z0-9_:.-]{1,60})?", unit) or identifier and not ID.fullmatch(identifier.upper()):
             raise ValueError("Invalid snapshot scope or publisher ID.")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -527,11 +642,21 @@ class Storage:
             db.execute("INSERT OR IGNORE INTO official_revocation VALUES(?,?)", (unit, pid))
             query = "(unit=? OR family=? OR ( ?='sunbiz:daily' AND unit GLOB 'sunbiz:daily-*'))"
             args = (unit, unit, unit)
+            targets = db.execute(f"""SELECT DISTINCT json_extract(s.receipt,'$.artifact_url')
+                FROM official_record JOIN official_snapshot s USING(unit) WHERE
+                (official_record.unit=? OR official_record.family=? OR
+                (?='sunbiz:daily' AND official_record.unit GLOB 'sunbiz:daily-*'))
+                AND (?='' OR official_record.publisher_id=?)""", (*args, pid, pid)).fetchall()
             if pid:
                 removed = db.execute(f"DELETE FROM official_record WHERE {query} AND publisher_id=?", (*args, pid)).rowcount
             else:
                 removed = db.execute(f"DELETE FROM official_record WHERE {query}", args).rowcount
                 db.execute(f"DELETE FROM official_snapshot WHERE {query}", args)
+            for url, in targets:
+                db.execute("""INSERT OR IGNORE INTO artifact_retire
+                    SELECT id,format FROM dossiers WHERE instr(content,?)>0""", (url,))
+                db.execute("DELETE FROM dossiers WHERE instr(content,?)>0", (url,))
+        self._drain_retired()
         with self._street_lock:
             for scope in tuple(self._street_index):
                 if scope == unit or scope.split(":")[0] == unit or unit == "sunbiz:daily" and scope.startswith(unit + "-"):
@@ -543,7 +668,9 @@ class Storage:
                     self._street_index[scope] = (digest, expiry, sum(map(len, filtered.values())), filtered)
         return removed
 
-    def reserve_licensed(self, provider, trial, now, verified, balance, trial_ceiling):
+    def reserve_licensed(self, provider, trial, now, verified, balance, trial_ceiling, count=1):
+        if not 1 <= count <= (3 if provider == "tavily" else 1):
+            return False
         day = now.replace(hour=0, minute=0, second=0, microsecond=0)
         monthly_limit = 250 if provider == "tavily" else 50
         with self.connect() as db:
@@ -551,10 +678,11 @@ class Storage:
             future, daily, monthly, since, lifetime = db.execute("""SELECT max(at),count(CASE WHEN at>=? THEN 1 END),
                 count(CASE WHEN at>=? THEN 1 END),count(CASE WHEN at>=? THEN 1 END),count(CASE WHEN trial=1 THEN 1 END)
                 FROM licensed_dispatch WHERE provider=?""", (day.timestamp(), day.replace(day=1).timestamp(), verified.timestamp(), provider)).fetchone()
-            if ((future is not None and future > now.timestamp()) or daily >= 10 or monthly >= monthly_limit or since >= balance
-                    or trial and lifetime >= trial_ceiling):
+            if ((future is not None and future > now.timestamp()) or daily + count > 10 or monthly + count > monthly_limit
+                    or since + count > balance or trial and lifetime + count > trial_ceiling):
                 return False
-            db.execute("INSERT INTO licensed_dispatch VALUES(?,?,?)", (provider, int(trial), now.timestamp()))
+            db.executemany("INSERT INTO licensed_dispatch VALUES(?,?,?)",
+                           [(provider, int(trial), now.timestamp())] * count)
             return True
 
     @staticmethod

@@ -492,3 +492,39 @@ export function v13Verdict(content) {
     blockers: blockers[1].toLowerCase() === "none" ? [] : blockers[1].toUpperCase().split(/\s*,\s*/),
   };
 }
+
+export const v132Council = Object.freeze({
+  commit: "835def7", firstRound: 99, lifetimeCap: 102, maxTokens: 4200, wordLimit: 200, byteLimit: 10_000,
+});
+
+export function v132Round(round) {
+  if (!Number.isInteger(round) || round < v132Council.firstRound || round > v132Council.lifetimeCap) {
+    throw new RangeError("Only V13.2 Rounds 99 through 102 are authorized.");
+  }
+  return V6_ROSTER[round - v132Council.firstRound];
+}
+
+export function v132Request(round, receipts, constitution) {
+  const reviewer = v132Round(round);
+  if (!constitution.includes("The lifetime council cap is 102.") || !receipts.includes(v132Council.commit)
+      || !Array.from({ length: 6 }, (_, index) => `V13-G${index + 1}`).every(gate => receipts.includes(gate))) {
+    throw new Error("The V13.2 review authority, architecture commit or gate receipts are missing.");
+  }
+  const format = "CRITICAL FORMAT RULE: Keep your audit sharp and strictly under 200 words so zero output tokens are clipped before your score. End with the exact two consecutive plain lines:\nMandatory blockers: <none or list>\nScore: <X.X> / 10";
+  const system = `${format}\n\nRelentless Personality Max. Independently audit the actual V13.2 implementation evidence against V13-G1–V13-G6. Name concrete blockers, distinguish live, mock, fixture and manual evidence, and grade honestly. No preferred score, external searches or invented receipts. Target 120 words including the verdict.`;
+  const request = JSON.stringify({
+    model: reviewer.model,
+    max_tokens: v132Council.maxTokens,
+    // The catalog supports low for Opus, Grok and Neon, and none for Flash.
+    reasoning: { effort: reviewer.alias === "deepseek" ? "none" : "low" },
+    provider: { allow_fallbacks: false, require_parameters: true, max_price: { prompt: 10, completion: 30 } },
+    messages: [{ role: "system", content: system },
+      { role: "user", content: reviewer.persona + "\n\n" + receipts }],
+  });
+  if (Buffer.byteLength(request) >= v132Council.byteLimit) throw new Error("The V13.2 request exceeds its UTF-8 byte limit.");
+  return request;
+}
+
+export function v132Verdict(content) {
+  return v13Verdict(content.trim().split(/\r?\n/).slice(-2).join("\n"));
+}

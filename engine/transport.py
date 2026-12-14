@@ -36,7 +36,7 @@ HOSTS = frozenset({
     "gravatar.com", "secure.gravatar.com", "www.gravatar.com",
     "api.search.brave.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov", "maps.pinellas.gov",
     "gis.pbcgov.org", "api.gdeltproject.org", "gisdextweb1.hillsboroughcounty.org", "maps5.vcgov.org",
-    "gismapserver.leegov.com", "api.tavily.com", "google.serper.dev",
+    "gismapserver.leegov.com", "api.tavily.com", "google.serper.dev", "projects.propublica.org", "apps.irs.gov",
 })
 ROUTES = {
     "www.sec.gov": r"/(?:files/company_tickers\.json|Archives/edgar/cik-lookup-data\.txt|Archives/edgar/data/[0-9]+/[0-9]{18}/[A-Za-z0-9_.-]+\.xml)",
@@ -52,7 +52,9 @@ ROUTES = {
     "gismapserver.leegov.com": r"/gisserver910/rest/services/Layers/ParcelAddress/MapServer/0/query",
     "npiregistry.cms.hhs.gov": r"/api/?",
     "api.gdeltproject.org": r"/api/v2/doc/doc",
-    "www2.myfloridalicense.com": r"/sto/file_download/extracts/(?:lic08el|lic48auc|RE_rgn(?:[1-9]|10|12|13)|RealEstateCorpLicense)\.csv",
+    "www2.myfloridalicense.com": r"/sto/file_download/extracts/[A-Za-z0-9_]{1,80}\.csv",
+    "projects.propublica.org": r"/nonprofits/api/v2/(?:search\.json|organizations/[0-9]{9}\.json)",
+    "apps.irs.gov": r"/pub/epostcard/990/xml/[0-9]{4}/[0-9]{18}_public\.xml",
     "api.open.fec.gov": r"/v1/schedules/schedule_a/",
     "api.github.com": r"/(?:search/users|users/[A-Za-z0-9][A-Za-z0-9-]{0,38})",
     "pub.orcid.org": r"/v3\.0/(?:expanded-search|[0-9]{4}(?:-[0-9]{4}){2}-[0-9]{3}[0-9X]/person)",
@@ -89,6 +91,7 @@ QUERY_PARAMETERS = {
     "avatars.githubusercontent.com": frozenset({"s"}),
     **{host: frozenset({"s", "d"}) for host in ("gravatar.com", "www.gravatar.com", "secure.gravatar.com")},
     "api.search.brave.com": frozenset({"q", "count", "result_filter"}),
+    "projects.propublica.org": frozenset({"q", "state[id]"}),
 }
 DISPATCH = ContextVar("publicscope_dispatch", default=None)
 DISPATCH_RETRY = ContextVar("publicscope_dispatch_retry", default=False)
@@ -100,7 +103,7 @@ ROUTE_POLICY_EXPIRES = datetime(2027, 12, 1, tzinfo=timezone.utc).timestamp()
 # These are declared public API/registry origins. The Brave permit is additionally
 # checked by its adapter before each request. A missing robots resource is not a
 # substitute for source admission.
-ABSENT_ROBOTS = frozenset(ROUTES)
+ABSENT_ROBOTS = frozenset(ROUTES) - {"projects.propublica.org", "apps.irs.gov"}
 
 
 class UpstreamError(Exception):
@@ -259,7 +262,7 @@ class RegistryClient:
         return False
 
     async def _request(self, host: str, url: httpx.URL, *, headers=None, delay=1.0, permit=None, jitter=0,
-                       body=None, reserve=None) -> Page:
+                       body=None, reserve=None, artifact=None) -> Page:
         group = self.group(host)
         if queued := QUEUE.get():
             queued(str(url))
@@ -283,7 +286,7 @@ class RegistryClient:
                 error = UpstreamRateLimited if limited else UpstreamError
                 raise error("The provider is in a persisted quota or cooldown period.")
         try:
-            async with self._slots, asyncio.timeout(6):
+            async with self._slots, asyncio.timeout(180 if artifact else 6):
                 if self.wall() >= ROUTE_POLICY_EXPIRES or (permit and not permit()):
                     raise UpstreamBlocked("The robots or authorization permit expired before dispatch.")
                 if reserve and not await reserve():
@@ -292,13 +295,13 @@ class RegistryClient:
                     raise UpstreamBlocked("The authorization expired before dispatch.")
                 if dispatch:
                     dispatch(str(url), url.path == "/robots.txt")
-                return await self._receive(host, url, request_headers, body)
+                return await self._receive(host, url, request_headers, body, artifact)
         except (httpx.HTTPError, TimeoutError, ValueError, OSError):
             raise TransientFailure("The provider connection failed or timed out.") from None
         finally:
             self._next[group] = max(self._next.get(group, 0), self.steady() + delay)
 
-    async def _receive(self, host, url, request_headers, body=None):
+    async def _receive(self, host, url, request_headers, body=None, artifact=None):
         async with self.http.stream("POST" if body is not None else "GET", url, headers=request_headers, json=body) as response:
             if response.headers.get("cf-mitigated", "").casefold() == "challenge":
                 await self._blocked_route(host + url.path, mark=True)
@@ -322,6 +325,21 @@ class RegistryClient:
                 self._cooldown(host, max(seconds, delay), UpstreamRateLimited)
             if response.headers.get("Content-Encoding", "identity").lower() not in {"identity", "gzip", "deflate", "br", "zstd"}:
                 raise UpstreamError("The provider used an unsupported response encoding.")
+            if artifact and response.status_code == 200:
+                stream, expected = artifact
+                if ("html" in response.headers.get("content-type", "").lower() or
+                        response.headers.get("content-encoding", "identity").lower() != "identity"):
+                    raise UpstreamError("The artifact response was not the reviewed CSV encoding.")
+                size = 0
+                async for chunk in response.aiter_bytes(65_536):
+                    size += len(chunk)
+                    if size > expected:
+                        raise UpstreamError("The publisher file exceeds the approved byte count.")
+                    stream.write(chunk)
+                if size != expected:
+                    raise UpstreamError("The publisher file ended before the approved byte count.")
+                stream.seek(0)
+                return Page(str(response.url), datetime.now(timezone.utc), b"", 200, response.headers.get("content-type", ""))
             body = bytearray()
             limit = 512_000 if url.path == "/robots.txt" else RESPONSE_LIMIT
             if host == "www2.myfloridalicense.com" and url.path.endswith(".csv"):
@@ -384,7 +402,13 @@ class RegistryClient:
     async def get(self, url: str, *, params=None, headers=None, permit=None) -> Page:
         return await self._fetch(url, params=params, headers=headers, permit=permit)
 
-    async def licensed_search(self, provider, terms, key, permit, reserve):
+    async def download_dbpr(self, manifest, stream) -> Page:
+        if manifest.family != "dbpr" or not manifest.approval:
+            raise UpstreamBlocked("A dated DBPR artifact approval is required.")
+        return await self._fetch(manifest.artifact_url, artifact=(stream, manifest.bytes),
+                                 permit=lambda: datetime.now(timezone.utc) < manifest.expires_at)
+
+    async def licensed_search(self, provider, terms, key, permit, reserve, *, include_domains=None):
         if provider == "brave":
             return await self._fetch("https://api.search.brave.com/res/v1/web/search", permit=permit, reserve=reserve,
                                      params={"q": terms, "count": 5, "result_filter": "web"},
@@ -394,13 +418,14 @@ class RegistryClient:
                                      headers={"Authorization": f"Bearer {key}"}, body={
                                          "query": terms, "search_depth": "basic", "auto_parameters": False, "max_results": 5,
                                          "include_answer": False, "include_images": False, "include_raw_content": False,
+                                         **({"include_domains": include_domains} if include_domains else {}),
                                      })
         if provider == "serper":
             return await self._fetch("https://google.serper.dev/search", permit=permit, reserve=reserve,
                                      headers={"X-Api-Key": key}, body={"q": terms, "num": 5})
         raise UpstreamError("Unknown licensed provider.")
 
-    async def _fetch(self, url: str, *, params=None, headers=None, permit=None, body=None, reserve=None) -> Page:
+    async def _fetch(self, url: str, *, params=None, headers=None, permit=None, body=None, reserve=None, artifact=None) -> Page:
         if self.wall() >= ROUTE_POLICY_EXPIRES:
             raise UpstreamBlocked("The packaged public route review has expired.")
         parsed = urlsplit(url)
@@ -408,6 +433,11 @@ class RegistryClient:
         if (parsed.scheme != "https" or host not in HOSTS or parsed.netloc != host or parsed.fragment
                 or not re.fullmatch(ROUTES[host], parsed.path)):
             raise UpstreamError("Provider URL is outside the registry allowlist.")
+        if host == "www2.myfloridalicense.com" and not artifact and not re.fullmatch(
+                r"/sto/file_download/extracts/(?:lic08el|lic48auc|RE_rgn(?:[1-9]|1[0-4])|RealEstateCorpLicense)\.csv", parsed.path):
+            raise UpstreamBlocked("Use the reviewed snapshot downloader for this extract.")
+        if host in {"projects.propublica.org", "apps.irs.gov"} and permit is None:
+            raise UpstreamBlocked("This publication route requires a dated authorization permit.")
         supplied = httpx.Headers(headers)
         allowed_headers = {"accept"}
         if host == "api.open.fec.gov":
@@ -444,7 +474,8 @@ class RegistryClient:
                 agent = self.agent(host)
                 if not rules.can_fetch(str(target), agent):
                     raise UpstreamBlocked("The provider disallows automated access to this path in robots.txt.")
-                delay = max(5.0 if host == "api.gdeltproject.org" else 1.0, rules.crawl_delay(agent) or 0)
+                delay = max(5.0 if host in {"api.gdeltproject.org", "projects.propublica.org", "apps.irs.gov"} else 1.0,
+                            rules.crawl_delay(agent) or 0)
                 rate = rules.request_rate(agent)
                 if rate and rate.requests:
                     delay = max(delay, rate.seconds / rate.requests)
@@ -452,15 +483,15 @@ class RegistryClient:
                                    and self.agent(host) == agent and (permit is None or permit()))
                 try:
                     page = await self._request(host, target, headers=headers, delay=delay, permit=allowed,
-                                               body=body, reserve=reserve)
+                                               body=body, reserve=reserve, artifact=artifact)
                 except TransientFailure as error:
                     opened = await self._outcome(group, True, probe)
-                    if reserve or opened or error.status != 503 or group in self._cooldowns and self._cooldowns[group][0] > self.steady():
+                    if (reserve or artifact or body is not None or opened or error.status != 503
+                            or delay > 2 or group in self._cooldowns and self._cooldowns[group][0] > self.steady()):
                         raise
-                    jitter = int.from_bytes(hashlib.sha256(str(target).encode()).digest()[:1]) / 1000
                     retry = DISPATCH_RETRY.set(True)
                     try:
-                        page = await self._request(host, target, headers=headers, delay=delay, permit=allowed, jitter=jitter)
+                        page = await self._request(host, target, headers=headers, delay=delay, permit=allowed, jitter=.25)
                     except TransientFailure:
                         await self._outcome(group, True)
                         raise

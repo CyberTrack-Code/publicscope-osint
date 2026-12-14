@@ -3,13 +3,14 @@ import base64
 import csv
 import hashlib
 import hmac
-import io
 import logging
 import re
 import os
 import sqlite3
+import tempfile
 import time
 import zipfile
+from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -25,17 +26,17 @@ from .capture import CaptureRequest, approve, preview_token
 from .discovery import Discovery, PlanMissing, RunBusy
 from .geography import LocalityError
 from .licensed import LicensedRequest, LicensedSearch, WindowsCredentials
-from .model_provider import openai_configured, openai_model
+from .model_provider import TerraConnection, TerraRequest, TERRA_CONNECTION, TERRA_RESERVATION, openai_configured, openai_model
 from .models import ALIASES, ResearchRequest, Search, SearchResult, SmartSearch, SparseSearch
 from .photos import FORMATS, PHOTO_LIMIT, avatar_endpoint, clean_image
-from .registries import Registries, florida_county_directory
+from .registries import Registries, florida_county_directory, nonprofit_organizations
 from .resolve import resolve
 from .record_policy import allowed_value
 from .run_stream import RunStream, event_frame, owns_run
 from .social import SocialRequest, public_profile
-from .snapshots import Manifest, SnapshotQuery, read_artifact
+from .snapshots import Manifest, SnapshotQuery, SourceApproval, read_artifact
 from .storage import ROOT, Storage
-from .transport import RegistryClient, UpstreamError
+from .transport import RegistryClient, UpstreamBlocked, UpstreamError
 
 FIXTURE = ROOT / "tests" / "fixtures" / "records.json"
 DISCOVERY_FIXTURE = FIXTURE.with_name("discovery.json")
@@ -170,8 +171,9 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             app.state.token_digest = hashlib.sha256(key.encode("ascii")).digest()
             app.state.store = store
             app.state.client = client
-            app.state.licensed = LicensedSearch(store, client, app.state.token_digest,
-                                               WindowsCredentials(str(runtime.resolve())))
+            app.state.credentials = WindowsCredentials(str(runtime.resolve()))
+            app.state.licensed = LicensedSearch(store, client, app.state.token_digest, app.state.credentials)
+            app.state.terra = TerraConnection(app.state.credentials)
             app.state.snapshot_import = asyncio.Lock()
             app.state.registries = Registries(client, app.state.store, FIXTURE)
             app.state.discovery = Discovery(client, store, DISCOVERY_FIXTURE,
@@ -207,20 +209,30 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
                 or not hmac.compare_digest(hashlib.sha256(supplied[0].encode("ascii")).digest(),
                                            request.app.state.token_digest)):
             return JSONResponse({"detail": "Worker access denied."}, status_code=403)
+        connection = TERRA_CONNECTION.set(app.state.terra)
+        reservation = TERRA_RESERVATION.set([False])
         try:
-            response = await next_handler(request)
-        except sqlite3.OperationalError as error:
-            if getattr(error, "sqlite_errorcode", 0) & 255 not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-                raise
-            response = JSONResponse({"detail": "Local storage is busy. Try again shortly."},
-                                    status_code=503, headers={"Retry-After": "2"})
+            try:
+                response = await next_handler(request)
+            except sqlite3.OperationalError as error:
+                if getattr(error, "sqlite_errorcode", 0) & 255 not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    raise
+                response = JSONResponse({"detail": "Local storage is busy. Try again shortly."},
+                                        status_code=503, headers={"Retry-After": "2"})
+        finally:
+            TERRA_RESERVATION.reset(reservation)
+            TERRA_CONNECTION.reset(connection)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
     @app.get("/health")
     async def health():
-        return {"service": "PublicScope-OSINT", "version": "10.0.0", "ready": True}
+        return {"service": "PublicScope-OSINT", "version": "13.2.0", "ready": True}
+
+    @app.post("/terra-provider")
+    async def terra_provider(request: Request):
+        return await app.state.terra.operate(await parse_request(request, TerraRequest))
 
     @app.post("/workstation-state")
     async def workstation_state(request: Request):
@@ -245,6 +257,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     @app.post("/snapshot-search")
     async def snapshot_search(request: Request):
         spec = await parse_request(request, SnapshotQuery)
+        if spec.phone:
+            return await asyncio.to_thread(app.state.store.search_registry_phone, spec.text)
         if not all(allowed_value(value) for value in (spec.text, spec.city, spec.county)):
             raise HTTPException(422, "Use names, public identifiers or coarse locality.")
         return await asyncio.to_thread(app.state.store.search_snapshots, spec)
@@ -253,6 +267,34 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def snapshot_roles(request: Request):
         spec = await parse_request(request, SnapshotRolesRequest)
         return await asyncio.to_thread(app.state.store.snapshot_roles, spec.parcel_id, spec.county, spec.unit)
+
+    @app.post("/nonprofit-lookup")
+    async def nonprofit_lookup(request: Request):
+        spec = await parse_request(request, LocalIndexRequest)
+        try:
+            with (app.state.store.directory / "nonprofit-approval.json").open("rb") as receipt:
+                data = receipt.read(4097)
+            if len(data) > 4096:
+                raise ValueError("Oversized approval")
+            approval = SourceApproval.model_validate_json(data)
+            valid = lambda: (datetime.now(timezone.utc).date() <= approval.reviewed_on + timedelta(days=90)
+                             and {"id", "name", "locality"} <= set(approval.fields)
+                             and approval.evidence_url.startswith("https://projects.propublica.org/nonprofits/"))
+        except (OSError, ValueError):
+            return {"status": "policy disabled", "organizations": []}
+        if not valid():
+            return {"status": "policy disabled", "organizations": []}
+        try:
+            organizations = await nonprofit_organizations(app.state.client, spec.text, valid)
+        except ValueError:
+            raise HTTPException(422, "Use a published organization name or nine-digit EIN.") from None
+        except UpstreamBlocked:
+            return {"status": "blocked", "organizations": []}
+        except UpstreamError:
+            return {"status": "unavailable", "organizations": []}
+        for organization in organizations:
+            organization["roles"] = await asyncio.to_thread(app.state.store.nonprofit_roles, organization["ein"])
+        return {"status": "ok" if organizations else "empty", "organizations": organizations}
 
     @app.post("/snapshot-inventory")
     async def snapshot_inventory(request: Request):
@@ -274,7 +316,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             if manifest.bytes > 128 * 1024 * 1024:
                 raise HTTPException(413, "Use the local snapshot importer for artifacts larger than 128 MiB.")
             async with lock:
-                with io.BytesIO() as spool:
+                with tempfile.TemporaryFile(dir=app.state.store.directory) as spool:
                     size = 0
                     try:
                         stream = request.stream()
@@ -292,10 +334,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
                             await work
                             raise
                     finally:
-                        with spool.getbuffer() as raw:
-                            for offset in range(0, len(raw), 65536):
-                                end = min(len(raw), offset + 65536)
-                                raw[offset:end] = bytes(end - offset)
+                        spool.close()
         except TimeoutError:
             raise HTTPException(408, "Snapshot upload stalled. The previous data remains active.") from None
         except (ValueError, OSError, csv.Error, zipfile.BadZipFile) as error:
@@ -368,6 +407,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
     async def discovery_options(request: Request):
         await parse_request(request, EmptyRequest)
         return {"aliases": ALIASES, "live": app.state.discovery.live, "openai_configured": openai_configured(),
+                "terra_status": app.state.terra.status()["status"],
                 "counties": florida_county_directory(),
                 "openai_model": openai_model()}
 

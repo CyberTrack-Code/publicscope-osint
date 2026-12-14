@@ -33,6 +33,31 @@ NICKNAMES = {
 }
 SUFFIX_ALIASES = {name: name for name in ("jr", "sr", "ii", "iii", "iv")} | {"junior": "jr", "senior": "sr"}
 SUFFIXES = set(SUFFIX_ALIASES)
+ENTITY_NAME = re.compile(r"\b(?:LLC|L\.?L\.?C\.?|INC|LTD|CORP|PLLC|LP|TRUST|ESTATE|ASSOCIATION|COMPANY|FOUNDATION|BANK)\b", re.I)
+
+
+def display_person_name(value: str) -> str:
+    """Format a person for display while preserving publisher strings for matching and citations."""
+    clean = " ".join(value.split())
+    if not clean or clean.startswith("@") or ENTITY_NAME.search(clean):
+        return value
+    segments = [part.strip() for part in clean.split(",")]
+    if len(segments) in {2, 3} and segments[0] and segments[1] and normalized(segments[1]) not in SUFFIXES:
+        clean = " ".join((segments[1], segments[0], *segments[2:]))
+    if clean.isupper():
+        clean = " ".join(word.upper() if word.casefold() in {"ii", "iii", "iv"} else word.title()
+                         for word in clean.split())
+    return clean
+
+
+def display_name_field(field, record):
+    if not isinstance(field.value, str):
+        return field.value
+    personal = {"Name as reported", "Owner on tax roll", "Owner as reported", "Co-owner", "Co-grantee",
+                "Co-officer", "Co-filer", "Reported owner", "Officer as filed"}
+    if field.label in personal and record.subject_kind in {"person", "parcel"}:
+        return display_person_name(field.value)
+    return field.value
 
 
 def conflict_name(value: str) -> str:
@@ -302,13 +327,18 @@ def resolve(query: Search, records: list[Record], *, year: int | None = None) ->
             factors.append(Factor(label=f"{label} ({len(publishers)} sources)", weight=min(12, 4 * (len(publishers) - 1))))
         weights = [factor.weight for factor in factors]
         total = min(100, max(0, round(sum(weights))))
-        facts = [
-            Fact(**field.model_dump(), source=record.field_sources.get(field.label, record.source),
-                 record_key=record.key, factors=row_factors,
-                 weight=min(100, max(0, round(sum(f.weight for f in row_factors)))))
-            for record, row_factors in group for field in evidence(record)
-        ]
-        results.append((Candidate(id=uuid4().hex, name=anchor.name, confidence=total,
+        facts = []
+        for record, row_factors in group:
+            weight = min(100, max(0, round(sum(f.weight for f in row_factors))))
+            for field in evidence(record):
+                origin = record.field_sources.get(field.label, record.source)
+                value = display_name_field(field, record)
+                provenance = Provenance(hop=1, locator=field.label, policy=DISCOVERY_POLICY, lineage=record.key,
+                                        status="replay" if origin.kind == "synthetic fixture" else "live",
+                                        reported_value=str(field.value)) if value != field.value else None
+                facts.append(Fact(**field.model_dump(exclude={"value"}), value=value, source=origin,
+                                  record_key=record.key, factors=row_factors, weight=weight, provenance=provenance))
+        results.append((Candidate(id=uuid4().hex, name=display_person_name(anchor.name) if anchor.subject_kind == "person" else anchor.name, confidence=total,
                                   records=len(group), factors=factors, facts=facts,
                                   handles=list(dict.fromkeys(r.handle for r, _ in group if r.handle)),
                                   graph=relationship_graph(facts)), [r for r, _ in group]))
@@ -596,10 +626,12 @@ def discovery_facts(row: Observation, factors: list[Factor], duplicates=()) -> l
             origin = origin.model_copy(update={"retrieval_url": origin.retrieval_url or origin.url,
                                                "record_id": origin.record_id or record.key})
         locator = DISCOVERY_LOCATORS.get(origin.provider, {}).get(field.label, field.label) if status != "replay" else field.label
-        result.append(Fact(**field.model_dump(), source=origin, record_key=record.key, factors=factors,
+        formatted = display_name_field(field, record)
+        result.append(Fact(**field.model_dump(exclude={"value"}), value=formatted, source=origin, record_key=record.key, factors=factors,
                            weight=min(100, sum(factor.weight for factor in factors)),
                            provenance=Provenance(hop=row.hop, locator=f"{record.key} / {locator}",
                                policy=DISCOVERY_POLICY, lineage=row.lineage, parent=row.parent, observed=observed,
+                               reported_value=str(field.value) if formatted != field.value else None,
                                locality_role=row.role, status=status, expires_at=expiry, export=row.export,
                                duplicates=[DuplicateObservation(record_key=peer.record.key, source=peer.record.source,
                                            hop=peer.hop, parent=peer.parent) for peer in duplicates
@@ -660,6 +692,8 @@ def sparse_cards(query: SparseSearch | SmartSearch, place: Place, rows: list[Obs
                                       if kind == "parcel" else "Business and professional affiliations"),
                                       strength="Direct record", target_kind=kind, target_id=f"{kind}:{fact.value}", evidence=[fact]))
         name = anchor.record.reported_name or anchor.record.name
+        if anchor.record.subject_kind == "person":
+            name = display_person_name(name)
         component_id = sha256(repr(sorted((item.record.source.provider, item.record.key) for item in group)).encode()).hexdigest()
         candidate = Candidate(id=uuid4().hex, component_id=component_id, name=name, confidence=min(100, total), records=len(group), factors=weights,
                               facts=facts, graph=graph, status="corroborated" if proved else "provisional", reasons=reasons,

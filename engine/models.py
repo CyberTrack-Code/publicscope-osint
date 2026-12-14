@@ -397,6 +397,7 @@ class Provenance(BaseModel):
     lineage: str
     parent: str | None = None
     observed: str | None = None
+    reported_value: str | None = None
     locality_role: str = ""
     status: Literal["live", "replay", "cache"]
     expires_at: datetime | None = None
@@ -596,6 +597,7 @@ class ChromeEvidence(BaseModel):
 
 
 class IndexLead(BaseModel):
+    published_phones: list[str] = Field(default_factory=list)
     url: str
     title: str = Field(default="", max_length=240)
     snippet: str = Field(default="", max_length=400)

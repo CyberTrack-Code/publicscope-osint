@@ -40,15 +40,17 @@ def test_snapshot_activation_rollback_and_revocation(tmp_path):
     old = manifest(baseline, publication=datetime.now(timezone.utc).date() - timedelta(days=1))
     store.import_snapshot(old, read_artifact(io.BytesIO(baseline), old))
     spec = SnapshotQuery(text="BK123", exact_id=True)
-    assert [row["name"] for row in store.search_snapshots(spec)] == ["EXAMPLEFORK, DANA"]
+    baseline_row, = store.search_snapshots(spec)
+    assert baseline_row["name"] == "Dana Examplefork"
+    assert baseline_row["source"]["reported_name"] == "EXAMPLEFORK, DANA"
     assert not store.search_snapshots(SnapshotQuery(text="Hidden"))
     changed = license_bytes("EXAMPLEFORK, LEE")
     new = manifest(changed)
     with pytest.raises(ValueError, match="SHA-256"):
         store.import_snapshot(new, read_artifact(io.BytesIO(changed.replace(b"LEE", b"KAI")), new))
-    assert store.search_snapshots(spec)[0]["name"].endswith("DANA")
+    assert store.search_snapshots(spec)[0]["name"] == "Dana Examplefork"
     store.import_snapshot(new, read_artifact(io.BytesIO(changed), new))
-    assert store.search_snapshots(spec)[0]["name"].endswith("LEE")
+    assert store.search_snapshots(spec)[0]["name"] == "Lee Examplefork"
     assert store.revoke_snapshot("dbpr:RE_rgn8.csv", "BK123") == 1
     assert not Storage(tmp_path).search_snapshots(SnapshotQuery(text="EXAMPLEFORK"))
     with pytest.raises(ValueError, match="watermark"):

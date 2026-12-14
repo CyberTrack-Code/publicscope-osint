@@ -26,7 +26,8 @@ test("Data Manager streams a reviewed artifact and searches the local FTS snapsh
   await page.getByRole("tab", { name: "Snapshot search" }).click();
   await page.getByLabel("Name, organization or public ID").fill("EXAMPLELOCK");
   await page.getByRole("button", { name: "Search local snapshots" }).click();
-  await expect(page.getByText("EXAMPLELOCK, TESS", { exact: true })).toBeVisible();
+  await expect(page.getByText("Tess Examplelock", { exact: true })).toBeVisible();
+  await expect(page.getByText("EXAMPLELOCK, TESS", { exact: true })).toHaveCount(0);
 });
 
 test("owner confirms a public URL and the operator attestation stays out of derived evidence", async ({ page }) => {

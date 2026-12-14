@@ -1,4 +1,10 @@
-# PublicScope-OSINT v12.2
+# PublicScope-OSINT v13.2
+
+Use **Local official snapshots** or `.venv/Scripts/python.exe -m engine.snapshots import MANIFEST ARTIFACT`. For approved DBPR CSVs, `download-dbpr MANIFEST` checks robots, byte count and SHA-256 before activation. New sources require dated authorization and an expected admitted count. Mapped profession files use exact published headers. Florida Bar membership files require publisher approval. NPPES records document enumeration.
+
+Enter a phone in the main command field to search active registry snapshots. Imports require an explicitly published business or practice phone column and field approval. Sending a matching number to Tavily requires separate written phone scope and exact-query consent.
+
+**Florida nonprofit filings** requires current ProPublica organization API approval in `.runtime/nonprofit-approval.json`. Import approved IRS electronic Form 990 filings separately for Part VII roles. **Connect provider** saves a Terra project key in Windows Credential Manager. The synthetic check needs reviewed rates and the pinned tokenizer. **Test runtime key** explicitly opts into the legacy setting. [V13.2 verification](PUBLICSCOPE_V13_VERIFICATION.md)
 
 The keyless public release uses the pinned 2020 Census Florida crosswalk and supports local searches of the four reviewed DBPR extracts. Sunbiz, DOR and licensed search require separate operator setup. The release receipts and source boundaries are in the [verification record](PUBLICSCOPE_V12_VERIFICATION.md).
 

@@ -85,7 +85,10 @@ def snapshot_context(row, *, nearby=False, at_situs=False):
                     retrieved_at=receipt["retrieved_at"], response_sha256=receipt["sha256"])
     locator = row["locator"] + (f" · archive member {receipt['member']}" if receipt.get("member") else "")
     key = f"snapshot:{receipt['unit']}:{pid}:{row['locator']}"
-    section = {"Florida DBPR": "licenses", "Florida Sunbiz": "businesses", "Florida DOR": "properties"}[origin.provider]
+    from .resolve import display_person_name
+
+    section = {"Florida Sunbiz": "businesses", "Florida DOR": "properties", "Internal Revenue Service": "businesses"}.get(
+        origin.provider, "licenses")
     details = row["context"]
     values = [("Parcel ID" if section == "properties" else "Publisher record ID", pid),
               ("Situs street name", details.get("street")), ("Subdivision / plat", details.get("subdivision")),
@@ -96,13 +99,20 @@ def snapshot_context(row, *, nearby=False, at_situs=False):
     if not nearby:
         values.extend([("Name as filed", row["name"]), ("Publisher role", row["role"]), ("Reported city", row["city"]),
                        ("Reported organization", row["organization"]), ("Status as filed", row["status"])])
+        if row.get("phone"):
+            values.append(("Published Business / Registry Phone", row["phone"]))
     if at_situs:
         role = ("Registered-agent street" if row["role"] == "Registered agent" else "Principal office street"
                 if section == "businesses" else "License mailing street")
         values.append(("Published address role", role + " matches the parcel situs text"))
-    return ContextRecord(snapshot_unit=receipt["unit"], facts=[Fact(section=section, label=label, value=value,
+    def presented(label, value):
+        return display_person_name(value) if label == "Name as filed" and "entity" not in row["role"].lower() and (
+            "establishment" not in row["role"].lower() and "Type 2" not in row["role"]) else value
+
+    return ContextRecord(snapshot_unit=receipt["unit"], facts=[Fact(section=section, label=label, value=presented(label, value),
         source=origin, record_key=key, weight=0, factors=[], provenance=Provenance(hop=2 if nearby else 1,
-        locator=locator, policy=DISCOVERY_POLICY, lineage=key, status="cache", expires_at=receipt["expires_at"]))
+        locator=locator, policy=DISCOVERY_POLICY, lineage=key, status="cache", expires_at=receipt["expires_at"],
+        reported_value=receipt.get("reported_name") if label == "Name as filed" else None))
         for label, value in values if value and allowed_value(value)])
 
 

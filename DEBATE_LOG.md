@@ -4324,3 +4324,187 @@ Rounds 95?98 used the same frozen blueprint. All four completions stopped normal
 The final masterplan adds terminal failure codes, deny-by-default source admission, suppression and export controls, a worker-bound Terra vault and budget, deterministic capped comparisons and measurable release receipts. A local read-only check traced DBPR unavailable to its response-size cap. The worker reported a Terra key and model; the WUSF control returned ready, leaving the historical ERR_FAILED cause open. No paid Terra validation or V13 implementation qualification occurred.
 
 Round 96 disputes the model name. OpenAI documents GPT-6.1 Terra, Chat Completions and Structured Outputs. The final criteria still require a consented probe for the operator's project. [OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+
+
+# V13.2 Implementation Council
+
+Frozen verification receipts for Rounds 99–102 (UTF-8 SHA-256 fa46d950f44c8c03d712dff2f21f7a8a440ce7d965a66cff02019cb7a44a68f6, 8468 bytes).
+
+~~~~text
+# PublicScope-OSINT v13.2 verification
+
+Architecture baseline `835def7`. Tested tree before adding this receipt and the council transcript `9b4c7cd221be02e710a97b8c2fda775c152e430c`. Verification on Windows 11 build 26300 during 2026-12-14 UTC. The automated results establish implementation coverage for the exercised paths. Live publisher qualification remains partial.
+
+## V13-G1 failure behavior
+
+The DBPR snapshot transport streams to a temporary file under the local runtime directory and verifies manifest length and SHA-256 before SQLite activation. The synthetic stream was 32,768,000 bytes, above the legacy 30,000,000-byte regional live-response bound. Tests distinguish blocked, failed, empty and manual sources. Missing authorization blocks the data route. The WUSF historical ERR_FAILED trace remains unresolved. The full terminal-cause matrix lacks a release receipt.
+
+These live controls used the production transport to check robots policy without requesting publisher data routes.
+
+~~~text
+2026-12-14T02:23:03+00:00 www2.myfloridalicense.com True
+2026-12-14T02:23:03+00:00 projects.propublica.org True
+2026-12-14T02:23:04+00:00 data.sec.gov UpstreamBlocked: The provider denied the robots.txt policy request (HTTP 403).
+2026-12-14T02:23:04+00:00 services9.arcgis.com UpstreamBlocked: The provider denied the robots.txt policy request (HTTP 403).
+2026-12-14T02:23:03+00:00 npiregistry.cms.hhs.gov UpstreamBlocked: The provider returned non-text content for the robots.txt policy (HTTP 200).
+2026-12-14T02:23:03+00:00 api.open.fec.gov False
+2026-12-14T02:23:03+00:00 api.gdeltproject.org TransientFailure: The provider connection failed or timed out.
+~~~
+
+## V13-G2 registry breadth
+
+- Synthetic DBPR fixtures exercised cosmetology, barbers, CILB, CAM and Region 14. Import support also includes Accountancy, Food/Lodging and all 14 regions. Engineers and veterinary extracts use approved publisher column maps. Sunbiz corporate import reuses the existing shards and daily lane. DBA registration and event parsers require signed-off byte ranges. The new DBA fixture exercises registration and registrant roles. [DBPR](https://www2.myfloridalicense.com/instant-public-records/) · [Sunbiz](https://dos.fl.gov/sunbiz/other-services/data-downloads/quarterly-data/)
+- Synthetic MQA, Florida Bar and DFS fixtures exercise approved mapped columns. The Bar-name URL prefills first/last/city. MQA, DFS, OFR and FLDOE links are operator-opened. Verified query parameters for MQA prefill were unavailable. NPPES V2 primary Florida practice, taxonomy and deactivation layouts are implemented. Secondary practice reference coverage remains open. [MQA](https://flhealthsource.gov/data-portal/) · [Bar data requests](https://www.floridabar.org/about/faq/rec-request/) · [CMS](https://download.cms.gov/nppes/NPI_Files.html)
+- Synthetic NAL and SDF rows exercise every Florida county code. The ProPublica API control uses mock HTTP with real request validation and synthetic IRS electronic 990 Part VII officers with filing IDs. Live activation requires separately documented publisher rights. The dated artifact and 20 exact publisher controls per source have not been collected. [DOR](https://www.floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx) · [ProPublica](https://projects.propublica.org/nonprofits/api/) · [IRS](https://www.irs.gov/charities-non-profits/form-990-series-downloads)
+
+## V13-G3 Terra, Tavily and public phones
+
+The Windows Credential Manager path, legacy opt-in, anonymous payload, readiness badge and disconnect behavior passed fixture or mock checks. Live OpenAI metadata returned HTTP 200 for the exact model. This is a model-access check without inference. Live Chat Completions preflight was gated by missing approved tokenizer and price pins. No inference usage or completion cost receipt exists. The documentation lists the model and Structured Outputs. [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) · [Retrieve model](https://developers.openai.com/api/reference/resources/models/methods/retrieve)
+
+~~~text
+2026-12-14T02:21:42.932Z OpenAI model metadata HTTP 200 exact model listed true
+{"utc":"2026-12-14T02:22:22.7704104Z","route":"terra-provider","http":200,"status":"missing-key","subject_scope":null,"phone_scope":null}
+{"utc":"2026-12-14T02:22:22.8025609Z","route":"licensed-provider","http":200,"status":"ready","subject_scope":false,"phone_scope":false}
+{"tokenizer_present":false,"price_pins_present":false}
+~~~
+
+The running Tavily configuration reported organization-lane readiness and both subject/phone scopes off. No live Tavily query or charge was incurred in this verification. Mock/fixture tests cover query preview and consent, transient pins, broker filtering, authorized phone snippet extraction and anonymous synthesis ordering. The exact indexed phone lookup covers approved publisher fields. Registry and snippet values carry publisher/source link and UTC retrieval. Phone search uses a local index first. Tavily reverse requires an active registry match, written phone rights and separate consent, restricting search to official publishers. Candidate enrichment uses same-publisher DBPR license and NPI references. Other approved registry phones appear in separate local observations. No private carrier or commercial broker integration exists.
+
+## V13-G4 comparison and source text
+
+The resolver retained zero false merges on 3,000 synthetic hard negatives and accepted 100 same-authority controls. These fixtures do not estimate real-world false merges. Bounded filing/parcel comparisons carry published source roles; no tenancy or identity is inferred from overlaps. Normalized names retain the original spelling in provenance on the changed display paths. Exact telephone pivots identify published records, not a person or household. Old V12 parcel comparisons and same-street/subdivision controls also ran. Per-source held-out recall and abstention remain unmeasured.
+
+## V13-G5 workstation UX
+
+Chromium exercises the pre-opened parcel explorer, selected same-street parcel, mocked satellite tile URLs, Google Earth link, no-overflow layout, masked Terra form, local phone cards, and accessible provenance. Live-confirmed official parcel points load Esri tiles with referrer suppression. Coverage provides plain-language explanations and official alternatives. The Node suite measured the following minimum contrast.
+
+~~~text
+PS5 WCAG 1.4.6 min 7.10:1 across glass 0.82 over #ffffff, #38bdf8, #0284c7, #0c2d48, #c4e6ff, #000000 and solid/hover/selected palettes
+~~~
+
+## V13-G6 reproducible receipts
+
+Commands `npx tsc --noEmit`, `npm run lint`, `npm test`, `.venv/Scripts/python.exe -m pytest -q`, `npm run build`, `npm run test:e2e` and `.venv/Scripts/python.exe -u -m tests.v132_fts_benchmark` exited 0. Node 19, pytest 297 and Chromium 40. Existing Starlette test-client deprecation warning remains. Chromium used an isolated replay database. The production workstation was restarted after replay.
+
+~~~text
+ℹ tests 19
+ℹ pass 19
+ℹ fail 0
+297 passed, 1 warning in 117.54s (0:01:57)
+✓ Compiled successfully in 209ms
+40 passed (40.0s)
+~~~
+
+Synthetic provenance-drawer screenshots are kept locally in Playwright artifacts. Chromium measured at least 8 px between tested groups and no horizontal overflow at both sizes.
+
+~~~text
+v132-provenance-1440x900.png d8829eaa0ceb83be01e60eb2b6cddc4f968fd5f1b98f2a05a04bdd32cb435856
+v132-provenance-320x800.png d4b0fdd6f06d6f422a761372924420e89d0fd441569e7b82f68223a7e2378c24
+~~~
+
+Benchmark host AMD Ryzen 7 9800X3D, 33,351,974,912 bytes RAM. Synthetic 500,000 rows and 120 queries, 500 calls per query in each of three warm passes. Timed bind through result consumption; seeded order and expected digests verified. SQLite FTS retains conjunctive matching and uses deterministic exact-label priority and stable registry ordering instead of BM25 over frequent postings.
+
+~~~text
+Windows workload: Windows-11-10.0.26300-SP0 | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | SQLite 3.49.1
+Rows 500000 | cases 120 | expected SHA-256 59f405f214a7fb1b91f6663d0ce29533c8d4dff6055e61a0d41219620f5948d3
+First pass p95 0.529 ms, p99 0.600 ms
+Warm pass 1: worst per-query p95 0.956 ms; worst phone p95 0.087 ms; pooled p99 0.556 ms
+Warm pass 2: worst per-query p95 0.950 ms; worst phone p95 0.063 ms; pooled p99 0.641 ms
+Warm pass 3: worst per-query p95 0.707 ms; worst phone p95 0.027 ms; pooled p99 0.519 ms
+~~~
+
+~~~~
+
+<!-- publicscope-v13.2-audit reservation {"round":99,"alias":"opus","auditedCommit":"835def7","planHash":"fa46d950f44c8c03d712dff2f21f7a8a440ce7d965a66cff02019cb7a44a68f6","submission":"8da6cdee3871269c1a0e2cefc1fe26bf1137a567eab668bdbe86bc1584a55f11","started":"2026-12-14T02:31:07.021Z","requestedModel":"anthropic/claude-opus-5.5","characters":9618,"bytes":9634,"maxTokens":4200} -->
+
+## Round 99 - opus
+
+<!-- publicscope-v13.2-audit outcome {"round":99,"submission":"8da6cdee3871269c1a0e2cefc1fe26bf1137a567eab668bdbe86bc1584a55f11","finished":"2026-12-14T02:31:14.382Z","status":200,"model":"anthropic/claude-opus-5.5","id":"gen-1797215467-OfEqtPw9xXYBD8wtmRiX","finish":"stop","cost":0.028292,"completionTokens":668,"reasoningTokens":241,"words":152,"wordLimitMet":true,"tokenLimitMet":true,"verdict":null} -->
+
+Reserved 2026-12-14T02:31:07.021Z. Received 2026-12-14T02:31:14.382Z. HTTP 200. Finish stop. Cost USD 0.028292.
+
+Verbatim model response (UTF-8 SHA-256 ac7c6e5257dbaedaea89ecf5f42963dab7cd5ce602e4e2677bd290a9785acde3, 1063 bytes).
+
+~~~text
+**Inquisitor verdict: competent engineering with weak release proof.**
+
+- **G1:** Live evidence covers robots checks only. Hash and length verification is synthetic. The terminal-cause matrix lacks a receipt, WUSF ERR_FAILED is unresolved, and FEC's bare `False` is unexplained.
+- **G2:** Registry breadth rests on fixtures and mocks. The 20 publisher controls, dated artifacts, DBA byte-range sign-off, NPPES secondary-practice coverage and ProPublica rights are missing.
+- **G3:** The only live receipt is model metadata. There is no inference, tokenizer, price-pin or live Tavily evidence.
+- **G4:** The 3,000 negatives are synthetic. Held-out recall and abstention are unmeasured.
+- **G5:** Chromium uses mocked tiles. Live Esri referrer suppression lacks a request-header receipt.
+- **G6:** Command and benchmark receipts are strong. Screenshots stay local, and the receipt tree predates this document.
+
+Mandatory blockers: G1 terminal-cause matrix; G2 20 live publisher controls; G3 live inference and pins; G4 held-out recall and abstention
+Score: 5.0 / 10
+~~~
+
+
+<!-- publicscope-v13.2-audit reservation {"round":100,"alias":"grok","auditedCommit":"835def7","planHash":"fa46d950f44c8c03d712dff2f21f7a8a440ce7d965a66cff02019cb7a44a68f6","submission":"627dc35e8d999a87a98a60d0a78bab856df71af5d8729ec2adf80ca7f7d6a8c7","started":"2026-12-14T02:31:14.423Z","requestedModel":"x-ai/grok-4.7","characters":9592,"bytes":9608,"maxTokens":4200} -->
+
+## Round 100 - grok
+
+<!-- publicscope-v13.2-audit outcome {"round":100,"submission":"627dc35e8d999a87a98a60d0a78bab856df71af5d8729ec2adf80ca7f7d6a8c7","finished":"2026-12-14T02:31:27.187Z","status":200,"model":"x-ai/grok-4.7","id":"gen-1797215474-VTFf7XtHS5vYAtaDtKJR","finish":"stop","cost":0.011606,"completionTokens":1020,"reasoningTokens":741,"words":158,"wordLimitMet":true,"tokenLimitMet":true,"verdict":null} -->
+
+Reserved 2026-12-14T02:31:14.423Z. Received 2026-12-14T02:31:27.187Z. HTTP 200. Finish stop. Cost USD 0.011606.
+
+Verbatim model response (UTF-8 SHA-256 fb2653dc8bd837c77a753b9e0b17b14b5460fdd15aece42712843243e33bd6b5, 1127 bytes).
+
+~~~text
+V13-G1 is not release-qualified. The 32,768,000-byte stream, hash check, and source-class tests are synthetic. Live evidence is robots-only: SEC and ArcGIS 403, NPI non-text, FEC false, GDELT timeout. WUSF ERR_FAILED and the terminal-cause matrix have no receipt.
+
+V13-G2 breadth is fixture/mock. Twenty exact publisher controls and dated artifacts are absent. DBA ranges are unsigned, MQA prefill is unavailable, and NPI secondary coverage is open. ProPublica rights are undocumented.
+
+V13-G3 Terra evidence is metadata HTTP 200 only. Tokenizer and price pins are missing; no completion or cost receipt exists. Tavily readiness is configuration-only, with no live query.
+
+V13-G4’s 3,000 negatives and 100 controls are synthetic and do not bound real merges, recall, or abstention.
+
+V13-G5/G6 show passing local CI, contrast, spacing, and a synthetic FTS benchmark. Screenshots remain local; Esri live loading lacks an artifact.
+
+Mandatory blockers: live data-route and terminal-cause receipts; publisher controls/artifacts; Terra pins and inference receipt; live Tavily receipt; real merge/recall measurement
+Score: 5.6 / 10
+~~~
+
+
+<!-- publicscope-v13.2-audit reservation {"round":101,"alias":"neon","auditedCommit":"835def7","planHash":"fa46d950f44c8c03d712dff2f21f7a8a440ce7d965a66cff02019cb7a44a68f6","submission":"77b237cef68c0938e03802eb0f416b0a24ef4571e1f383818aed91bf5abcc814","started":"2026-12-14T02:31:27.227Z","requestedModel":"google/gemini-4-neon","characters":9623,"bytes":9639,"maxTokens":4200} -->
+
+## Round 101 - neon
+
+<!-- publicscope-v13.2-audit outcome {"round":101,"submission":"77b237cef68c0938e03802eb0f416b0a24ef4571e1f383818aed91bf5abcc814","finished":"2026-12-14T02:31:38.819Z","status":200,"model":"google/gemini-4-neon","id":"gen-1797215487-zsbHdjRaOJjvp0EN9A4r","finish":"stop","cost":0.023781,"completionTokens":1033,"reasoningTokens":651,"words":168,"wordLimitMet":true,"tokenLimitMet":true,"verdict":null} -->
+
+Reserved 2026-12-14T02:31:27.227Z. Received 2026-12-14T02:31:38.819Z. HTTP 200. Finish stop. Cost USD 0.023781.
+
+Verbatim model response (UTF-8 SHA-256 43408c1d95134e8a610a35b48ed3ef867f40580da9054954f60e07e2f76bc4e8, 1365 bytes).
+
+~~~text
+**V13-G1 (Partial):** Live `robots.txt` checks show 5/7 providers blocked or failing; DBPR 32.7MB streaming is synthetic. Unresolved WUSF `ERR_FAILED` trace and missing terminal-cause release receipt break failure-mode falsifiability.
+**V13-G2 (Fixture-only):** DBPR, MQA, Bar, DFS, NAL/SDF, and ProPublica rely entirely on synthetic/mock fixtures. Zero dated live artifacts, missing 20 exact publisher controls per source, and open NPPES secondary practice coverage.
+**V13-G3 (Mock/Metadata):** Live OpenAI returned HTTP 200 metadata only; inference is gated by missing tokenizer and price pins. Tavily and phone pivots are mock/fixture-only.
+**V13-G4 (Unbounded ER):** 0/3,000 synthetic hard-negative false merges cannot bound empirical false-merge rates. Per-source held-out precision, recall, abstention, and multi-hop graph bounds are unmeasured.
+**V13-G5/G6 (Verified):** Chromium UX, WCAG 7.10:1, and 500k-row synthetic FTS determinism (SHA-256 verified, sub-ms p99) are quantitatively sound.
+
+Mandatory blockers: Unresolved WUSF ERR_FAILED and missing G1 terminal-cause receipt; missing 20 live publisher controls/source and NPPES secondary coverage (G2); missing OpenAI tokenizer/price pins and live inference/Tavily receipts (G3); unmeasured real-world false-merge bounds and held-out per-source precision/recall/abstention protocols (G4).
+Score: 5.4 / 10
+~~~
+
+
+<!-- publicscope-v13.2-audit reservation {"round":102,"alias":"deepseek","auditedCommit":"835def7","planHash":"fa46d950f44c8c03d712dff2f21f7a8a440ce7d965a66cff02019cb7a44a68f6","submission":"9f9b89640862ce25331af7b14826f976ccca9a7173bc305706f1e3fb6bd21ed9","started":"2026-12-14T02:31:38.858Z","requestedModel":"deepseek/deepseek-v4.1-flash","characters":9626,"bytes":9642,"maxTokens":4200} -->
+
+## Round 102 - deepseek
+
+<!-- publicscope-v13.2-audit outcome {"round":102,"submission":"9f9b89640862ce25331af7b14826f976ccca9a7173bc305706f1e3fb6bd21ed9","finished":"2026-12-14T02:31:40.503Z","status":200,"model":"deepseek/deepseek-v4.1-flash","id":"gen-1797215498-efAQ4rldFuLcisCFe2TC","finish":"stop","cost":0.0001428,"completionTokens":113,"reasoningTokens":0,"words":59,"wordLimitMet":true,"tokenLimitMet":true,"verdict":null} -->
+
+Reserved 2026-12-14T02:31:38.858Z. Received 2026-12-14T02:31:40.503Z. HTTP 200. Finish stop. Cost USD 0.0001428.
+
+Verbatim model response (UTF-8 SHA-256 8274adb59564e9e3a124ff2b78d8abef1d0506fcba8505f3c2be7ddae67eec6f, 478 bytes).
+
+~~~text
+Live checks show partial only: robots 403s handled as UpstreamBlocked, Tavily/OpenAI metadata live, but no inference, tokenizer/price pins absent, no live publisher pulls, ProPublica mock, recollections synthetic.
+
+Mandatory blockers: Full terminal-cause matrix lacks release receipt; WUSF ERR_FAILED unresolved; secondary NPPES coverage open; per-source held-out recall/abstention unmeasured; dated artifacts/20 exact controls missing; DBA byte ranges unsigned.
+Score: 7.4 / 10
+~~~
+
+### V13.2 archive validation
+
+All four exact responses matched their archived hashes and ended with the required verdict lines. The outcome markers' gate-ID parser returned null for the reviewers' free-form lists. The verbatim footers preserve their blockers and scores. The slate ended at Round 102.

@@ -288,6 +288,7 @@ class Discovery:
                 "postal_status": place.postal_status,
                 "nicknames": NICKNAME_VERSION, "policy": DISCOVERY_POLICY, "research": research, "chrome_copilot": chrome_copilot,
                 "tavily_query": tavily_query,
+                "tavily_queries": self._tavily_angles(query, place, tavily_query) if tavily_query else [],
                 "selected_profile_provider": selected,
                 "developer_choices": strategist.developer_choices(query, research) if isinstance(query, SmartSearch) else [],
                 "preview_bounds": {"hops": 3, "pivots_per_followup": 2, "requests": 40},
@@ -460,6 +461,20 @@ class Discovery:
         )))
         return tavily_terms(f"{subject} {area}") if subject and area else ""
 
+    @staticmethod
+    def _tavily_angles(query: SmartSearch, place: Place, base):
+        if query.handle:
+            return [base]
+        angles = [base]
+        if query.given:
+            nickname = next((value for value in query.variants() if value.casefold() != query.given.casefold()), "")
+            if nickname:
+                angles.append(tavily_terms(" ".join(filter(None, (nickname, query.surname, place.name, query.zip_code)))))
+        if query.keyword and (query.person or query.given or query.surname):
+            angles.append(tavily_terms(" ".join(filter(None, (query.person or " ".join(filter(None, (query.given, query.surname))),
+                                                               place.name, query.keyword)))))
+        return list(dict.fromkeys(value for value in angles if value))[:3]
+
     def _smart_jobs(self, run):
         query, place = run.query, run.place
         if query.handle_provider:
@@ -584,10 +599,13 @@ class Discovery:
                     rows = self.store.snapshot_street_matches((place_key(record.city), record.zip_code, parsed[0]), connection=db)
                     addresses[key] = [snapshot_context(row, at_situs=True) for row in rows]
                 owner = next((str(f.value) for f in record.fields if f.label == "Owner on tax roll"), "")
-                if ENTITY_OWNER.search(owner):
+                corporate_id = own_roll["context"].get("corporate_filing") if own_roll else None
+                if corporate_id:
+                    entities[key] = [snapshot_context(row) for row in self.store.corporate_filing_context(corporate_id, connection=db)]
+                elif ENTITY_OWNER.search(owner):
                     ids = self.store.snapshot_entities(owner, connection=db)
                     if len(ids) == 1:
-                        rows = self.store.search_snapshots(SnapshotQuery(text=ids[0], exact_id=True), connection=db)
+                        rows = self.store.search_snapshots(SnapshotQuery(text=ids[0], exact_id=True), connection=db, limit=20)
                         entities[key] = [snapshot_context(row) for row in rows if row["source"]["publisher"] == "Florida Sunbiz"]
         return nearby, addresses, entities, deeds
 

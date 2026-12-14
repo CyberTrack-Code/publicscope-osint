@@ -5,11 +5,14 @@ import json
 import os
 import re
 from contextvars import ContextVar
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
+from typing import Literal
 
 import httpx
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, model_validator
 
 from .models import AnalystMode, ModelProvider
 from .transport import PublicNetwork
@@ -24,13 +27,174 @@ OPENAI_TOKEN_LIMIT = 1024
 OPENAI_COST_LIMIT_USD = Decimal("0.02")
 TERRA_STANDARD_RATES = (Decimal("1"), Decimal("5"))
 MAX_TOKENIZER_BYTES = 8 * 1024 * 1024
+TERRA_CONNECTION = ContextVar("terra_connection", default=None)
+TERRA_RESERVATION = ContextVar("terra_reservation", default=None)
+
+
+class TerraRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation: Literal["status", "connect", "test", "legacy", "disconnect", "synthesize"]
+    key: SecretStr | None = Field(default=None, min_length=8, max_length=240)
+    consent: StrictBool = False
+    options: list[Literal["public index lead", "official record", "dated observation"]] | None = Field(
+        default=None, min_length=1, max_length=3)
+
+    @model_validator(mode="after")
+    def operation_fields(self):
+        if (self.key is not None) != (self.operation == "connect") or self.consent != (
+                self.operation in {"connect", "test", "legacy", "synthesize"}):
+            raise ValueError("Complete the fields and cost consent for this action.")
+        if self.key and not re.fullmatch(r"[A-Za-z0-9_-]+", self.key.get_secret_value()):
+            raise ValueError("Enter a project API key without spaces.")
+        if ((self.options is not None) != (self.operation == "synthesize")
+                or self.options and len(set(self.options)) != len(self.options)):
+            raise ValueError("Choose distinct anonymous synthesis options.")
+        return self
+
+
+def terra_pins():
+    try:
+        rates = tuple(Decimal(os.getenv(f"PUBLICSCOPE_OPENAI_{kind}_USD_MTOK", "")) for kind in ("INPUT", "OUTPUT"))
+    except InvalidOperation:
+        return None
+    if (not all(rate.is_finite() for rate in rates)
+            or any(rate < minimum for rate, minimum in zip(rates, TERRA_STANDARD_RATES))
+            or openai_cost_usd(OPENAI_TOKEN_LIMIT, OPENAI_TOKEN_LIMIT, rates) > OPENAI_COST_LIMIT_USD
+            or not tokenizer_pin_matches()):
+        return None
+    return rates
+
+
+class TerraConnection:
+    def __init__(self, vault):
+        self.vault = vault
+        self.lock = asyncio.Lock()
+
+    def state(self):
+        value = self.vault.read("openai") or {}
+        if not isinstance(value, dict):
+            raise ValueError("Invalid vault record.")
+        return value
+
+    def key(self, state):
+        if state.get("disabled"):
+            return ""
+        return state.get("key") or (os.getenv("OPENAI_API_KEY", "").strip() if state.get("legacy") else "")
+
+    def verified(self, state):
+        return bool(self.key(state) and terra_pins() and state.get("verified") == self.fingerprint(state))
+
+    def fingerprint(self, state):
+        value = [OPENAI_MODEL, self.key(state), os.getenv("PUBLICSCOPE_OPENAI_TOKENIZER_SHA256"),
+                 str(terra_pins())]
+        return sha256(json.dumps(value).encode()).hexdigest()
+
+    def ready_key(self):
+        try:
+            state = self.state()
+            return self.key(state) if self.verified(state) else ""
+        except (OSError, ValueError, TypeError):
+            return ""
+
+    def status(self):
+        try:
+            state = self.state()
+            if not self.key(state):
+                return self.receipt("disconnected" if state.get("disabled") else "missing-key")
+            if not terra_pins():
+                return self.receipt("missing-pins")
+            return self.receipt("ready" if self.verified(state) else state.get("status", "untested"))
+        except (OSError, ValueError, TypeError):
+            return self.receipt("vault-error")
+
+    @staticmethod
+    def receipt(status):
+        return {"status": status, "model": OPENAI_MODEL, "checked_at": datetime.now(timezone.utc).isoformat()}
+
+    async def operate(self, request):
+        async with self.lock:
+            return await self._operate(request)
+
+    async def _operate(self, request):
+        action = request.operation
+        if action == "status":
+            return self.status()
+        try:
+            if action == "disconnect":
+                # Atomically overwrite the credential blob so no legacy key can revive it after a restart.
+                self.vault.write("openai", {"disabled": True})
+                return self.receipt("disconnected")
+            if action == "connect":
+                state = {"key": request.key.get_secret_value()}
+                self.vault.write("openai", state)
+            elif action == "legacy":
+                state = self.state()
+                if not state.get("key"):
+                    state = {"legacy": True}
+                    self.vault.write("openai", state)
+            else:
+                state = self.state()
+            if not self.key(state):
+                return self.receipt("missing-key")
+            if not terra_pins():
+                return self.receipt("missing-pins")
+            if action == "synthesize" and not self.verified(state):
+                return self.receipt("untested")
+            fingerprint = self.fingerprint(state)
+            if action != "synthesize":
+                state.pop("verified", None)
+                self.vault.write("openai", state)
+        except (OSError, ValueError, TypeError):
+            return self.receipt("vault-error")
+        try:
+            options = request.options or ["public index lead", 0]
+            synthesis = action == "synthesize"
+            instruction = ("Order the zero-based options for reviewing a pinned lead against the current local evidence. "
+                           "Return every option number exactly once." if synthesis else
+                           "Return the single permitted option number in the order array.")
+            result = await model_json("openai", "publicscope_lead_order" if synthesis else "publicscope_probe",
+                instruction, options,
+                {"order": ORDINAL_ARRAY}, probe_key=self.key(state))
+            required_order = list(range(len(options))) if synthesis else [0]
+            if (type(result) is not dict or set(result) != {"order"} or type(result["order"]) is not list
+                    or any(type(option) is not int for option in result["order"]) or sorted(result["order"]) != required_order
+                    or VERIFIED_USAGE.get() is None):
+                raise ValueError("Invalid verification result.")
+            status = "ready"
+        except httpx.HTTPStatusError as error:
+            status = {401: "rejected-key", 403: "rejected-key", 404: "model-unavailable", 429: "quota"}.get(
+                error.response.status_code, "unavailable")
+        except (TimeoutError, httpx.TimeoutException):
+            status = "deadline"
+        except httpx.HTTPError:
+            status = "unavailable"
+        except MODEL_FAILURES as error:
+            status = "refused" if str(error) == "Model declined the request" else "schema-error"
+        if action != "synthesize":
+            if status == "ready" and fingerprint == self.fingerprint(state):
+                state["verified"] = fingerprint
+            try:
+                self.vault.write("openai", {**state, "status": status})
+            except (OSError, ValueError):
+                return self.receipt("vault-error")
+        receipt = self.receipt(status)
+        if status == "ready" and (used := VERIFIED_USAGE.get()) and (rates := terra_pins()):
+            receipt["usage"] = {"input_tokens": used[0], "completion_tokens": used[1],
+                                "estimated_usd": str(openai_cost_usd(*used[:2], rates))}
+            if action == "synthesize":
+                receipt["order"] = result["order"]
+        return receipt
 
 
 def openai_configured() -> bool:
+    if connection := TERRA_CONNECTION.get():
+        return bool(connection.ready_key())
     return bool(os.getenv("OPENAI_API_KEY", "").strip())
 
 
 def openai_model() -> str:
+    if TERRA_CONNECTION.get():
+        return OPENAI_MODEL
     name = os.getenv("PUBLICSCOPE_OPENAI_MODEL", "").strip()
     if name == os.getenv("OPENAI_API_KEY", "").strip():
         return OPENAI_MODEL
@@ -65,7 +229,7 @@ def openai_cost_usd(prompt_tokens, completion_tokens, rates=TERRA_STANDARD_RATES
     return (prompt_tokens * rates[0] + completion_tokens * rates[1]) / 1_000_000
 
 
-async def model_json(provider: ModelProvider, name, instructions, signals, properties):
+async def model_json(provider: ModelProvider, name, instructions, signals, properties, *, probe_key=None):
     VERIFIED_MODEL.set("")
     VERIFIED_SCHEMA.set("")
     VERIFIED_USAGE.set(None)
@@ -80,7 +244,8 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
     else:
         transport._pool._network_backend = PublicNetwork()
         if provider == "openai":
-            key = os.getenv("OPENAI_API_KEY", "").strip()
+            connection = TERRA_CONNECTION.get()
+            key = probe_key or (connection.ready_key() if connection else os.getenv("OPENAI_API_KEY", "").strip())
             if not key:
                 raise ValueError("OpenAI is not configured")
             model = openai_model()
@@ -105,7 +270,16 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
     messages = [{"role": "system", "content": instructions},
                 {"role": "user", "content": json.dumps(signals, separators=(",", ":"))}]
     rates = TERRA_STANDARD_RATES
-    if provider == "openai" and name in {"publicscope_briefing", "publicscope_steering"}:
+    if provider == "openai" and (TERRA_CONNECTION.get() or probe_key):
+        rates = terra_pins()
+        reservation = TERRA_RESERVATION.get()
+        if (not rates or len(json.dumps({"messages": messages, "response_format": settings["response_format"]},
+                                        ensure_ascii=False).encode()) + 64 > OPENAI_TOKEN_LIMIT
+                or (not probe_key and (reservation is None or reservation[0]))):
+            raise ValueError("The local Terra pin or run allowance is unavailable.")
+        if not probe_key:
+            reservation[0] = True
+    elif provider == "openai" and name in {"publicscope_briefing", "publicscope_steering"}:
         try:
             rates = (Decimal(os.getenv("PUBLICSCOPE_OPENAI_INPUT_USD_MTOK", "")),
                      Decimal(os.getenv("PUBLICSCOPE_OPENAI_OUTPUT_USD_MTOK", "")))
@@ -151,6 +325,8 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
                     or openai_cost_usd(*counts, rates) > OPENAI_COST_LIMIT_USD):
                 raise ValueError("OpenAI exceeded the verified token or cost envelope")
             VERIFIED_USAGE.set((*counts, "stop"))
+        elif TERRA_CONNECTION.get() or probe_key:
+            raise ValueError("Model usage receipt absent")
         VERIFIED_MODEL.set(actual)
         VERIFIED_SCHEMA.set(sha256(json.dumps(schema, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
     return result

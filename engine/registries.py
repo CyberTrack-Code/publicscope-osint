@@ -1567,6 +1567,35 @@ def index_terms(*values):
     return " ".join('"' + value.replace('"', "") + '"' for value in values if value)
 
 
+NONPROFIT_API = "https://projects.propublica.org/nonprofits/api/v2"
+
+
+async def nonprofit_organizations(client, terms, permit):
+    """Use ProPublica for Florida organizations. IRS filings are the source for officer facts."""
+    terms = " ".join(terms.split())
+    if re.fullmatch(r"\d{9}", terms):
+        page = await client.get(f"{NONPROFIT_API}/organizations/{terms}.json", permit=permit)
+        rows = [page.json().get("organization")]
+    else:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .&'()-]{2,119}", terms) or not allowed_value(terms):
+            raise ValueError("Enter an organization name or a nine-digit EIN.")
+        page = await client.get(f"{NONPROFIT_API}/search.json", params={"q": terms, "state[id]": "FL"}, permit=permit)
+        rows = page.json().get("organizations")
+    if not isinstance(rows, list):
+        raise UpstreamError("Nonprofit Explorer returned an unexpected organization list.")
+    organizations = {}
+    for row in rows[:25]:
+        if not isinstance(row, dict):
+            continue
+        ein = str(row.get("strein") or row.get("ein", "")).replace("-", "")
+        name, city = text(row.get("name")), text(row.get("city"))
+        if (row.get("state") == "FL" and re.fullmatch(r"\d{9}", ein) and name
+                and allowed_value(name) and allowed_value(city)):
+            organizations[ein] = {"name": name, "city": city, "ein": ein,
+                                  "source": source("ProPublica Nonprofit Explorer", page, record_id=ein)}
+    return list(organizations.values())[:10]
+
+
 def tavily_terms(value):
     terms = (value or "").strip(" ")
     plain = terms.removeprefix("@")
