@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, model_
 
 from .models import public_url
 from .record_policy import allowed_value
-from .registries import index_batch
+from .registries import index_batch, tavily_terms
 from .transport import UpstreamBlocked, UpstreamError, UpstreamRateLimited
 
 Provider = Literal["brave", "tavily", "serper"]
@@ -93,6 +93,7 @@ class Approval(BaseModel):
     free_remaining: int = Field(ge=1, le=100_000, strict=True)
     trial_ceiling: int = Field(default=0, ge=0, le=100_000, strict=True)
     written_organization_scope: Literal[True]
+    written_subject_scope: StrictBool = False
     downstream_and_retention_reviewed: Literal[True]
     zero_charge_no_topup: Literal[True]
     upstream_rights: Literal[True]
@@ -112,6 +113,7 @@ class LicensedRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation: Literal["status", "connect", "disconnect", "preview", "search"]
     provider: Provider
+    purpose: Literal["organization", "subject"] = "organization"
     owner_token: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     key: SecretStr | None = Field(default=None, min_length=8, max_length=240)
     approval: Approval | None = None
@@ -124,7 +126,8 @@ class LicensedRequest(BaseModel):
         connect, preview, send = self.operation == "connect", self.operation in {"preview", "search"}, self.operation == "search"
         if ((self.approval is not None) != connect or (self.key is not None) != connect
                 or (self.owner_token is not None) != preview or self.consent != send
-                or (self.preview_token is not None) != send or (not preview and self.query is not None)):
+                or (self.preview_token is not None) != send or (not preview and self.query is not None)
+                or (self.purpose == "subject" and (self.provider != "tavily" or not preview))):
             raise ValueError("Complete the fields for this provider action.")
         if self.key and not re.fullmatch(r"[A-Za-z0-9._~-]+", self.key.get_secret_value()):
             raise ValueError("Enter the provider API key without whitespace or prefixes.")
@@ -145,7 +148,7 @@ class LicensedSearch:
         self.consumed = {}
 
     def ticket(self, spec, config, terms, expiry):
-        data = json.dumps([spec.provider, spec.owner_token, config, terms, expiry], sort_keys=True).encode()
+        data = json.dumps([spec.provider, spec.purpose, spec.owner_token, config, terms, expiry], sort_keys=True).encode()
         return f"{expiry}.{hmac.new(self.seal, data, hashlib.sha256).hexdigest()}"
 
     async def operate(self, spec):
@@ -172,11 +175,19 @@ class LicensedSearch:
         if not approval.balance_verified_at <= now < approval.valid_until():
             return {"status": "policy disabled", "detail": "The rights or verified free balance have expired."}
         if spec.operation == "status":
-            return {"status": "ready" if config["tested"] else "needs test", "expires_at": approval.valid_until().isoformat()}
+            return {"status": "ready" if config["tested"] else "needs test", "expires_at": approval.valid_until().isoformat(),
+                    "subject_search": provider == "tavily" and approval.written_subject_scope}
         if spec.operation == "search" and spec.preview_token in self.consumed:
             raise ValueError("Preview the provider and exact terms again before sending.")
         control = not config["tested"]
-        terms = CONTROL if control else organization_terms(spec.query)
+        if spec.purpose == "subject":
+            if control or not approval.written_subject_scope:
+                return {"status": "policy disabled", "detail": "Tavily requires reviewed written name or handle search rights and a completed setup test."}
+            terms = tavily_terms(spec.query)
+            if not terms:
+                return {"status": "skipped", "detail": "Enter a name or handle and locality using ordinary search terms."}
+        else:
+            terms = CONTROL if control else organization_terms(spec.query)
         if not terms:
             return {"status": "skipped", "detail": "Use an approved public organization or public records topic."}
         if spec.operation == "preview":

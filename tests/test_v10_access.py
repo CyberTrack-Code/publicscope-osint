@@ -4,16 +4,19 @@ import io
 import json
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from engine.ai_strategist import deterministic_plan
 from engine.capture import Draft, approve
+from engine.discovery import Discovery
 from engine.licensed import CONTROL, LicensedRequest, LicensedSearch, WindowsCredentials, organization_terms
 from engine.main import create_app
-from engine.models import Observation, Record, Source
+from engine.models import Observation, Record, ResearchRequest, Source
 from engine.resolve import corporate_key, identity_pair, property_owner_kind
 from engine.snapshots import Manifest, SnapshotQuery, read_artifact
 from engine.storage import Storage
@@ -212,6 +215,66 @@ def test_licensed_preview_budget_and_isolation(tmp_path):
     asyncio.run(exercise())
     for path in tmp_path.glob("publicscope.db*"):
         assert b"transient-v10-title" not in path.read_bytes() and request_key.encode() not in path.read_bytes()
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("Kalvaitis Boca Raton", "Kalvaitis Boca Raton"),
+    ("Taylor Example Boca Raton FL", "Taylor Example Boca Raton FL"),
+    ("@sample_handle 33432", "@sample_handle 33432"),
+])
+def test_tavily_sends_the_confirmed_subject_query(tmp_path, command, expected):
+    store = Storage(tmp_path)
+    discovery = Discovery(None, store, Path(__file__).parent / "fixtures" / "discovery.json")
+    query, place, research = deterministic_plan(ResearchRequest(query=command, mode="live"))
+    prepared = discovery.prepare(query, place=place, research=research)
+    assert prepared["tavily_query"] == expected
+    now = datetime.now(timezone.utc)
+    sent = []
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        assert str(request.url) == "https://api.tavily.com/search"
+        assert request.method == "POST"
+        sent.append(json.loads(request.content)["query"])
+        return httpx.Response(200, json={"results": [{"url": "https://example.org/mention", "title": "Transient mention"}]})
+
+    async def exercise():
+        async def no_delay(_):
+            pass
+        credentials = MemoryCredentials()
+        client = RegistryClient(transport=httpx.MockTransport(handler), sleep=no_delay)
+        broker = LicensedSearch(store, client, b"a" * 32, credentials)
+        approval = {"account": "Test", "plan": "Free", "agreement": "Test agreement", "terms_version": "1",
+                    "approval_url": "https://example.org/approval", "jurisdiction": "US", "fields": "title-url",
+                    "expires_at": (now + timedelta(hours=4)).isoformat(), "balance_verified_at": now.isoformat(),
+                    "free_remaining": 1,
+                    "written_organization_scope": True, "downstream_and_retention_reviewed": True,
+                    "zero_charge_no_topup": True, "upstream_rights": True}
+        credentials.write("tavily", {"approval": approval, "key": "mock-tavily-key", "tested": True})
+        request = {"provider": "tavily", "owner_token": "b" * 64, "query": prepared["tavily_query"], "purpose": "subject"}
+        try:
+            preview = await broker.operate(LicensedRequest(operation="preview", **request))
+            assert preview["status"] == "policy disabled"
+            approval["written_subject_scope"] = True
+            preview = await broker.operate(LicensedRequest(operation="preview", **request))
+            assert preview["query"] == expected and not preview["control"]
+            assert sent == []
+            consent = {"operation": "search", "consent": True, "preview_token": preview["preview_token"]}
+            with pytest.raises(ValueError, match="Preview"):
+                await broker.operate(LicensedRequest(**consent, **{**request, "query": "Other Name Boca Raton"}))
+            result = await broker.operate(LicensedRequest(**consent, **request))
+            assert sent == [expected]
+            lead, = result["leads"]
+            assert lead.url == "https://example.org/mention" and lead.source.url == "https://api.tavily.com/search"
+            assert lead.source.retrieved_at >= now and lead.provenance.export is False
+        finally:
+            await client.close()
+
+    asyncio.run(exercise())
+    for path in tmp_path.glob("publicscope.db*"):
+        data = path.read_bytes()
+        assert expected.encode() not in data and b"Transient mention" not in data
 
 
 def test_daily_monthly_and_trial_caps(tmp_path):

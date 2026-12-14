@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { declaredGates, lastAuthorizedRound, lifetimeCap, packet, qualificationOf, releaseRoundPlan, roundPlan,
@@ -176,6 +177,62 @@ test("Windows launcher clears secrets and opens Chrome before setup and readines
   assert.match(script, /SetEnvironmentVariable\('PUBLICSCOPE_WORKER_TOKEN', \$null, 'Process'\)[\s\S]*?Open-PublicScopeBrowser \$workstationUrl/);
   assert.match(script, /SetEnvironmentVariable\('TAVILY_API_KEY', \$null, 'Process'\)[\s\S]*?Open-PublicScopeBrowser \$workstationUrl/);
   assert.match(script, /Open-PublicScopeBrowser \$workstationUrl\s*\}\s*Write-Host 'Starting[\s\S]*?Invoke-Required \$npm[\s\S]*?Wait-PublicScope \$engineProcess/);
+});
+
+test("Windows launcher passes User OpenAI settings only to the worker without printing them", {
+  skip: process.platform !== "win32",
+}, () => {
+  const script = readFileSync(new URL("../launch-publicscope.ps1", import.meta.url), "utf8");
+  const worker = script.match(/ {4}try \{\r?\n(?= {8}foreach \(\$setting in \$modelSettings\))[\s\S]*?(?= {4}\$uiProcess = Start-Process)/)?.[0];
+  assert.ok(worker);
+  let simulatedWorker = worker;
+  for (const setting of ["OPENAI_API_KEY", "PUBLICSCOPE_OPENAI_MODEL"]) {
+    const userLookup = `[System.Environment]::GetEnvironmentVariable('${setting}', 'User')`;
+    assert.ok(worker.includes(userLookup));
+    simulatedWorker = simulatedWorker.replace(userLookup, `$userSettings['${setting}']`);
+  }
+  const harness = `
+    $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'
+    $modelSettings = @('OPENAI_API_KEY', 'PUBLICSCOPE_OPENAI_MODEL', 'OPENROUTER_API_KEY')
+    $root = $runtimeDir = (Get-Location).Path
+    $python = 'test-worker.exe'
+    function Start-Process {
+      param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle, [switch]$PassThru,
+        $RedirectStandardOutput, $RedirectStandardError)
+      if ($env:OPENAI_API_KEY -ne $expectedKey -or $env:PUBLICSCOPE_OPENAI_MODEL -ne $expectedModel) {
+        throw 'Unexpected OpenAI environment at worker start.'
+      }
+      if ($ArgumentList -match 'fixture-secret') { throw 'Worker arguments contain a key.' }
+      return 'worker-started'
+    }
+    $userSettings = @{OPENAI_API_KEY = 'user-fixture-secret'; PUBLICSCOPE_OPENAI_MODEL = 'user-fixture-model'}
+    $worker = {
+      ${simulatedWorker}
+      if ($engineProcess -ne 'worker-started') { throw 'Worker did not start.' }
+      foreach ($setting in $modelSettings) {
+        if (Test-Path "Env:$setting") { throw 'Worker settings were not cleared before UI launch.' }
+      }
+    }
+    $priorModelSettings = @{}
+    $expectedKey = 'user-fixture-secret'
+    $expectedModel = 'user-fixture-model'
+    & $worker
+    $userSettings.Remove('PUBLICSCOPE_OPENAI_MODEL')
+    $expectedModel = 'gpt-6.1-terra'
+    & $worker
+    $priorModelSettings = @{OPENAI_API_KEY = 'process-fixture-secret'; PUBLICSCOPE_OPENAI_MODEL = 'process-fixture-model'}
+    $expectedKey = 'process-fixture-secret'
+    $expectedModel = 'process-fixture-model'
+    & $worker
+  `;
+  const run = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand",
+    Buffer.from(harness, "utf16le").toString("base64")], { encoding: "utf8", timeout: 15_000, windowsHide: true });
+  assert.ifError(run.error);
+  const output = run.stdout + run.stderr;
+  assert.doesNotMatch(output, /fixture-secret/);
+  assert.equal(run.status, 0, output);
+  assert.equal(output.trim(), "");
 });
 
 test("packet includes rubric, persona and body within byte and character bounds", () => {

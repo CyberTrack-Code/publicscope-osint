@@ -131,6 +131,15 @@ try {
         foreach ($setting in $modelSettings) {
             [Environment]::SetEnvironmentVariable($setting, $priorModelSettings[$setting], 'Process')
         }
+        if ([string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) {
+            $env:OPENAI_API_KEY = [System.Environment]::GetEnvironmentVariable('OPENAI_API_KEY', 'User')
+        }
+        if ([string]::IsNullOrWhiteSpace($env:PUBLICSCOPE_OPENAI_MODEL)) {
+            $env:PUBLICSCOPE_OPENAI_MODEL = [System.Environment]::GetEnvironmentVariable('PUBLICSCOPE_OPENAI_MODEL', 'User')
+            if ([string]::IsNullOrWhiteSpace($env:PUBLICSCOPE_OPENAI_MODEL)) {
+                $env:PUBLICSCOPE_OPENAI_MODEL = 'gpt-6.1-terra'
+            }
+        }
         if ($env:PUBLICSCOPE_OPENROUTER_MODEL -notlike '*:free') {
             [Environment]::SetEnvironmentVariable('OPENROUTER_API_KEY', $null, 'Process')
         }

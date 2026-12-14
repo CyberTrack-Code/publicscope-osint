@@ -240,18 +240,20 @@ const DASHBOARDS = {
 } as const;
 type Provider = keyof typeof DASHBOARDS;
 type SearchReceipt = { status: string; detail?: string; query?: string; control?: boolean; preview_token?: string;
-  expires_at?: string; leads?: IndexLead[] };
+  expires_at?: string; leads?: IndexLead[]; subject_search?: boolean };
 
 export function useTavilySearch() {
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState(true);
   const [revision, setRevision] = useState(0);
   const [receipt, setReceipt] = useState<SearchReceipt>();
+  const [pinnedUrls, setPinnedUrls] = useState<string[]>([]);
   const request = useRef<AbortController>(undefined);
 
   const clear = useCallback(() => {
     request.current?.abort();
     setReceipt(undefined);
+    setPinnedUrls([]);
   }, []);
 
   useEffect(() => {
@@ -260,7 +262,7 @@ export function useTavilySearch() {
     void post<SearchReceipt>("licensed-provider", { provider: "tavily", operation: "status" }, controller.signal)
       .then(status => {
         if (controller.signal.aborted) return;
-        setReady(status.status === "ready");
+        setReady(status.status === "ready" && status.subject_search === true);
         if (status.status === "ready" && status.expires_at) {
           expiryTimer = window.setTimeout(() => setReady(false), Math.max(0, Date.parse(status.expires_at) - Date.now()));
         }
@@ -299,8 +301,8 @@ export function useTavilySearch() {
     request.current = controller;
     const { signal } = controller;
     const owner_token = token();
-    const scope = { provider: "tavily", query, owner_token };
-    setReceipt({ status: "searching", detail: "Searching Tavily for public-records links…" });
+    const scope = { provider: "tavily", purpose: "subject", query, owner_token };
+    setReceipt({ status: "searching", detail: "Searching Tavily for web leads…" });
     try {
       const preview = await post<SearchReceipt>("licensed-provider", { ...scope, operation: "preview" }, signal);
       if (signal.aborted) return;
@@ -321,7 +323,13 @@ export function useTavilySearch() {
     }
   }
 
-  return { ready, enabled: ready && selected, receipt, clear, refresh, select, search };
+  const pins = (receipt?.leads || []).filter(lead => pinnedUrls.includes(lead.url));
+
+  function togglePin(lead: IndexLead) {
+    setPinnedUrls(urls => urls.includes(lead.url) ? urls.filter(url => url !== lead.url) : [...urls, lead.url]);
+  }
+
+  return { ready, enabled: ready && selected, receipt, pins, togglePin, clear, refresh, select, search };
 }
 
 export function LicensedSearchSetup({ onTavilyChange }: { onTavilyChange: () => void }) {
@@ -371,6 +379,7 @@ export function LicensedSearchSetup({ onTavilyChange }: { onTavilyChange: () => 
       balance_verified_at: new Date(String(fields.get("balance_verified_at"))).toISOString(),
       free_remaining: Number(fields.get("free_remaining")), trial_ceiling: Number(fields.get("trial_ceiling")),
       written_organization_scope: approved, downstream_and_retention_reviewed: approved,
+      written_subject_scope: provider === "tavily" && fields.get("subject_scope") === "on",
       zero_charge_no_topup: approved, upstream_rights: approved,
     } });
   }
@@ -407,6 +416,8 @@ export function LicensedSearchSetup({ onTavilyChange }: { onTavilyChange: () => 
             required defaultValue={provider === "serper" ? undefined : "0"} /></label>
           <label className="live-note"><input name="reviewed" type="checkbox" required /> I verified written scope, upstream rights,
             retention, and a zero-charge account without prepaid balance or paid overage.</label>
+          {provider === "tavily" && <label className="live-note"><input name="subject_scope" type="checkbox" />
+            I verified written permission to send names or handles with locality and display the returned web leads.</label>}
           <button className="button secondary" disabled={pending}>Store in Windows Credential Manager</button>
         </form>
       </details>

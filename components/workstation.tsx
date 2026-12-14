@@ -89,11 +89,15 @@ const summaryGroups = [
   ["Web Index", row => row.provider === "Brave Search"],
 ] satisfies [string, (row: Coverage) => boolean][];
 
-function SummaryStrip({ rows, pending }: { rows: Coverage[]; pending: boolean }) {
+function SummaryStrip({ rows, pending, tavilyHits, tavilyPending }: {
+  rows: Coverage[]; pending: boolean; tavilyHits: number; tavilyPending: boolean;
+}) {
   return <dl className="summary-strip" aria-label="Search hit counts">{summaryGroups.map(([label, filter]) => {
     const hits = rows.filter(filter);
+    const webIndex = label === "Web Index";
+    const count = hits.reduce((sum, row) => sum + row.count, 0) + (webIndex ? tavilyHits : 0);
     return <div key={label} className="surface"><dt>{label}</dt>
-      <dd>{hits.length || !pending ? hits.reduce((sum, row) => sum + row.count, 0) : "…"}</dd></div>;
+      <dd>{count || hits.length || !(pending || webIndex && tavilyPending) ? count : "…"}</dd></div>;
   })}</dl>;
 }
 
@@ -163,7 +167,7 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
 
 type QueryContext = { full_name: string; handle: string; city: string; state: string; county?: string; keyword?: string; zip?: string };
 
-function CandidateCard({ candidate, context, inspect, follow, leads, captureOwner, parcelLinks, summaryModel, chromePins }: {
+function CandidateCard({ candidate, context, inspect, follow, leads, captureOwner, parcelLinks, summaryModel, chromePins, tavilyPins }: {
   candidate: Candidate;
   context: QueryContext;
   leads: IndexLead[];
@@ -171,6 +175,7 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
   parcelLinks: Record<string, InvestigativeMove[]>;
   summaryModel?: string;
   chromePins: ChromeEvidence[];
+  tavilyPins: IndexLead[];
   inspect: (fact: Fact, button: HTMLElement | SVGElement, related?: Fact[]) => void;
   follow: (pivot: Pick<AnalystPivot, "query">) => void;
 }) {
@@ -270,7 +275,7 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
     </div>}
     {candidate.status && canExport && <QuickPin entityId={candidate.id} ownerToken={captureOwner} />}
     <DossierTools candidate={candidate} context={context} inspect={inspect} leads={leads} captureOwner={captureOwner}
-      parcelLinks={parcelLinks} summaryModel={summaryModel} chromePins={chromePins} />
+      parcelLinks={parcelLinks} summaryModel={summaryModel} chromePins={chromePins} tavilyPins={tavilyPins} />
     {canExport && <div className="export-controls">
       <label className="sr-only" htmlFor={`format-${candidate.id}`}>Dossier format for {candidate.name}</label>
       <select id={`format-${candidate.id}`} value={format} onChange={event => setFormat(event.target.value as "md" | "json")}>
@@ -822,9 +827,7 @@ export default function Workstation() {
   }
 
   const shortcuts = indexShortcuts(context.full_name || context.handle || context.keyword || "", context.city, context.county);
-  const tavilyQuery = plan && tavily.enabled && !plan.research?.live_blocked
-    ? `${plan.county_fips && plan.county ? `${plan.county} County` : plan.state === "FL" ? "Florida" : plan.state || "United States"} public records`
-    : "";
+  const tavilyQuery = tavily.enabled ? plan?.tavily_query || "" : "";
   const steering = result?.steering || progress?.steering;
   const visibleCandidates = result?.candidates.filter(candidate => narrowing.every(choice => narrows(candidate, choice))) || [];
   const pinnedBrowserPages = [...new Map([...(result?.chrome_evidence || []), ...chromePins].map(pin => [pin.id, pin])).values()];
@@ -976,6 +979,7 @@ export default function Workstation() {
                 onChange={event => { event.stopPropagation(); tavily.select(event.target.checked); }} />
               Include live web leads from Tavily
             </label>
+            {!tavily.ready && <p className="live-note">Enable Tavily name and handle searches in Connect provider.</p>}
             <label className="live-note social-attestation">
               <input type="checkbox" name="confirm_public_research" required />
               I confirm a lawful purpose and an adult subject for this live search.
@@ -1042,15 +1046,20 @@ export default function Workstation() {
       <section className="results" aria-labelledby="results-title">
         <SnapshotWorkspace />
         <LicensedSearchSetup key={accessEpoch} onTavilyChange={tavily.refresh} />
-        {tavily.receipt && <section className="surface discovery-panel" aria-label="Tavily live web leads">
-          {tavily.receipt.detail && <p role="status">{tavily.receipt.detail}</p>}
-          <WebIndexLeads leads={tavily.receipt.leads || []} expanded />
+        {tavily.receipt && <section className="surface discovery-panel" aria-labelledby="tavily-leads-title">
+          <h2 id="tavily-leads-title">Tavily live web leads</h2>
+          <p role="status">{tavily.receipt.status === "empty" ? "Tavily returned no web leads for this query." :
+            tavily.receipt.detail || tavily.receipt.status}</p>
+          <WebIndexLeads leads={tavily.receipt.leads || []} expanded pins={tavily.pins} onPin={tavily.togglePin} />
         </section>}
         <nav className="command-actions" aria-label="Investigation views">
           <button type="button" className="button secondary" aria-pressed={view === "records"} onClick={() => setView("records")}>Evidence Board</button>
           <button type="button" className="button secondary" aria-pressed={view === "social"} onClick={() => setView("social")}>Social Matrix</button>
           <button type="button" className="button secondary" aria-pressed={view === "timeline"} onClick={() => setView("timeline")}>Timeline</button>
         </nav>
+        {view === "records" && tavily.pins.length > 0 && <section className="surface discovery-panel" aria-label="Evidence Board web leads">
+          <WebIndexLeads leads={tavily.pins} expanded label="Pinned Tavily web leads" />
+        </section>}
         {view === "social" && <SocialMatrix context={{ ...context, name: context.full_name, zip: context.zip,
           neighborhood: (interpretation || plan)?.neighborhood }} />}
         {view === "timeline" && <section className="surface discovery-panel" aria-label="Chronological Timeline">
@@ -1082,7 +1091,8 @@ export default function Workstation() {
         </details>}
         {error && <div className="empty surface" role="alert"><h3>Search could not complete</h3><p>{error}</p>
           {localities.length > 0 && <ul className="localities">{localities.map(place => <li key={place}>{place}</li>)}</ul>}</div>}
-        {(pending || result) && <SummaryStrip rows={result?.coverage ?? streamCoverage} pending={pending} />}
+        {(pending || result) && <SummaryStrip rows={result?.coverage ?? streamCoverage} pending={pending}
+          tavilyHits={tavily.receipt?.leads?.length ?? 0} tavilyPending={tavily.receipt?.status === "searching"} />}
         {pending && <div className="stream-status surface" role="status">
           <h3>Searching {mode === "offline" ? "local fixtures" : "public registries"}…</h3>
           {progress && <p>{progress.stage}</p>}
@@ -1180,7 +1190,7 @@ export default function Workstation() {
             (a.ai_rank ?? Infinity) - (b.ai_rank ?? Infinity) || b.confidence - a.confidence).map(candidate =>
             <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} follow={follow} leads={leads}
               captureOwner={captureOwner} parcelLinks={result.parcel_links || {}} summaryModel={result.briefing?.model_id}
-              chromePins={pinnedBrowserPages} />)}</div>
+              chromePins={pinnedBrowserPages} tavilyPins={tavily.pins} />)}</div>
         </>}
       </section>
       <details className="surface discovery-panel purge-panel">

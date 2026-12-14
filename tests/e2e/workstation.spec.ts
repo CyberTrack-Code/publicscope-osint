@@ -365,21 +365,26 @@ test("Terra Co-Pilot narrows an active search and Connect the Dots cites records
   await expect(summary.getByRole("link", { name: /Sailboat Repair/ })).toHaveAttribute("href", video);
 });
 
-test("ready Tavily defaults on and returns public-topic leads independently of registry results", async ({ page }) => {
-  const query = "Palm Beach County public records";
+test("ready Tavily sends the previewed subject query and pins leads with zero registry candidates", async ({ page }) => {
+  const query = "Browser Fixture Boynton Beach";
   const previewToken = "fixture-preview";
   let previews = 0;
   let calls = 0;
   let releaseTavily = () => {};
   const waiting = new Promise<void>(resolve => { releaseTavily = resolve; });
+  await page.route("**/api/search-stream", route => route.fulfill({
+    contentType: "text/event-stream",
+    body: "event: result\ndata: " + JSON.stringify({ id: "empty-registries", mode: "live", coverage: [], candidates: [] }) + "\n\n",
+  }));
   await page.route("**/api/licensed-provider", async route => {
     const body = route.request().postDataJSON();
     expect(body.provider).toBe("tavily");
     if (body.operation === "status") {
-      await route.fulfill({ json: { status: "ready" } });
+      await route.fulfill({ json: { status: "ready", subject_search: true } });
       return;
     }
     expect(body.query).toBe(query);
+    expect(body.purpose).toBe("subject");
     expect(body.owner_token).toMatch(/^[a-f0-9]{64}$/);
     if (body.operation === "preview") {
       previews++;
@@ -390,7 +395,7 @@ test("ready Tavily defaults on and returns public-topic leads independently of r
     calls++;
     await waiting;
     await route.fulfill({ json: { status: "ok", expires_at: new Date(Date.now() + 15 * 60_000).toISOString(), leads: [{
-      title: "Public records directory", url: "https://example.org/public-records",
+      title: "Browser Fixture mention", url: "https://example.org/subject-mention",
       source: { provider: "Tavily", url: "https://api.tavily.com/search", retrieved_at: new Date().toISOString() },
     }] } });
   });
@@ -407,14 +412,27 @@ test("ready Tavily defaults on and returns public-topic leads independently of r
     expect(previews).toBe(0);
     await preview.getByRole("button", { name: "Start live discovery" }).click();
     await expect.poll(() => calls).toBe(1);
-    await expect(page.locator("article.candidate").first()).toBeVisible();
+    await expect(page.getByText(/No candidates in the records searched/)).toBeVisible();
+    await expect(page.locator("article.candidate")).toHaveCount(0);
     const tavily = page.getByRole("region", { name: "Tavily live web leads" });
     await expect(tavily.getByText(/Searching Tavily/)).toBeVisible();
     await expect(page.getByRole("region", { name: "Live Chrome Co-Pilot" })).toHaveCount(0);
     releaseTavily();
-    await expect(tavily.getByRole("link", { name: "Public records directory" })).toBeVisible();
+    await expect(tavily.getByRole("link", { name: "Browser Fixture mention" })).toBeVisible();
+    const pin = tavily.getByRole("button", { name: "Pin to Evidence Board" });
+    const board = page.getByRole("region", { name: "Evidence Board web leads" });
+    await pin.click();
+    await expect(pin).toHaveAttribute("aria-pressed", "true");
+    await expect(board.getByRole("link", { name: "Browser Fixture mention" })).toHaveAttribute("href", "https://example.org/subject-mention");
+    await expect(board.getByRole("link", { name: "Tavily" })).toHaveAttribute("href", "https://api.tavily.com/search");
+    await expect(board.locator("time")).toContainText("UTC");
+    await pin.click();
+    await expect(board).toHaveCount(0);
+    await pin.click();
     await webToggle.uncheck();
     await expect(tavily).toHaveCount(0);
+    await expect(board).toHaveCount(0);
+    await page.unroute("**/api/search-stream");
     await page.getByRole("button", { name: "Preview live search" }).click();
     await expect(preview).toBeVisible();
     await expect(preview.getByText(query, { exact: true })).toHaveCount(0);

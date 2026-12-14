@@ -303,10 +303,11 @@ function ReferencePhoto({ candidate, inspect }: { candidate: Candidate; inspect:
   </div>;
 }
 
-export function DossierTools({ candidate, context, inspect, leads, captureOwner, parcelLinks, summaryModel, chromePins }: {
+export function DossierTools({ candidate, context, inspect, leads, captureOwner, parcelLinks, summaryModel, chromePins, tavilyPins }: {
   candidate: Candidate; context: SearchContext; inspect: Inspector; leads: IndexLead[]; captureOwner: string;
   parcelLinks: Record<string, InvestigativeMove[]>; summaryModel?: string;
   chromePins: ChromeEvidence[];
+  tavilyPins: IndexLead[];
 }) {
   const [tab, setTab] = useState<Tab>();
   const base = `dossier-${candidate.id}`;
@@ -346,7 +347,8 @@ export function DossierTools({ candidate, context, inspect, leads, captureOwner,
         <><SocialInvestigation candidate={candidate} handle={context.handle} city={context.city ||
           String(candidate.facts.find(fact => fact.label === "Reported city")?.value || "")} />
         {index === 2 && candidate.status && <OperatorSocialEvidence entityId={candidate.id} ownerToken={captureOwner} />}
-        {index === 2 && <ChromeEvidenceList pins={chromePins} />}</>}
+        {index === 2 && <ChromeEvidenceList pins={chromePins} />}
+        <WebIndexLeads leads={tavilyPins} expanded label="Pinned Tavily web leads" /></>}
     </section>)}
   </div>;
 }

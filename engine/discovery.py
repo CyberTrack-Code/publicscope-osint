@@ -29,7 +29,8 @@ from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DBPR_REGIONS, DISCOVERY_
                          county_parcels, courtlistener, devto, github, live_news, smart_npi,
                          edgar, gravatar, npi, npi_street_context, orange_parcels, orcid, palm_beach_situs, same_street_parcels,
                          smart_dbpr, smart_dbpr_extracts, smart_fec, smart_parcels,
-                         sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, subdivision_parcels, wikidata, wikipedia)
+                         sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, subdivision_parcels, tavily_terms,
+                         wikidata, wikipedia)
 from .resolve import discard_address_windows, discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
 from .record_policy import allowed_value, public_record
 from .snapshots import SnapshotQuery
@@ -277,12 +278,16 @@ class Discovery:
                               and query.chrome_copilot and target_for(query, place))
         if chrome_copilot:
             recipients.append({"provider": "WUSF · visible Chrome", "fields": "Entered subject, city and ZIP in its native public search"})
+        tavily_query = self._tavily_query(query, place) if (
+            isinstance(query, SmartSearch) and query.mode == "live" and not (research and research.live_blocked)
+        ) else ""
         return {"id": run.id, "variants": query.variants(), "city": place.name, "county": place.county, "state": place.state,
                 "county_fips": place.fips, "zip_code": place.zip_code, "geography": GEOGRAPHY_VERSION,
                 "neighborhood": place.neighborhood,
                 "county_options": [(code, GEOGRAPHY_DATA["counties"][code]) for code in place.county_options],
                 "postal_status": place.postal_status,
                 "nicknames": NICKNAME_VERSION, "policy": DISCOVERY_POLICY, "research": research, "chrome_copilot": chrome_copilot,
+                "tavily_query": tavily_query,
                 "selected_profile_provider": selected,
                 "developer_choices": strategist.developer_choices(query, research) if isinstance(query, SmartSearch) else [],
                 "preview_bounds": {"hops": 3, "pivots_per_followup": 2, "requests": 40},
@@ -446,6 +451,14 @@ class Discovery:
     @staticmethod
     def _index_subject(query: SmartSearch):
         return query.person or query.given or query.surname or query.keyword or query.handle
+
+    @staticmethod
+    def _tavily_query(query: SmartSearch, place: Place):
+        subject = f"@{query.handle}" if query.handle else Discovery._index_subject(query)
+        area = query.locality.replace(",", " ") or " ".join(filter(None, (
+            query.city or place.name, query.state, query.zip_code,
+        )))
+        return tavily_terms(f"{subject} {area}") if subject and area else ""
 
     def _smart_jobs(self, run):
         query, place = run.query, run.place

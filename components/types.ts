@@ -55,6 +55,7 @@ export type DiscoveryPlan = {
   owner_token: string;
   owner_epoch: number;
   chrome_copilot: boolean;
+  tavily_query?: string;
   geography: string; recipients: { provider: string; fields: string }[];
   preview_bounds?: { hops: number; pivots_per_followup: number; requests: number };
   neighborhood?: string;

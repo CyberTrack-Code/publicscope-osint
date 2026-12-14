@@ -8,6 +8,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -1564,6 +1565,16 @@ def index_batch(page, rows, provider, locator, *, hop, limit, snippet_field="", 
 
 def index_terms(*values):
     return " ".join('"' + value.replace('"', "") + '"' for value in values if value)
+
+
+def tavily_terms(value):
+    terms = (value or "").strip(" ")
+    plain = terms.removeprefix("@")
+    if (not 3 <= len(terms) <= 180 or not any(char.isalpha() for char in plain)
+            or not all(char.isalnum() or unicodedata.category(char).startswith("M") or char in " .,_'’&-"
+                       for char in plain) or not allowed_value(terms)):
+        return ""
+    return " ".join(terms.split())
 
 
 async def live_news(client, subject, city, *, hop=1):
