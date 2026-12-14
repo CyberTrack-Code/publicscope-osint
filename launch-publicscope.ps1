@@ -6,11 +6,14 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = $PSScriptRoot
+$workstationUrl = 'http://127.0.0.1:4319/'
+$workstationPage = 'Public records search'
 $engineProcess = $null
 $uiProcess = $null
 $priorToken = [Environment]::GetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', 'Process')
 $priorTelemetry = [Environment]::GetEnvironmentVariable('NEXT_TELEMETRY_DISABLED', 'Process')
 $priorRuntime = [Environment]::GetEnvironmentVariable('PUBLICSCOPE_RUNTIME', 'Process')
+$priorTavilyKey = [Environment]::GetEnvironmentVariable('TAVILY_API_KEY', 'Process')
 $modelSettings = @('OPENAI_API_KEY', 'PUBLICSCOPE_OPENAI_MODEL', 'OPENROUTER_API_KEY')
 $priorModelSettings = @{}
 foreach ($setting in $modelSettings) {
@@ -23,14 +26,25 @@ function Invoke-Required {
     if ($LASTEXITCODE -ne 0) { throw "$Executable exited with code $LASTEXITCODE." }
 }
 
-function Assert-PortFree([int]$Port) {
+function Test-PortFree([int]$Port) {
     $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
     try {
         $probe.Start()
-    } catch {
-        throw "Loopback port $Port is already in use. Close its process and try again."
+        return $true
+    } catch [Net.Sockets.SocketException] {
+        return $false
     } finally {
         $probe.Stop()
+    }
+}
+
+function Test-PublicScope {
+    param([string]$Url, [hashtable]$RequestHeaders, [string]$Expected)
+    try {
+        $reply = Invoke-WebRequest -Uri $Url -Headers $RequestHeaders -UseBasicParsing -TimeoutSec 2 -MaximumRedirection 0
+        return $reply.StatusCode -eq 200 -and $reply.Content -match $Expected
+    } catch {
+        return $false
     }
 }
 
@@ -38,10 +52,7 @@ function Wait-PublicScope {
     param($Process, [string]$Url, [hashtable]$RequestHeaders = @{}, [string]$Expected = 'PublicScope')
     for ($attempt = 0; $attempt -lt 60; $attempt++) {
         if ($Process.HasExited) { throw "$Url exited early. See .runtime/*.log." }
-        try {
-            $reply = Invoke-WebRequest -Uri $Url -Headers $RequestHeaders -UseBasicParsing -TimeoutSec 2
-            if ($reply.StatusCode -eq 200 -and $reply.Content -match $Expected) { return }
-        } catch {}
+        if (Test-PublicScope $Url $RequestHeaders $Expected) { return }
         Start-Sleep -Milliseconds 400
     }
     throw "$Url did not become ready. See .runtime/*.log."
@@ -68,8 +79,20 @@ try {
     foreach ($setting in $modelSettings) {
         [Environment]::SetEnvironmentVariable($setting, $null, 'Process')
     }
-    Assert-PortFree 4319
-    Assert-PortFree 4320
+    # The worker reads Tavily from Windows Credential Manager.
+    [Environment]::SetEnvironmentVariable('TAVILY_API_KEY', $null, 'Process')
+    [Environment]::SetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', $null, 'Process')
+    if (!(Test-PortFree 4319)) {
+        if (!$Rebuild -and (Test-PublicScope $workstationUrl @{} $workstationPage)) {
+            if (!$NoBrowser) { Open-PublicScopeBrowser $workstationUrl }
+            Write-Host "PublicScope is already running at $workstationUrl"
+            return
+        }
+        throw 'Loopback port 4319 is already in use. Close its process and try again.'
+    }
+    if (!(Test-PortFree 4320)) { throw 'Loopback port 4320 is already in use. Close its process and try again.' }
+    if (!$NoBrowser) { Open-PublicScopeBrowser $workstationUrl }
+    Write-Host 'Starting PublicScope at http://127.0.0.1:4319/ ...'
     $node = (Get-Command node.exe).Source
     $npm = (Get-Command npm.cmd).Source
     $runtimeDir = Join-Path $root '.runtime'
@@ -128,14 +151,8 @@ try {
       -RedirectStandardOutput (Join-Path $runtimeDir 'workstation.stdout.log') `
       -RedirectStandardError (Join-Path $runtimeDir 'workstation.stderr.log')
     Wait-PublicScope $engineProcess 'http://127.0.0.1:4320/health' @{'X-PublicScope-Internal' = $env:PUBLICSCOPE_WORKER_TOKEN}
-    Wait-PublicScope $uiProcess 'http://127.0.0.1:4319/' @{} 'Public records search'
+    Wait-PublicScope $uiProcess $workstationUrl @{} $workstationPage
     Write-Host 'PublicScope is ready at http://127.0.0.1:4319/ . Press Ctrl+C to stop.'
-    if (!$NoBrowser) {
-        $workerToken = $env:PUBLICSCOPE_WORKER_TOKEN
-        [Environment]::SetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', $null, 'Process')
-        try { Open-PublicScopeBrowser 'http://127.0.0.1:4319/' }
-        finally { $env:PUBLICSCOPE_WORKER_TOKEN = $workerToken }
-    }
     while (!$engineProcess.HasExited -and !$uiProcess.HasExited) { Start-Sleep -Milliseconds 600 }
     throw 'A PublicScope process ended. See .runtime/*.log.'
 } finally {
@@ -145,6 +162,7 @@ try {
     [Environment]::SetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', $priorToken, 'Process')
     [Environment]::SetEnvironmentVariable('PUBLICSCOPE_RUNTIME', $priorRuntime, 'Process')
     [Environment]::SetEnvironmentVariable('NEXT_TELEMETRY_DISABLED', $priorTelemetry, 'Process')
+    [Environment]::SetEnvironmentVariable('TAVILY_API_KEY', $priorTavilyKey, 'Process')
     foreach ($setting in $modelSettings) {
         [Environment]::SetEnvironmentVariable($setting, $priorModelSettings[$setting], 'Process')
     }

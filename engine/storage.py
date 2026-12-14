@@ -545,12 +545,13 @@ class Storage:
 
     def reserve_licensed(self, provider, trial, now, verified, balance, trial_ceiling):
         day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        monthly_limit = 250 if provider == "tavily" else 50
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             future, daily, monthly, since, lifetime = db.execute("""SELECT max(at),count(CASE WHEN at>=? THEN 1 END),
                 count(CASE WHEN at>=? THEN 1 END),count(CASE WHEN at>=? THEN 1 END),count(CASE WHEN trial=1 THEN 1 END)
                 FROM licensed_dispatch WHERE provider=?""", (day.timestamp(), day.replace(day=1).timestamp(), verified.timestamp(), provider)).fetchone()
-            if ((future is not None and future > now.timestamp()) or daily >= 10 or monthly >= 50 or since >= balance
+            if ((future is not None and future > now.timestamp()) or daily >= 10 or monthly >= monthly_limit or since >= balance
                     or trial and lifetime >= trial_ceiling):
                 return False
             db.execute("INSERT INTO licensed_dispatch VALUES(?,?,?)", (provider, int(trial), now.timestamp()))

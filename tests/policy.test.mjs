@@ -167,12 +167,15 @@ test("query formatting and public hashtags preserve local input boundaries", () 
   assert.equal(city.searchParams.get("q"), "Taylor Example Boynton Beach");
 });
 
-test("Windows launcher resolves Chrome first and clears the worker secret before opening a browser", () => {
+test("Windows launcher clears secrets and opens Chrome before setup and readiness checks", () => {
   const script = readFileSync(new URL("../launch-publicscope.ps1", import.meta.url), "utf8");
   assert.match(script, /Get-Command -Name chrome\.exe, chrome -CommandType Application/);
   assert.match(script, /Google\\Chrome\\Application\\chrome\.exe/);
   assert.match(script, /Start-Process \$Url/);
-  assert.match(script, /SetEnvironmentVariable\('PUBLICSCOPE_WORKER_TOKEN', \$null, 'Process'\)[\s\S]*?Open-PublicScopeBrowser 'http:\/\/127\.0\.0\.1:4319\/'/);
+  assert.match(script, /\$workstationUrl = 'http:\/\/127\.0\.0\.1:4319\/'/);
+  assert.match(script, /SetEnvironmentVariable\('PUBLICSCOPE_WORKER_TOKEN', \$null, 'Process'\)[\s\S]*?Open-PublicScopeBrowser \$workstationUrl/);
+  assert.match(script, /SetEnvironmentVariable\('TAVILY_API_KEY', \$null, 'Process'\)[\s\S]*?Open-PublicScopeBrowser \$workstationUrl/);
+  assert.match(script, /Open-PublicScopeBrowser \$workstationUrl\s*\}\s*Write-Host 'Starting[\s\S]*?Invoke-Required \$npm[\s\S]*?Wait-PublicScope \$engineProcess/);
 });
 
 test("packet includes rubric, persona and body within byte and character bounds", () => {

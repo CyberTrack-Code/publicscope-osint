@@ -392,7 +392,7 @@ class RegistryClient:
         if provider == "tavily":
             return await self._fetch("https://api.tavily.com/search", permit=permit, reserve=reserve,
                                      headers={"Authorization": f"Bearer {key}"}, body={
-                                         "query": terms, "search_depth": "basic", "max_results": 5,
+                                         "query": terms, "search_depth": "basic", "auto_parameters": False, "max_results": 5,
                                          "include_answer": False, "include_images": False, "include_raw_content": False,
                                      })
         if provider == "serper":

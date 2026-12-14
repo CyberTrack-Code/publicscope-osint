@@ -174,7 +174,10 @@ def test_licensed_preview_budget_and_isolation(tmp_path):
             assert "authorization" not in request.headers
             return httpx.Response(200, text="User-agent: *\nAllow: /\n")
         assert request.headers["authorization"] == f"Bearer {request_key}"
-        assert json.loads(request.content)["query"] == CONTROL
+        assert json.loads(request.content) == {
+            "query": CONTROL, "search_depth": "basic", "auto_parameters": False, "max_results": 5,
+            "include_answer": False, "include_images": False, "include_raw_content": False,
+        }
         return httpx.Response(200, json={"results": [{"url": "https://example.org/receipt", "title": "transient-v10-title"}]})
 
     async def exercise():
@@ -220,5 +223,12 @@ def test_daily_monthly_and_trial_caps(tmp_path):
             assert store.reserve_licensed("brave", False, ts, now, 1000, 0)
         assert not store.reserve_licensed("brave", False, ts, now, 1000, 0)
     assert not store.reserve_licensed("brave", False, ts + timedelta(days=1), now, 1000, 0)
+    for day in range(25):
+        for i in range(10):
+            ts = now + timedelta(days=day, seconds=i)
+            assert store.reserve_licensed("tavily", False, ts, now, 1000, 0)
+        assert not store.reserve_licensed("tavily", False, ts, now, 1000, 0)
+    assert not store.reserve_licensed("tavily", False, ts + timedelta(days=1), now, 1000, 0)
+    assert store.reserve_licensed("tavily", False, datetime(2027, 1, 1, tzinfo=timezone.utc), now, 1000, 0)
     assert store.reserve_licensed("serper", True, now, now, 1000, 1)
     assert not store.reserve_licensed("serper", True, now + timedelta(days=35), now, 1000, 1)
