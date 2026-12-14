@@ -116,7 +116,8 @@ def test_visible_chrome_uses_disposable_profile_and_scrubs_worker_secrets(tmp_pa
     assert calls[1]["headless"] is True
 
 
-def test_standard_live_search_skips_the_browser(tmp_path, monkeypatch):
+@pytest.mark.parametrize("preview_chrome", [False, True])
+def test_live_search_skips_the_browser_without_start_opt_in(tmp_path, monkeypatch, preview_chrome):
     def unexpected_browser(*_):
         pytest.fail("A standard search attempted to open Chrome.")
 
@@ -127,12 +128,14 @@ def test_standard_live_search_skips_the_browser(tmp_path, monkeypatch):
     discovery = Discovery(MockClient(), store, Path(__file__).parent / "fixtures/discovery.json", chrome_factory=unexpected_browser)
     monkeypatch.setattr(discovery, "_research_jobs", lambda _: [Job("npi", evidence)])
     assert not SmartSearch(full_name="Alex Example", city="Boynton Beach", mode="live").chrome_copilot
-    query, place, plan = deterministic_plan(ResearchRequest(query="Alex Example In Boynton Beach", mode="live"))
-    assert target_for(query, place) and not query.chrome_copilot
+    spec = {"chrome_copilot": True} if preview_chrome else {}
+    query, place, plan = deterministic_plan(ResearchRequest(query="Alex Example In Boynton Beach", mode="live", **spec))
+    assert target_for(query, place) and query.chrome_copilot == preview_chrome
 
     async def verify():
         prepared = discovery.prepare(query, place=place, research=plan)
-        assert all("WUSF" not in row["provider"] for row in prepared["recipients"])
+        assert prepared["chrome_copilot"] == preview_chrome
+        assert any("WUSF" in row["provider"] for row in prepared["recipients"]) == preview_chrome
         events = []
         result = await discovery.run(prepared["id"], emit=lambda event, _: events.append(event))
         assert any(item.provider == "CMS NPI Registry" for item in result.coverage)
@@ -165,7 +168,7 @@ def test_live_run_completes_while_chrome_waits_then_pins_the_public_article(tmp_
     async def verify():
         prepared = discovery.prepare(query, place=place, research=plan)
         assert any(row["provider"] == "WUSF · visible Chrome" for row in prepared["recipients"])
-        report = await discovery.run(prepared["id"], emit=lambda event, data: trace.append((event, data)))
+        report = await discovery.run(prepared["id"], emit=lambda event, data: trace.append((event, data)), chrome_copilot=True)
         session = discovery.chrome
         assert any(event == "chrome_needs_human" and data["detail"] == NEEDS_HUMAN for event, data in trace)
         assert any(item.provider == "CMS NPI Registry" for item in report.coverage)

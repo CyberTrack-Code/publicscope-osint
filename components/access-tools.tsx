@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { IndexLead } from "./types";
 import { WebIndexLeads } from "./web-index-leads";
 import { announceCaptureChange, captureCapability } from "./social-command";
@@ -239,9 +239,92 @@ const DASHBOARDS = {
   serper: ["Serper", "https://serper.dev/"]
 } as const;
 type Provider = keyof typeof DASHBOARDS;
-type SearchReceipt = { status: string; detail?: string; query?: string; preview_token?: string; expires_at?: string; leads?: IndexLead[] };
+type SearchReceipt = { status: string; detail?: string; query?: string; control?: boolean; preview_token?: string;
+  expires_at?: string; leads?: IndexLead[] };
 
-export function LicensedSearchSetup() {
+export function useTavilySearch() {
+  const [ready, setReady] = useState(false);
+  const [selected, setSelected] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [receipt, setReceipt] = useState<SearchReceipt>();
+  const request = useRef<AbortController>(undefined);
+
+  const clear = useCallback(() => {
+    request.current?.abort();
+    setReceipt(undefined);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let expiryTimer: number | undefined;
+    void post<SearchReceipt>("licensed-provider", { provider: "tavily", operation: "status" }, controller.signal)
+      .then(status => {
+        if (controller.signal.aborted) return;
+        setReady(status.status === "ready");
+        if (status.status === "ready" && status.expires_at) {
+          expiryTimer = window.setTimeout(() => setReady(false), Math.max(0, Date.parse(status.expires_at) - Date.now()));
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setReady(false); });
+    return () => { controller.abort(); window.clearTimeout(expiryTimer); };
+  }, [revision]);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", clear);
+    return () => {
+      window.removeEventListener("pagehide", clear);
+      request.current?.abort();
+    };
+  }, [clear]);
+
+  useEffect(() => {
+    if (!receipt?.expires_at) return;
+    const timer = window.setTimeout(clear, Math.max(0, Date.parse(receipt.expires_at) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [receipt, clear]);
+
+  function refresh() {
+    clear();
+    setRevision(value => value + 1);
+  }
+
+  function select(enabled: boolean) {
+    if (!enabled) clear();
+    setSelected(enabled);
+  }
+
+  async function search(query: string) {
+    clear();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    const owner_token = token();
+    const scope = { provider: "tavily", query, owner_token };
+    setReceipt({ status: "searching", detail: "Searching Tavily for public-records links…" });
+    try {
+      const preview = await post<SearchReceipt>("licensed-provider", { ...scope, operation: "preview" }, signal);
+      if (signal.aborted) return;
+      if (preview.control !== false || preview.query !== query || !preview.preview_token || preview.status !== "preview") {
+        if (preview.control || preview.status === "policy disabled") setReady(false);
+        setReceipt({ status: "skipped", detail: preview.detail || "Review the Tavily authorization in Connect provider." });
+        return;
+      }
+      const result = await post<SearchReceipt>("licensed-provider", {
+        ...scope, operation: "search", consent: true, preview_token: preview.preview_token,
+      }, signal);
+      if (!signal.aborted) {
+        if (result.status === "policy disabled") setReady(false);
+        setReceipt(result);
+      }
+    } catch {
+      if (!signal.aborted) setReceipt({ status: "unavailable", detail: "Tavily could not complete this web search." });
+    }
+  }
+
+  return { ready, enabled: ready && selected, receipt, clear, refresh, select, search };
+}
+
+export function LicensedSearchSetup({ onTavilyChange }: { onTavilyChange: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const owner = useRef("");
   const request = useRef<AbortController>(undefined);
@@ -267,6 +350,7 @@ export function LicensedSearchSetup() {
     try {
       const result = await post<SearchReceipt>("licensed-provider", { provider, operation, ...data }, running.signal);
       if (running.signal.aborted) return;
+      if (provider === "tavily" && operation !== "preview") onTavilyChange();
       setReceipt(result);
       if (result.expires_at) timer.current = setTimeout(() => setReceipt(undefined), Math.max(0, Date.parse(result.expires_at) - Date.now()));
     } catch (error) { if (!running.signal.aborted) setReceipt({ status: "refused", detail: (error as Error).message }); }

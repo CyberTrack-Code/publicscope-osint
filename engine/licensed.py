@@ -172,7 +172,7 @@ class LicensedSearch:
         if not approval.balance_verified_at <= now < approval.valid_until():
             return {"status": "policy disabled", "detail": "The rights or verified free balance have expired."}
         if spec.operation == "status":
-            return {"status": "ready" if config["tested"] else "needs test"}
+            return {"status": "ready" if config["tested"] else "needs test", "expires_at": approval.valid_until().isoformat()}
         if spec.operation == "search" and spec.preview_token in self.consumed:
             raise ValueError("Preview the provider and exact terms again before sending.")
         control = not config["tested"]

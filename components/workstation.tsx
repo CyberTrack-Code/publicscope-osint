@@ -10,7 +10,7 @@ import { formatQueryField } from "./query-format.mjs";
 import { readSearchStream } from "./search-stream.mjs";
 import { LocalEvidence } from "./local-evidence";
 import { WebIndexLeads } from "./web-index-leads";
-import { LicensedSearchSetup, SnapshotWorkspace } from "./access-tools";
+import { LicensedSearchSetup, SnapshotWorkspace, useTavilySearch } from "./access-tools";
 import { OperatorSocialEvidence, QuickPin, SocialMatrix } from "./social-command";
 import { CaseShelf, CopyText, citeFact, deskAction } from "./workstation-tools";
 import type { AnalystMode, AnalystPivot, Candidate, ChromeEvidence, ChromeStatus, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
@@ -335,6 +335,8 @@ function narrows(candidate: Candidate, choice: SteeringChoice) {
 
 export default function Workstation() {
   const [mode, setMode] = useState<Mode>("live");
+  const tavily = useTavilySearch();
+  const tavilyRun = useRef("");
   const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
   const [openAI, setOpenAI] = useState({ configured: false, model: "gpt-6.1-terra" });
   const [given, setGiven] = useState("");
@@ -508,7 +510,10 @@ export default function Workstation() {
     command.focus();
   }
 
-  async function runDiscovery(prepared: Pick<DiscoveryPlan, "id"> & Partial<Pick<DiscoveryPlan, "owner_token" | "owner_epoch">>) {
+  async function runDiscovery(prepared: Pick<DiscoveryPlan, "id"> & Partial<Pick<DiscoveryPlan, "owner_token" | "owner_epoch">>,
+    { chromeCopilot = false, tavilyQuery = "" } = {}) {
+    tavily.clear();
+    tavilyRun.current = tavilyQuery ? prepared.id : "";
     resettingRun.current = "";
     setActive(prepared.id);
     runOwner.current = prepared.owner_token;
@@ -556,7 +561,7 @@ export default function Workstation() {
         else if (event === "error") { terminal = true; throw new Error((data as { detail: string }).detail); }
       }
       for (let attempt = 0; attempt < 3; attempt++) {
-        const body = { run_id: prepared.id, cursor, owner_epoch: prepared.owner_epoch };
+        const body = { run_id: prepared.id, cursor, owner_epoch: prepared.owner_epoch, chrome_copilot: chromeCopilot };
         const response = await post("search-stream", body, undefined, prepared.owner_token);
         if (resettingRun.current === prepared.id) break;
         if (response.status === 204) {
@@ -567,6 +572,10 @@ export default function Workstation() {
           break;
         }
         if (!response.ok) throw new Error(await requestError(response));
+        if (tavilyRun.current === prepared.id) {
+          tavilyRun.current = "";
+          void tavily.search(tavilyQuery);
+        }
         try {
           await readSearchStream(response, onEvent);
           break;
@@ -592,6 +601,8 @@ export default function Workstation() {
   async function stopDiscovery() {
     setAccessEpoch(epoch => epoch + 1);
     if (!active || !runOwner.current) return;
+    tavilyRun.current = "";
+    tavily.clear();
     setStopping(true);
     try {
       const response = await post("discovery-stop", { run_id: active, owner_epoch: runOwnerEpoch.current }, undefined, runOwner.current);
@@ -604,6 +615,8 @@ export default function Workstation() {
 
   async function offerTransfer() {
     if (!active || !runOwner.current) return;
+    tavilyRun.current = "";
+    tavily.clear();
     const response = await post("discovery-transfer", { run_id: active, owner_epoch: runOwnerEpoch.current }, undefined, runOwner.current);
     if (response.ok) setTransferCode((await response.json() as { code: string }).code);
     else setError(await requestError(response));
@@ -640,6 +653,8 @@ export default function Workstation() {
   async function resetDiscovery() {
     const owner = runOwner.current;
     if (!active || !owner || !window.confirm("Discard this search and its local copies?")) return;
+    tavilyRun.current = "";
+    tavily.clear();
     const body = { run_id: active, owner_epoch: runOwnerEpoch.current };
     setStopping(true);
     try {
@@ -683,6 +698,7 @@ export default function Workstation() {
   }
 
   async function purge() {
+    tavily.clear();
     setPurgePending(true);
     setPurgeMessage("");
     try {
@@ -703,6 +719,7 @@ export default function Workstation() {
   async function submit(criteria: Record<string, string>, deselected: string[] = [],
     { forceResearch = false, chromeCopilot = false } = {}) {
     if (running.current || purgePending) return;
+    tavily.clear();
     criteria = Object.fromEntries(Object.entries(criteria).map(([field, value]) => [field, formatQueryField(field, value)]));
     setCaptureOwner("");
     setChromeControl(undefined);
@@ -805,6 +822,9 @@ export default function Workstation() {
   }
 
   const shortcuts = indexShortcuts(context.full_name || context.handle || context.keyword || "", context.city, context.county);
+  const tavilyQuery = plan && tavily.enabled && !plan.research?.live_blocked
+    ? `${plan.county_fips && plan.county ? `${plan.county} County` : plan.state === "FL" ? "Florida" : plan.state || "United States"} public records`
+    : "";
   const steering = result?.steering || progress?.steering;
   const visibleCandidates = result?.candidates.filter(candidate => narrowing.every(choice => narrows(candidate, choice))) || [];
   const pinnedBrowserPages = [...new Map([...(result?.chrome_evidence || []), ...chromePins].map(pin => [pin.id, pin])).values()];
@@ -952,6 +972,11 @@ export default function Workstation() {
           {mode === "live" && <div className="social-investigation">
             <p className="live-note">Live mode sends search terms to the approved registries in the preview.</p>
             <label className="live-note social-attestation">
+              <input type="checkbox" checked={tavily.enabled} disabled={!tavily.ready}
+                onChange={event => { event.stopPropagation(); tavily.select(event.target.checked); }} />
+              Include live web leads from Tavily
+            </label>
+            <label className="live-note social-attestation">
               <input type="checkbox" name="confirm_public_research" required />
               I confirm a lawful purpose and an adult subject for this live search.
             </label>
@@ -1000,18 +1025,27 @@ export default function Workstation() {
           plan.county ? plan.county + " County" + (plan.county_fips ? " (" + plan.county_fips + ")" : "") : "",
           plan.state, plan.zip_code].filter(Boolean).join(" · ")}</p>
         <ul>{plan.recipients.map(item => <li key={item.provider}><strong>{item.provider}</strong> · {item.fields}</li>)}</ul>
+        {tavilyQuery && <p><strong>Tavily receives</strong> <code>{tavilyQuery}</code></p>}
         {plan.preview_bounds && <p>Up to {plan.preview_bounds.hops} hops and {plan.preview_bounds.requests} requests.
           Follow-up hops can use up to {plan.preview_bounds.pivots_per_followup} cited pivots each.</p>}
         <div className="discovery-actions">
           <button type="button" className="button subtle" onClick={() => setPlan(undefined)}>Back to search</button>
           <button type="button" className="button primary" disabled={plan.research?.live_blocked}
-            onClick={() => { if (!running.current) { running.current = true; void runDiscovery(plan); } }}>Start live discovery</button>
+            onClick={() => {
+              if (running.current) return;
+              running.current = true;
+              void runDiscovery(plan, { chromeCopilot: plan.chrome_copilot, tavilyQuery });
+            }}>Start live discovery</button>
         </div>
       </section>}
 
       <section className="results" aria-labelledby="results-title">
         <SnapshotWorkspace />
-        <LicensedSearchSetup key={accessEpoch} />
+        <LicensedSearchSetup key={accessEpoch} onTavilyChange={tavily.refresh} />
+        {tavily.receipt && <section className="surface discovery-panel" aria-label="Tavily live web leads">
+          {tavily.receipt.detail && <p role="status">{tavily.receipt.detail}</p>}
+          <WebIndexLeads leads={tavily.receipt.leads || []} expanded />
+        </section>}
         <nav className="command-actions" aria-label="Investigation views">
           <button type="button" className="button secondary" aria-pressed={view === "records"} onClick={() => setView("records")}>Evidence Board</button>
           <button type="button" className="button secondary" aria-pressed={view === "social"} onClick={() => setView("social")}>Social Matrix</button>

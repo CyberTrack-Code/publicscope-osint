@@ -273,15 +273,16 @@ class Discovery:
                        and (place.fips or key != "parcel")}
         recipients = [{"provider": DISCOVERY_SOURCES[key][0], "fields": value}
                       for key, value in permissions.items()] if query.mode == "live" else []
-        if (query.mode == "live" and self.chrome_factory and isinstance(query, SmartSearch) and query.chrome_copilot
-                and target_for(query, place)):
+        chrome_copilot = bool(query.mode == "live" and self.chrome_factory and isinstance(query, SmartSearch)
+                              and query.chrome_copilot and target_for(query, place))
+        if chrome_copilot:
             recipients.append({"provider": "WUSF · visible Chrome", "fields": "Entered subject, city and ZIP in its native public search"})
         return {"id": run.id, "variants": query.variants(), "city": place.name, "county": place.county, "state": place.state,
                 "county_fips": place.fips, "zip_code": place.zip_code, "geography": GEOGRAPHY_VERSION,
                 "neighborhood": place.neighborhood,
                 "county_options": [(code, GEOGRAPHY_DATA["counties"][code]) for code in place.county_options],
                 "postal_status": place.postal_status,
-                "nicknames": NICKNAME_VERSION, "policy": DISCOVERY_POLICY, "research": research,
+                "nicknames": NICKNAME_VERSION, "policy": DISCOVERY_POLICY, "research": research, "chrome_copilot": chrome_copilot,
                 "selected_profile_provider": selected,
                 "developer_choices": strategist.developer_choices(query, research) if isinstance(query, SmartSearch) else [],
                 "preview_bounds": {"hops": 3, "pivots_per_followup": 2, "requests": 40},
@@ -888,7 +889,8 @@ class Discovery:
         branches = [row for _, row in eligible[:5] if row.record.key not in blocked]
         return candidates, branches, blocked
 
-    async def run(self, run_id, *, fixture_case=None, seconds=35, emit=None, analyze=None, terminal=None) -> SearchResult:
+    async def run(self, run_id, *, fixture_case=None, seconds=35, emit=None, analyze=None, terminal=None,
+                  chrome_copilot=False) -> SearchResult:
         if self.active:
             raise RunBusy()
         run = self.plans.pop(run_id, None)
@@ -907,7 +909,7 @@ class Discovery:
             smart = isinstance(run.query, SmartSearch)
             if emit and self.chrome:
                 await self.close_chrome()
-            if (emit and smart and not offline and self.chrome_factory and run.query.chrome_copilot
+            if (chrome_copilot and emit and smart and not offline and self.chrome_factory and run.query.chrome_copilot
                     and target_for(run.query, run.place)):
                 self.chrome = self.chrome_factory(self.client, run.id, run.query, run.place, emit)
             fixture = {}

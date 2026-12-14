@@ -365,6 +365,68 @@ test("Terra Co-Pilot narrows an active search and Connect the Dots cites records
   await expect(summary.getByRole("link", { name: /Sailboat Repair/ })).toHaveAttribute("href", video);
 });
 
+test("ready Tavily defaults on and returns public-topic leads independently of registry results", async ({ page }) => {
+  const query = "Palm Beach County public records";
+  const previewToken = "fixture-preview";
+  let previews = 0;
+  let calls = 0;
+  let releaseTavily = () => {};
+  const waiting = new Promise<void>(resolve => { releaseTavily = resolve; });
+  await page.route("**/api/licensed-provider", async route => {
+    const body = route.request().postDataJSON();
+    expect(body.provider).toBe("tavily");
+    if (body.operation === "status") {
+      await route.fulfill({ json: { status: "ready" } });
+      return;
+    }
+    expect(body.query).toBe(query);
+    expect(body.owner_token).toMatch(/^[a-f0-9]{64}$/);
+    if (body.operation === "preview") {
+      previews++;
+      await route.fulfill({ json: { status: "preview", query, control: false, preview_token: previewToken } });
+      return;
+    }
+    expect(body).toMatchObject({ operation: "search", consent: true, preview_token: previewToken });
+    calls++;
+    await waiting;
+    await route.fulfill({ json: { status: "ok", expires_at: new Date(Date.now() + 15 * 60_000).toISOString(), leads: [{
+      title: "Public records directory", url: "https://example.org/public-records",
+      source: { provider: "Tavily", url: "https://api.tavily.com/search", retrieved_at: new Date().toISOString() },
+    }] } });
+  });
+  try {
+    await page.goto("/");
+    const webToggle = page.getByRole("checkbox", { name: "Include live web leads from Tavily" });
+    await expect(webToggle).toBeChecked();
+    await page.getByRole("textbox", { name: "Ask or Search Anything" }).fill("browser fixture in boynton beach");
+    await page.getByRole("checkbox", { name: /confirm a lawful purpose/ }).check();
+    await page.getByRole("button", { name: "Preview live search" }).click();
+    const preview = page.getByRole("region", { name: "Live query preview" });
+    await expect(preview.getByText(query, { exact: true })).toBeVisible();
+    await expect(preview.getByText(/WUSF · visible Chrome/)).toHaveCount(0);
+    expect(previews).toBe(0);
+    await preview.getByRole("button", { name: "Start live discovery" }).click();
+    await expect.poll(() => calls).toBe(1);
+    await expect(page.locator("article.candidate").first()).toBeVisible();
+    const tavily = page.getByRole("region", { name: "Tavily live web leads" });
+    await expect(tavily.getByText(/Searching Tavily/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Live Chrome Co-Pilot" })).toHaveCount(0);
+    releaseTavily();
+    await expect(tavily.getByRole("link", { name: "Public records directory" })).toBeVisible();
+    await webToggle.uncheck();
+    await expect(tavily).toHaveCount(0);
+    await page.getByRole("button", { name: "Preview live search" }).click();
+    await expect(preview).toBeVisible();
+    await expect(preview.getByText(query, { exact: true })).toHaveCount(0);
+    await preview.getByRole("button", { name: "Start live discovery" }).click();
+    await expect(page.locator("article.candidate").first()).toBeVisible();
+    expect(previews).toBe(1);
+    expect(calls).toBe(1);
+  } finally {
+    releaseTavily();
+  }
+});
+
 test("live Chrome pauses without blocking sources and pins public context beside interactive parcel evidence", async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/");

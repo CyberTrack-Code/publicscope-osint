@@ -16,7 +16,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from .ai_ranker import analyze
 from .ai_strategist import plan_research
@@ -81,6 +81,7 @@ class OwnerRequest(DiscoveryRequest):
 
 class StreamRequest(OwnerRequest):
     cursor: int = Field(default=0, ge=0, le=10_000, strict=True)
+    chrome_copilot: StrictBool = False
 
 
 class ChromeRequest(OwnerRequest):
@@ -467,7 +468,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         plan = app.state.discovery.plans.get(spec.run_id)
         async def execute():
             try:
-                await app.state.discovery.run(spec.run_id, emit=channel.publish, analyze=analyze,
+                await app.state.discovery.run(spec.run_id, emit=channel.publish, analyze=analyze, chrome_copilot=spec.chrome_copilot,
                     terminal=lambda epoch: (channel.sequence + 1, channel.digest, epoch, channel.owner_epoch))
                 channel.publish("result", None)
             except PlanMissing:
