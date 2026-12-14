@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { IndexLead } from "./types";
 import { WebIndexLeads } from "./web-index-leads";
-import { captureCapability } from "./social-command";
+import { announceCaptureChange, captureCapability } from "./social-command";
 
 async function read<T>(response: Response): Promise<T> {
   const data = await response.json();
@@ -149,7 +149,8 @@ export function SnapshotWorkspace() {
 
 const CAPTURE_FIELDS = ["Case status", "Court division", "Entity name", "Filing status",
   "Registered agent", "Officer as listed", "Parcel classification", "Municipality", "Assessment year",
-  "Grantor as listed", "Grantee as listed", "Trustee as listed"];
+  "Grantor as listed", "Grantee as listed", "Trustee as listed", "Public video title", "Public video description",
+  "Published hashtag", "Published topic"];
 type Draft = { url: string; record_id: string; field: string; value: string; publisher_date: string;
   observed_public: boolean; deed_parcel: string; signed_date: string };
 type Pin = Omit<Draft, "observed_public"> & { id: string; publisher: string; observed_at: string };
@@ -187,6 +188,7 @@ export function AssistedCapture({ entityId, ownerToken }: { entityId: string; ow
     setBusy(true);
     try {
       setPins(await capture<Pin[]>(operation, payload));
+      announceCaptureChange(entityId);
       setPreview(undefined);
       setState(operation === "pin" ? "Operator attestation pinned." : "Capture revoked.");
     } catch (error) { setState((error as Error).message); } finally { setBusy(false); }

@@ -4,7 +4,8 @@ import test from "node:test";
 import { declaredGates, lastAuthorizedRound, lifetimeCap, packet, qualificationOf, releaseRoundPlan, roundPlan,
   scoreOf, v6Council, v6Packet, v6QualificationOf, v6RoundPlan, v122Council, v122Request, v122Round,
   v12ImplementationVerdict } from "../scripts/council-policy.mjs";
-import { discoveryVectors, handleVariants, hubTargets, indexShortcuts, socialLinks, socialPlatforms } from "../components/social-links.mjs";
+import { discoveryVectors, handleVariants, hubTargets, indexShortcuts, publicTags, socialLinks, socialPlatforms } from "../components/social-links.mjs";
+import { formatQueryField, titleCaseQuery } from "../components/query-format.mjs";
 import { readSearchStream } from "../components/search-stream.mjs";
 
 test("V12.2 council has exactly four new slots and uses the catalog-supported Neon effort", () => {
@@ -95,34 +96,35 @@ test("the V6 implementation council consumes only its four exact rounds", () => 
   assert.deepEqual(v6QualificationOf("Mandatory blockers: none\nScore: 10.0 / 10"), { score: "10.0", blockers: [] });
 });
 
-test("public-index shortcuts are manually opened with fixed sites and quoted preview terms", () => {
+test("public-index shortcuts use native publisher destinations and an optional exact phrase", () => {
   const links = indexShortcuts('Taylor O\'River" site:unsafe.invalid', "Boca Raton");
-  assert.equal(links.length, 12);
-  assert.deepEqual(links.map(link => link.label), ["Local news", "South Florida local news", "Sunbiz business search",
-    "County clerk directory", "County recorded documents", "LinkedIn", "Instagram", "X",
-    "Facebook", "YouTube", "TikTok", "Reddit"]);
+  assert.deepEqual(links.slice(0, 8).map(link => link.label), ["Google Search", "Exact phrase", "WUSF", "WLRN", "Sun Sentinel",
+    "Palm Beach Post", "Miami Herald", "Tampa Bay Times"]);
   for (const link of links) {
     const url = new URL(link.url);
-    assert.equal(url.origin, "https://duckduckgo.com");
-    assert.equal(link.terms, url.searchParams.get("q"));
-    assert.match(link.terms, /^"[^":]+" "Boca Raton" site:[a-z.]+$/);
+    assert.equal(link.terms.includes('"'), link.label === "Exact phrase");
+    assert.ok(!link.terms.includes("unsafe.invalid"));
+    assert.ok(![...url.searchParams.values()].some(value => /\bsite:/i.test(value)));
   }
-  assert.match(indexShortcuts("@example", "")[0].terms, /^"@example" site:/);
+  assert.equal(links[0].terms, "Taylor O'River Boca Raton");
+  assert.equal(new URL(links[0].url).origin, "https://www.google.com");
+  assert.equal(new URL(links[2].url).origin, "https://www.wusf.org");
+  assert.equal(indexShortcuts("@example", "")[0].terms, "@example");
 });
 
 test("Palm Beach command launchers keep clerk and social searches operator-opened", () => {
   const links = indexShortcuts("Alex", "Boynton Beach", "Palm Beach");
-  assert.equal(links.find(link => link.label === "County recorded documents").terms,
-    '"Alex" "Boynton Beach" site:mypalmbeachclerk.com');
+  assert.equal(new URL(links.find(link => link.label === "County recorded documents").url).origin, "https://www.mypalmbeachclerk.com");
   assert.equal(links.find(link => link.label === "Sunbiz business search").terms,
-    '"Alex" "Boynton Beach" site:search.sunbiz.org');
+    "Alex");
   assert.equal(links.find(link => link.label === "Instagram").terms,
-    '"Alex" "Boynton Beach" site:instagram.com');
-  assert.equal(indexShortcuts("", "Boynton Beach", "Palm Beach")[0].terms, '"Boynton Beach" site:wusf.org');
+    "Alex Boynton Beach");
+  assert.equal(new URL(links.find(link => link.label === "Palm Beach Property Appraiser").url).origin, "https://pbcpao.gov");
+  assert.equal(indexShortcuts("", "Boynton Beach", "Palm Beach")[0].terms, "Boynton Beach");
 });
 
 test("official social matrix URLs preserve the search and reject path injection", () => {
-  const rows = socialLinks("@exact.handle", "Taylor O'River", "Boca Raton", "FL");
+  const rows = socialLinks("@exact.handle", "Taylor O'River", "Boca Raton", "FL", "Maker Videos");
   assert.equal(rows.length, 7);
   assert.equal(rows[0].profile, "https://www.instagram.com/exact.handle");
   assert.equal(rows[1].profile, "https://www.tiktok.com/@exact.handle");
@@ -133,9 +135,44 @@ test("official social matrix URLs preserve the search and reject path injection"
   assert.equal(rows[6].profile, "https://www.reddit.com/user/exact.handle");
   for (const entry of rows) {
     assert.ok([...new URL(entry.byHandle).searchParams.values()].includes("@exact.handle"));
-    assert.ok([...new URL(entry.byName).searchParams.values()].includes("Taylor O'River Boca Raton FL"));
+    assert.ok([...new URL(entry.byName).searchParams.values()].includes(entry.platform === "TikTok" ?
+      "Taylor O'River" : "Taylor O'River Boca Raton"));
   }
+  assert.equal(new URL(rows[1].byName).pathname, "/search/user");
+  assert.equal(new URL(rows[2].byName).searchParams.get("f"), "user");
+  assert.equal(new URL(rows[3].byName).pathname, "/search/results/people/");
+  assert.equal(new URL(rows[4].byName).pathname, "/search/people/");
+  assert.equal(new URL(rows[5].byName).searchParams.get("sp"), "EgIQAg==");
+  assert.equal(new URL(rows[5].topic).searchParams.get("search_query"), "Taylor O'River Boca Raton Maker Videos");
+  assert.equal(new URL(rows[6].byName).searchParams.get("type"), "user");
+  assert.equal(new URL(rows[6].topic).searchParams.get("type"), "link");
   assert.ok(socialLinks("../elsewhere", "", "", "").every(row => !(row.profile || row.byHandle || row.byName)));
+});
+
+test("query formatting and public hashtags preserve local input boundaries", () => {
+  assert.equal(titleCaseQuery("alex in boynton beach FL llc inc DBPR zip @Mixed.Handle"),
+    "Alex In Boynton Beach FL LLC INC DBPR ZIP @mixed.handle");
+  assert.equal(formatQueryField("full_name", "élise o'neil-smith"), "Élise O'Neil-Smith");
+  assert.equal(formatQueryField("zip_code", "33435"), "33435");
+  const items = publicTags("Boynton Beach", "@Mixed.Handle", "#Maker Videos");
+  assert.deepEqual(items.map(item => item.tag), ["boyntonbeach", "mixedhandle", "makervideos"]);
+  assert.deepEqual(items[0].links.map(([name]) => name), ["TikTok", "Instagram", "YouTube", "X", "Threads", "Bluesky"]);
+  assert.equal(items[0].links[4][1], "https://www.threads.net/search?q=%23boyntonbeach");
+  assert.equal(items[0].links[5][1], "https://bsky.app/search?q=%23boyntonbeach");
+  assert.deepEqual(publicTags("", "", "123 Fable Street"), []);
+  const matrix = discoveryVectors({ name: "Taylor Example", city: "Boynton Beach" }, "X");
+  const city = new URL(matrix.vectors.find(row => row.label === "City").url);
+  assert.equal(city.origin, "https://x.com");
+  assert.equal(city.searchParams.get("f"), "user");
+  assert.equal(city.searchParams.get("q"), "Taylor Example Boynton Beach");
+});
+
+test("Windows launcher resolves Chrome first and clears the worker secret before opening a browser", () => {
+  const script = readFileSync(new URL("../launch-publicscope.ps1", import.meta.url), "utf8");
+  assert.match(script, /Get-Command -Name chrome\.exe, chrome -CommandType Application/);
+  assert.match(script, /Google\\Chrome\\Application\\chrome\.exe/);
+  assert.match(script, /Start-Process \$Url/);
+  assert.match(script, /SetEnvironmentVariable\('PUBLICSCOPE_WORKER_TOKEN', \$null, 'Process'\)[\s\S]*?Open-PublicScopeBrowser 'http:\/\/127\.0\.0\.1:4319\/'/);
 });
 
 test("packet includes rubric, persona and body within byte and character bounds", () => {
@@ -188,6 +225,11 @@ test("text palettes clear 7:1 against glass, accents and solid surfaces", () => 
   const token = name => css.match(new RegExp(`--${name}:\\s*(#[a-f\\d]{6})`, "i"))?.[1];
   assert.match(css, /--glass:\s*rgba\(255,255,255,0\.82\)/);
   assert.match(css, /prefers-reduced-transparency: reduce/);
+  for (const color of ["#cbeafe", "#bae6fd", "#7dd3fc"]) {
+    assert.ok(css.includes(color));
+    assert.ok(contrast(rgb(token("ink")), rgb(color)) >= 7);
+    assert.ok(contrast(rgb(token("muted")), rgb(color)) >= 7);
+  }
   const glassBases = ["#ffffff", "#38bdf8", "#0284c7", token("ink"), "#c4e6ff", "#000000"];
   assert.equal(token("sky"), glassBases[1]);
   assert.equal(token("accent"), glassBases[2]);

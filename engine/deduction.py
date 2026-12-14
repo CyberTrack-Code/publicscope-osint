@@ -7,12 +7,15 @@ import re
 from collections import defaultdict
 from datetime import date, datetime
 from itertools import combinations
+from urllib.parse import urlencode
 
 from .ai_ranker import permitted, pivots
-from .geography import CLERK_DIRECTORY, CLERK_PORTALS, DATA, county_matches
-from .models import (DeductiveCase, DeductiveStep, DeductiveThread, EvidencePin, InvestigativeMove,
-                     SmartSearch, TimelineEvent, folded)
-from .resolve import corporate_key, discovery_tokens, identity_conflicts, identity_pair, property_owner_kind
+from .geography import CLERK_DIRECTORY, CLERK_PORTALS, DATA, county_matches, place_key
+from .models import (DISCOVERY_POLICY, ContextRecord, DeductiveCase, DeductiveStep, DeductiveThread, EvidencePin, Fact, InvestigativeMove,
+                     ParcelContext, ParcelPoint, Provenance, SmartSearch, Source, TimelineEvent, folded)
+from .postal_address import street_parts
+from .record_policy import allowed_value, public_record
+from .resolve import corporate_key, discovery_facts, discovery_tokens, identity_conflicts, identity_pair, property_owner_kind
 
 MAX_RECORDS_PER_CARD = 12
 MAX_COMPARISONS = 48
@@ -28,6 +31,127 @@ DATED_ADDRESS_FIELDS = {"Parcel situs", "Mailing address", "Owner mailing addres
                         "Practice location as listed", "Reported residential address", "Source-reported current residence"}
 ID_LABELS = {"DBPR license number", "SEC reporting owner CIK", "National Provider Identifier", "ORCID iD"}
 INSTRUMENT_LABELS = {"Accession number", "Shared instrument", "Latest deed instrument", "Earlier deed instrument"}
+ENTITY_OWNER = re.compile(r"\b(?:TRUST|REVOCABLE|ESTATE|L\.?L\.?C|INC|HOLDINGS)\b", re.I)
+SUNBIZ_SEARCH = "https://search.sunbiz.org/Inquiry/CorporationSearch/"
+
+
+def parcel_signal(record):
+    """Compare published fields in RAM. Missing homestead or mailing data remains unknown."""
+    situs = street_parts(record.address)
+    mailing = next((str(field.value) for field in record.fields if field.label == "Owner mailing address on roll"), "")
+    parts = mailing.rsplit(", ", 3)
+    if (situs and record.city and record.zip_code and len(parts) == 4 and re.fullmatch(r"[A-Z]{2}", parts[2], re.I)
+            and re.fullmatch(r"\d{5}(?:-?\d{4})?", parts[3])):
+        if address := street_parts(parts[0]):
+            if (address[0], place_key(parts[1]), parts[2].upper(), parts[3][:5]) != (
+                    situs[0], place_key(record.city), "FL", record.zip_code):
+                return "Publisher situs and owner mailing fields differ"
+    homestead = {field.label: field.value for field in record.fields if field.label in
+                 {"Homestead assessed value", "Homestead just value"}}
+    if len(homestead) == 2 and all(type(value) in {int, float} and value == 0 for value in homestead.values()):
+        return "Publisher reports zero assessed and just homestead values"
+    if any(field.label == "Homestead flag on roll" and folded(str(field.value)) in {"n", "no", "false", "0"}
+           for field in record.fields):
+        return "Publisher reports a negative homestead flag"
+    return None
+
+
+def roll_links(parcel, owner, signal, county):
+    code = next((code for code, name in DATA["counties"].items() if county_matches(county, code, name)), "")
+    clerk = CLERK_PORTALS.get(code, CLERK_DIRECTORY)
+    links = []
+    if owner and ENTITY_OWNER.search(str(owner.value)):
+        links.extend([
+            InvestigativeMove(label="Sunbiz entity search", url=SUNBIZ_SEARCH + "SearchResults?" + urlencode({
+                "inquiryType": "EntityName", "searchTerm": str(owner.value)}), fact=owner),
+            InvestigativeMove(label="Sunbiz officer / registered-agent search", url=SUNBIZ_SEARCH +
+                              "ByOfficerOrRegisteredAgent", fact=owner),
+            InvestigativeMove(label="County Clerk Official Records · Grantor, Trustee, Book/Page or Instrument",
+                              url="https://erec.mypalmbeachclerk.com/" if code == "12099" else clerk, fact=parcel),
+        ])
+    if signal:
+        links.extend([
+            InvestigativeMove(label="Sunbiz principal / registered-agent street lookup", url=SUNBIZ_SEARCH + "ByStreetAddress", fact=parcel),
+            InvestigativeMove(label="County Clerk public civil / eviction docket", url=(
+                "https://appsgp.mypalmbeachclerk.com/eCaseView/" if code == "12099" else clerk), fact=parcel),
+        ])
+    return links
+
+
+def snapshot_context(row, *, nearby=False, at_situs=False):
+    receipt = row["source"]
+    url, pid = receipt["artifact_url"], row["publisher_id"]
+    origin = Source(provider=receipt["publisher"], kind="official", url=url, record_id=pid,
+                    retrieved_at=receipt["retrieved_at"], response_sha256=receipt["sha256"])
+    locator = row["locator"] + (f" · archive member {receipt['member']}" if receipt.get("member") else "")
+    key = f"snapshot:{receipt['unit']}:{pid}:{row['locator']}"
+    section = {"Florida DBPR": "licenses", "Florida Sunbiz": "businesses", "Florida DOR": "properties"}[origin.provider]
+    details = row["context"]
+    values = [("Parcel ID" if section == "properties" else "Publisher record ID", pid),
+              ("Situs street name", details.get("street")), ("Subdivision / plat", details.get("subdivision")),
+              ("Deed year", details.get("deed_year")), ("Recorded sale month", details.get("sale_month"))]
+    if details.get("sale_month"):
+        values.extend([("Clerk instrument", details.get("instrument")), ("Official records book", details.get("book")),
+                       ("Official records page", details.get("page"))])
+    if not nearby:
+        values.extend([("Name as filed", row["name"]), ("Publisher role", row["role"]), ("Reported city", row["city"]),
+                       ("Reported organization", row["organization"]), ("Status as filed", row["status"])])
+    if at_situs:
+        role = ("Registered-agent street" if row["role"] == "Registered agent" else "Principal office street"
+                if section == "businesses" else "License mailing street")
+        values.append(("Published address role", role + " matches the parcel situs text"))
+    return ContextRecord(snapshot_unit=receipt["unit"], facts=[Fact(section=section, label=label, value=value,
+        source=origin, record_key=key, weight=0, factors=[], provenance=Provenance(hop=2 if nearby else 1,
+        locator=locator, policy=DISCOVERY_POLICY, lineage=key, status="cache", expires_at=receipt["expires_at"]))
+        for label, value in values if value and allowed_value(value)])
+
+
+def cited_point(parcel, coordinates):
+    if not coordinates:
+        return None
+    lat, lon = coordinates
+    evidence = parcel.model_copy(update={"label": "Parcel map point", "value": f"{lat}, {lon}", "weight": 0,
+        "factors": [], "provenance": parcel.provenance.model_copy(update={"locator": "Publisher feature geometry · WGS 84"})})
+    return ParcelPoint(lat=lat, lon=lon, evidence=evidence)
+
+
+def attach_roll_context(cards, parcels, related, addresses, entities, deeds, *, points):
+    for card, _ in cards:
+        for parcel in (fact for fact in card.facts if fact.label == "Parcel ID" and permitted(fact)):
+            record = parcels.get(parcel.record_key)
+            if record is None:
+                continue
+            owner = next((fact for fact in card.facts if fact.record_key == parcel.record_key and
+                          fact.label == "Owner on tax roll" and permitted(fact)), None)
+            signal = parcel_signal(record)
+            signals = [parcel.model_copy(update={"label": "Parcel roll signal", "value": signal,
+                "weight": 0, "factors": [], "provenance": parcel.provenance.model_copy(update={
+                    "locator": ("AV_HMSTD + JV_HMSTD" if signal.startswith("Publisher reports zero") else
+                                "HMSTD_FLG" if signal.startswith("Publisher reports a negative") else
+                                "Publisher situs and owner mailing columns on the same roll row")})})] if signal else []
+            context = ParcelContext(parcel=parcel, signals=signals, links=roll_links(parcel, owner, signal, record.county),
+                nearby=related.get(parcel.record_key, []), address_records=addresses.get(parcel.record_key, []) if signal else [],
+                entity_records=entities.get(parcel.record_key, []), deed_records=deeds.get(parcel.record_key, []),
+                point=cited_point(parcel, points.get(parcel.record_key)))
+            card.parcel_context.append(context)
+
+
+def contextual_record(row, as_of, *, address_match=False):
+    if not (projected := public_record(row.record, as_of)):
+        return None
+    from dataclasses import replace
+    selected = ({"Name as reported", "DBPR license number", "National Provider Identifier"} if address_match else
+                {"Parcel ID", "Situs street name", "Subdivision / plat", "Deed year", "Owner on tax roll"})
+    facts = [fact for fact in discovery_facts(replace(row, record=projected), []) if fact.label in selected and permitted(fact)]
+    if facts and address_match:
+        provider = projected.source.provider
+        evidence = facts[0]
+        facts.append(evidence.model_copy(update={"label": "Published address role", "value": (
+            "Practice location matches parcel situs text" if provider == "CMS NPI Registry" else
+            "License mailing address matches parcel situs text"), "provenance": evidence.provenance.model_copy(update={
+                "locator": "addresses / practiceLocations" if provider == "CMS NPI Registry" else "CSV columns 6–11"})}))
+    parcel = next((fact for fact in facts if fact.label == "Parcel ID"), None)
+    return ContextRecord(facts=facts, point=cited_point(parcel, row.parcel_point) if parcel else None) if facts else None
 
 
 def event_date(value):

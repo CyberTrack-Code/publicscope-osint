@@ -11,7 +11,7 @@ from .ai_ranker import permitted
 from .geography import BOYNTON_POSTAL_HINTS, DATA, LocalityError, Place, alias_choices, locality, research_places
 from .model_provider import MODEL_FAILURES, ORDINAL_ARRAY, VERIFIED_MODEL, VERIFIED_SCHEMA, model_json, selected_provider
 from .models import (STATES, DEVELOPER_PROVIDERS, ORCID_ID, BriefingLine, ExecutiveBriefing, Observation, ResearchPivot, ResearchPlan, ResearchRequest,
-                     SmartSearch, folded)
+                     SmartSearch, SteeringChoice, SteeringPanel, SteeringQuestion, folded)
 from .resolve import discovery_facts, discovery_tokens, sparse_factors
 
 PROPERTY = "Property records"
@@ -22,6 +22,11 @@ DOCKETS = "Civil docket index"
 FINANCE = "Campaign finance"
 WEB = "Public index leads"
 ANGLES = (PROPERTY, LICENSES, BUSINESS, PROFILES, DOCKETS, FINANCE, WEB)
+SUMMARY_CATEGORIES = ("public topics", "filed roles", "timeline", "record overview", "operator-reviewed public pages")
+TOPIC_FIELDS = {"Public bio", "Public video title", "Public video description", "Published hashtag", "Published topic"}
+ROLE_FIELDS = {"Issuer", "Doing business as", "Employer as filed", "Self-reported affiliation", "Self-reported institution",
+               "Owner on tax roll", "Registered agent", "Officer title", "Co-owner on tax roll", "Co-grantee on deed"}
+ROLE_RELATIONS = {"co-owner", "co-grantee", "co-filer", "co-officer", "organization"}
 
 LEAD_IN = re.compile(r"^(?:(?:please )?(?:find|look up|search(?: for)?|research|show me|who is|tell me about)\s+"
                      r"(?:public records (?:for|on|about)\s+)?|(?:public records (?:for|on|about))\s+)", re.I)
@@ -291,7 +296,72 @@ async def choose_pivots(query, options):
     return [options[index] for index in order]
 
 
-async def brief(query, cards, options, *, allow_provider=True):
+def steering_questions(rows):
+    from .deduction import parcel_signal
+    cities, zips, names, roles = set(), set(), set(), set()
+    for row in rows:
+        record = row.record
+        if record.city:
+            cities.add(record.city)
+        if record.zip_code:
+            zips.add(record.zip_code)
+        _, middle, _, suffix = discovery_tokens(record.name)
+        if middle:
+            names.add(middle[0].upper())
+        if suffix:
+            names.add(suffix.upper())
+        if any(field.label == "Parcel ID" for field in record.fields):
+            roles.add("Tax roll owners" if any(field.label == "Owner on tax roll" for field in record.fields) else "Parcels")
+        if record.address_kind == "parcel" and parcel_signal(record):
+            roles.add("Non-homestead / rental situs leads")
+        if record.source.provider == "Florida DBPR":
+            roles.add("DBPR licensees")
+        if record.source.provider == "CMS NPI Registry":
+            roles.add("CMS providers")
+        if record.source.provider in {"Florida Sunbiz", "SEC EDGAR"}:
+            roles.add("Business filings")
+        if record.source.kind == "open index" or record.handle:
+            roles.add("Public profiles")
+    fields = [("city", "Narrow to a reported city?", cities), ("zip", "Narrow to a reported ZIP?", zips),
+              ("middle", "Filter by middle initial or suffix?", names), ("role", "Focus on a published record type?", roles)]
+    fields.sort(key=lambda item: -min(len(item[2]), 6))
+    return [SteeringQuestion(label=label, choices=[SteeringChoice(category=category, value=value)
+            for value in sorted(values, key=str.casefold)[:6]]) for category, label, values in fields if values]
+
+
+async def advise(query, questions):
+    baseline = SteeringPanel(questions=questions)
+    if query.analyst_mode != "openai" or not query.allow_remote_analyst or selected_provider("openai") is None or not questions:
+        return baseline, SUMMARY_CATEGORIES
+    count = len(questions)
+    signals = [[question.choices[0].category, len(question.choices)] for question in questions] + list(SUMMARY_CATEGORIES)
+    try:
+        result = await model_json("openai", "publicscope_steering",
+            "Order all zero-based options. Rank narrowing facets by usefulness and summary categories by evidentiary value. "
+            "Return a JSON order array with each ordinal once.", signals, {"order": ORDINAL_ARRAY})
+        if type(result) is not dict or set(result) != {"order"} or type(result["order"]) is not list:
+            raise ValueError("Invalid advisory response")
+        order = result["order"]
+        if any(type(index) is not int for index in order) or sorted(order) != list(range(len(signals))):
+            raise ValueError("Invalid advisory order")
+        return (SteeringPanel(strategist="openai", model_id=VERIFIED_MODEL.get(),
+                              questions=[questions[index] for index in order if index < count]),
+                tuple(SUMMARY_CATEGORIES[index - count] for index in order if index >= count))
+    except MODEL_FAILURES:
+        return baseline, SUMMARY_CATEGORIES
+
+
+def summary_category(fact, dated):
+    if fact.label in TOPIC_FIELDS:
+        return "public topics"
+    if fact.label in ROLE_FIELDS or fact.relation in ROLE_RELATIONS:
+        return "filed roles"
+    if (fact.record_key, fact.label, fact.value) in dated:
+        return "timeline"
+    return "record overview"
+
+
+async def brief(query, cards, options, *, allow_provider=True, advisory=None):
     lines = []
     categories = []
     seen = set()
@@ -304,12 +374,24 @@ async def brief(query, cards, options, *, allow_provider=True):
             categories.append(category)
 
     for candidate, _ in cards:
-        facts = [fact for fact in candidate.facts if permitted(fact)]
+        facts = [fact for fact in candidate.facts if permitted(fact) and fact.source.record_id]
         if not facts:
             continue
         name = next((fact for label in ("Name as reported", "Owner on tax roll", "Issuer", "Public handle",
                                        "DBPR license number", "Parcel ID") for fact in facts if label == fact.label), facts[0])
         add(name, "reported candidate")
+        dated = {(fact.record_key, fact.label, fact.value) for event in candidate.deduction.timeline
+                 for fact in event.evidence} if candidate.deduction else set()
+        groups = {category: [] for category in SUMMARY_CATEGORIES}
+        for fact in facts:
+            category = summary_category(fact, dated)
+            if category != "record overview" or fact is name:
+                groups[category].append(fact)
+        priorities = advisory[1] if advisory else SUMMARY_CATEGORIES
+        candidate.intelligence = [BriefingLine.from_fact(fact) for category in priorities for fact in groups[category][:3]]
+        for category in priorities:
+            for fact in groups[category][:2]:
+                add(fact, category)
         if candidate.deduction:
             for event in candidate.deduction.timeline[:3]:
                 for fact in event.evidence:
@@ -318,13 +400,19 @@ async def brief(query, cards, options, *, allow_provider=True):
                 for fact in thread.evidence:
                     add(fact, thread.kind + " comparison premise")
     # Rank opening highlights while keeping the remaining cited candidate and timeline entries available.
-    mode = query.analyst_mode if allow_provider else "offline"
+    mode = query.analyst_mode if allow_provider and advisory is None else "offline"
     signal_limit = 6 if mode == "openai" else 24
     order, provider = await order_options(mode, "publicscope_briefing",
         "Order the strongest cited categories for the executive briefing.",
         [{"type": category, "citations": len(line.evidence)}
          for line, category in zip(lines[:signal_limit], categories[:signal_limit])], limit=6)
+    if advisory:
+        panel, priorities = advisory
+        priority = {category: index for index, category in enumerate(priorities)}
+        order = sorted(range(len(lines)), key=lambda index: priority.get(categories[index], len(priority)))[:6]
+        provider = panel.strategist
     front = set(order)
-    return ExecutiveBriefing(strategist=provider, model_id=VERIFIED_MODEL.get() if provider == "openai" else "",
+    return ExecutiveBriefing(strategist=provider, model_id=(advisory[0].model_id if advisory else VERIFIED_MODEL.get())
+        if provider == "openai" else "",
         lines=[*(lines[index] for index in order), *(line for index, line in enumerate(lines) if index not in front)],
         follow_ups=[option.pivot for option in options[:4]])

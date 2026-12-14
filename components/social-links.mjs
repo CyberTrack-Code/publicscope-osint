@@ -3,65 +3,102 @@ import routes from "../engine/social_routes.json" with { type: "json" };
 // Fixed platform routes. These strings are anchors only and are never fetched by PublicScope.
 const platforms = [
   ["Instagram", "https://www.instagram.com/", "https://www.instagram.com/explore/search/keyword/", "q"],
-  ["TikTok", "https://www.tiktok.com/@", "https://www.tiktok.com/search", "q"],
-  ["X", "https://x.com/", "https://x.com/search", "q"],
+  ["TikTok", "https://www.tiktok.com/@", "https://www.tiktok.com/search/user", "q"],
+  ["X", "https://x.com/", "https://x.com/search", "q", "f", "user"],
   ["LinkedIn", "https://www.linkedin.com/in/", "https://www.linkedin.com/search/results/people/", "keywords"],
   ["Facebook", "https://www.facebook.com/", "https://www.facebook.com/search/people/", "q"],
-  ["YouTube", "https://www.youtube.com/@", "https://www.youtube.com/results", "search_query"],
-  ["Reddit", "https://www.reddit.com/user/", "https://www.reddit.com/search/", "q"],
+  ["YouTube", "https://www.youtube.com/@", "https://www.youtube.com/results", "search_query", "sp", "EgIQAg=="],
+  ["Reddit", "https://www.reddit.com/user/", "https://www.reddit.com/search/", "q", "type", "user"],
 ];
 
-export function socialLinks(handle, name, city, state) {
+function nativeSearch(route, terms, override) {
+  if (!terms) return "";
+  const [, , endpoint, parameter, filter, value] = route;
+  const url = new URL(endpoint);
+  url.searchParams.set(parameter, terms);
+  const [key, setting] = override || [filter, value];
+  if (key) url.searchParams.set(key, setting);
+  return url.href;
+}
+
+export function socialLinks(handle, name, city, state = "", topic = "") {
   const publicHandle = handle.trim().replace(/^@/, "");
   const safeHandle = /^[a-z\d][a-z\d._-]{0,38}$/i.test(publicHandle) ? publicHandle : "";
-  const nameTerms = name.trim() ? [name.trim(), city.trim(), state.trim()].filter(Boolean).join(" ") : "";
-  return platforms.map(([platform, profilePrefix, searchEndpoint, parameter]) => {
-    const search = terms => {
-      if (!terms) return "";
-      const url = new URL(searchEndpoint);
-      url.searchParams.set(parameter, terms);
-      if (platform === "Reddit") url.searchParams.set("type", "users");
-      return url.href;
-    };
+  const subject = literal(name);
+  const locality = literal(city) || literal(state);
+  const nameTerms = subject ? [subject, locality].filter(Boolean).join(" ") : "";
+  const topicTerms = [nameTerms || (safeHandle && `@${safeHandle}`), literal(topic)].filter(Boolean).join(" ");
+  return platforms.map(route => {
+    const [platform, profilePrefix] = route;
     return {
       platform,
       profile: safeHandle ? profilePrefix + encodeURIComponent(safeHandle) : "",
-      byHandle: safeHandle ? search("@" + safeHandle) : "",
-      byName: search(nameTerms),
+      byHandle: safeHandle ? nativeSearch(route, "@" + safeHandle) : "",
+      byName: nativeSearch(route, platform === "TikTok" ? subject : nameTerms),
+      topic: platform === "YouTube" ? nativeSearch(route, topicTerms, []) :
+        platform === "Reddit" ? nativeSearch(route, topicTerms, ["type", "link"]) : "",
     };
   });
 }
 
-const indexSites = [
-  ["LinkedIn", "linkedin.com"], ["Instagram", "instagram.com"], ["X", "x.com"],
-  ["Facebook", "facebook.com"], ["YouTube", "youtube.com"],
-  ["TikTok", "tiktok.com"], ["Reddit", "reddit.com"],
+const newsRoutes = [
+  ["WUSF", "https://www.wusf.org/search", "q"], ["WLRN", "https://www.wlrn.org/search", "q"],
+  ["Sun Sentinel", "https://www.sun-sentinel.com/", "s"], ["Palm Beach Post", "https://www.palmbeachpost.com/search/", "q"],
+  ["Miami Herald", "https://www.miamiherald.com/search/", "q"], ["Tampa Bay Times", "https://www.tampabay.com/search/", "q"],
 ];
 
+function queryLink(endpoint, parameter, terms) {
+  const url = new URL(endpoint);
+  url.searchParams.set(parameter, terms);
+  return url.href;
+}
+
 export function socialShortcuts(name, handle, city) {
-  return indexShortcuts(name || (handle ? "@" + handle.replace(/^@/, "") : ""), city)
-    .filter(link => indexSites.some(([platform]) => link.label === platform));
+  return socialLinks(handle, name, city).flatMap(row => {
+    const url = row.byName || row.byHandle;
+    if (!url) return [];
+    const params = new URL(url).searchParams;
+    return [{ label: row.platform, terms: params.get("q") || params.get("keywords") || params.get("search_query"), url }];
+  });
 }
 
 export function indexShortcuts(name, city, county = "") {
-  const phrase = value => value.normalize("NFKC").replace(/\b(?:site|inurl|intitle|filetype|related|cache):\S*/gi, " ")
-    .replace(/[^\p{L}\p{M}\p{N} .,'’&/-]/gu, " ")
-    .trim().split(/\s+/).filter(Boolean).join(" ");
-  const subject = (/^@[a-z\d][a-z\d._-]{0,38}$/i.test(name) ? name : phrase(name)) || phrase(city || county);
-  const locality = phrase(city || county);
+  const subject = literal(name) || literal(city || county);
+  const locality = literal(city || county);
   if (!subject) return [];
-  const quoted = locality && locality.toLowerCase() !== subject.toLowerCase() ? `"${subject}" "${locality}"` : `"${subject}"`;
-  return [["Local news", "site:wusf.org"], ["South Florida local news", "site:wlrn.org"],
-    ["Sunbiz business search", "site:search.sunbiz.org"], ["County clerk directory", "site:flclerks.com"],
-    ["County recorded documents", `site:${county.toLowerCase() === "palm beach" ? "mypalmbeachclerk.com" :
-      locality.toLowerCase().includes("miami") ? "miamidadeclerk.gov" :
-      county.toLowerCase() === "broward" || locality.toLowerCase().includes("fort lauderdale") ? "browardclerk.org" :
-      "myfloridacounty.com"}`],
-    ...indexSites.map(([label, domain]) => [label, `site:${domain}`])].map(([label, filter]) => {
-    const terms = `${quoted} ${filter}`;
-    const url = new URL("https://duckduckgo.com/");
-    url.searchParams.set("q", terms);
-    return { label, terms, url: url.href };
+  const parts = locality && locality.toLowerCase() !== subject.toLowerCase() ? [subject, locality] : [subject];
+  const plain = parts.join(" ");
+  const quoted = parts.map(part => `"${part}"`).join(" ");
+  const google = "https://www.google.com/search";
+  const sunbiz = "https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResults?inquiryType=EntityName";
+  const palmBeach = county.toLowerCase() === "palm beach";
+  const clerk = palmBeach ? "https://www.mypalmbeachclerk.com/records/search-records" : "https://www.flclerks.com/page/PublicRecords";
+  return [
+    { label: "Google Search", terms: plain, url: queryLink(google, "q", plain) },
+    { label: "Exact phrase", terms: quoted, url: queryLink(google, "q", quoted) },
+    ...newsRoutes.map(([label, endpoint, param]) => ({ label, terms: plain, url: queryLink(endpoint, param, plain) })),
+    { label: "Sunbiz business search", terms: subject, url: queryLink(sunbiz, "searchTerm", subject) },
+    { label: "County recorded documents", terms: "", url: clerk },
+    ...(palmBeach ? [{ label: "Palm Beach Property Appraiser", terms: "", url: "https://pbcpao.gov/PropertySearch" }] : []),
+    ...socialShortcuts(subject.startsWith("@") ? "" : subject, subject.startsWith("@") ? subject : "", locality),
+    ...[["Threads", "https://www.threads.net/search"], ["Bluesky", "https://bsky.app/search"]].map(([label, endpoint]) =>
+      ({ label, terms: plain, url: queryLink(endpoint, "q", plain) })),
+  ];
+}
+
+export function publicTags(city, handle, keyword) {
+  const tags = [city, handle, keyword].map(value => literal(value).normalize("NFKC").toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}_]/gu, "").slice(0, 60)).filter(Boolean);
+  return [...new Set(tags)].map(tag => {
+    const path = encodeURIComponent(tag);
+    return { tag, links: [
+      ["TikTok", `https://www.tiktok.com/tag/${path}`],
+      ["Instagram", `https://www.instagram.com/explore/tags/${path}/`],
+      ["YouTube", `https://www.youtube.com/hashtag/${path}`],
+      ["X", `https://x.com/search?q=%23${path}&src=typed_query`],
+      ["Threads", `https://www.threads.net/search?q=%23${path}`],
+      ["Bluesky", `https://bsky.app/search?q=%23${path}`],
+    ] };
   });
 }
 
@@ -71,9 +108,6 @@ const profileRoutes = routes.profiles.map(([platform, host, prefix, grammar, cas
   extra: extra ? new RegExp(`^${extra}$`) : null,
 }));
 export const socialPlatforms = [...profileRoutes.map(row => row.platform), ...routes.hubs.map(row => row[0])];
-const localNews = ["sun-sentinel.com", "palmbeachpost.com", "miamiherald.com", "tampabay.com", "orlandosentinel.com"];
-const filteredSites = { LinkedIn: "linkedin.com/in", Instagram: "instagram.com", TikTok: "tiktok.com",
-  X: "x.com", Facebook: "facebook.com", YouTube: "youtube.com/@", Reddit: "reddit.com/user" };
 const strictUrl = /^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9@._/-]*$/;
 
 function validSlug(platform, handle) {
@@ -142,37 +176,32 @@ export function handleVariants({ name, handle, city, areaCode, year }, platform)
 
 export function discoveryVectors(context, platform) {
   const route = profileRoutes.find(row => row.platform === platform);
-  const hub = routes.hubs.find(row => row[0] === platform);
   const variants = handleVariants(context, platform).outbound;
   const cleanHandle = literal(context.handle).replace(/^@/, "");
   const exactHandle = !/(?:19|20)[0-9]{2}$/.test(cleanHandle) ? cleanHandle : "";
   const name = literal(context.name).replace(/(?:^|\s)(?:19|20)[0-9]{2}(?=\s|$)/g, "").trim() ||
     (exactHandle ? "@" + exactHandle : "");
-  const site = filteredSites[platform] || route?.host || hub?.[1];
-  const subject = name ? `"${name}"` : "";
-  const link = (label, qualifier, filter = "") => {
-    if (!subject || !qualifier && !filter) return { label, url: "" };
+  const subject = name;
+  const native = platforms.find(row => row[0] === platform);
+  const link = (label, qualifier, suffix = "", news = false) => {
+    if (!subject || !qualifier && !suffix && !news && label !== "Public social index") return { label, url: "" };
     const terms = literal(qualifier);
     if (qualifier && !terms) return { label, url: "" };
-    const query = [subject, terms ? `"${terms}"` : "", filter].filter(Boolean).join(" ");
-    const url = new URL("https://www.google.com/search");
-    url.searchParams.set("q", query);
-    return { label, url: url.href };
+    const query = [subject, terms, suffix].filter(Boolean).join(" ");
+    if (news) return { label, url: queryLink(newsRoutes[0][1], "q", query) };
+    if (native && !suffix) return { label, url: nativeSearch(native, query) };
+    if (platform === "Threads") return { label, url: queryLink("https://www.threads.net/search", "q", query) };
+    if (platform === "Bluesky") return { label, url: queryLink("https://bsky.app/search", "q", query) };
+    return { label, url: queryLink("https://www.google.com/search", "q", query) };
   };
-  const scope = site ? "site:" + site : "";
-  const news = localNews.includes(context.newsSite) ? context.newsSite : localNews[0];
   const from = /^\d{4}-\d{2}-\d{2}$/.test(context.from || "") ? context.from : "";
   const to = /^\d{4}-\d{2}-\d{2}$/.test(context.to || "") ? context.to : "";
   const temporal = from && to && from < to ? `after:${from} before:${to}` : "";
   return {
-    vectors: [link("City", context.city, context.city ? scope : ""),
-      link("Neighborhood", context.neighborhood, context.neighborhood ? scope : ""),
-      link("ZIP", /^\d{5}$/.test(context.zip) ? context.zip : "", /^\d{5}$/.test(context.zip) ? scope : ""),
-      link("County", context.county, context.county ? scope : ""),
-      link("Employer, LLC or license", context.keyword, context.keyword ? scope : ""),
-      link("Florida news", "", "site:" + news),
-      link("Public social index", "", scope),
-      link("Date window", "", temporal ? [scope, temporal].filter(Boolean).join(" ") : "")],
+    vectors: [link("City", context.city), link("Neighborhood", context.neighborhood),
+      link("ZIP", /^\d{5}$/.test(context.zip) ? context.zip : ""), link("County", context.county),
+      link("Employer, LLC or license", context.keyword), link("Florida news", "", "", true),
+      link("Public social index", ""), link("Date window", "", temporal)],
     direct: route ? variants.map(handle => ({ handle, url: `https://${route.host}${route.prefix}${handle}` })) : [],
   };
 }

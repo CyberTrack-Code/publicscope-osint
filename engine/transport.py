@@ -65,7 +65,8 @@ ROUTES = {
        ("gravatar.com", "www.gravatar.com", "secure.gravatar.com")},
 }
 GIS_PARAMETERS = frozenset({"where", "outFields", "orderByFields", "resultRecordCount", "resultOffset",
-                            "returnGeometry", "returnCountOnly", "f"})
+                            "returnGeometry", "returnCountOnly", "returnCentroid", "outSR", "geometryPrecision",
+                            "maxAllowableOffset", "f"})
 QUERY_PARAMETERS = {
     **{host: GIS_PARAMETERS for host in (
         "services9.arcgis.com", "vgispublic.ocpafl.org", "gisweb.miamidade.gov", "gis.polkfl.gov",
@@ -371,6 +372,14 @@ class RegistryClient:
         return bool(permit and permit[0] > self.steady() and permit[1].can_fetch(url, agent)
                     and not await self._blocked_route(host + parsed.path)
                     and not await self._blocked_route(host + "/robots.txt"))
+
+    async def permit_chrome(self, url):
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or parsed.netloc != "www.wusf.org" or self.wall() >= ROUTE_POLICY_EXPIRES:
+            raise UpstreamBlocked("This browser publisher is operator-opened.")
+        expiry, rules = await self._robots("www.wusf.org")
+        if self.steady() >= expiry or not rules.can_fetch(url, self.agent("www.wusf.org")):
+            raise UpstreamBlocked("The publisher excludes this browser route.")
 
     async def get(self, url: str, *, params=None, headers=None, permit=None) -> Page:
         return await self._fetch(url, params=params, headers=headers, permit=permit)

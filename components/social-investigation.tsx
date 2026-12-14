@@ -106,7 +106,7 @@ export function SocialInvestigation({ candidate, handle, city }: { candidate: Ca
       <ul className="social-matrix">
         {shortcuts.map(link => <li key={link.label}>
           <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label} search shortcut</a>
-          <small>{link.terms} · DuckDuckGo</small>
+          <small>{link.terms}</small>
         </li>)}
       </ul>
     </details>

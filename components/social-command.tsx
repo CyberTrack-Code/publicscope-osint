@@ -1,17 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { discoveryVectors, hubTargets, profileCandidate, socialPlatforms } from "./social-links.mjs";
+import { discoveryVectors, hubTargets, profileCandidate, publicTags, socialLinks, socialPlatforms } from "./social-links.mjs";
+import { titleCaseQuery } from "./query-format.mjs";
 import { CopyText, deskAction } from "./workstation-tools";
 
 type Context = { name?: string; handle?: string; city?: string; neighborhood?: string; zip?: string; county?: string; keyword?: string };
-type Capture = { id: string; url: string; publisher: string; record_id: string; observed_at: string; hub_url?: string; hub_observed_at?: string };
+type Capture = { id: string; url: string; publisher: string; record_id: string; observed_at: string;
+  field?: string; value?: string; publisher_date?: string; hub_url?: string; hub_observed_at?: string };
 type Draft = { url: string; hub_url: string; observed_public: true };
 type Preview = { preview_token: string; capture: Capture; draft: Draft };
 let tab = "";
 let lastOpen = -Infinity;
 const offlineOwners = new Map<string, string>();
 const CAPTURE_CHANGE = "publicscope-capture-change";
+
+export function announceCaptureChange(entityId: string) {
+  window.dispatchEvent(new CustomEvent(CAPTURE_CHANGE, { detail: entityId }));
+}
 
 function newToken() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -40,7 +46,9 @@ function profilePins(rows: Capture[]) {
   return rows.filter(row => profileCandidate(row.url)).sort((a, b) => a.observed_at.localeCompare(b.observed_at));
 }
 
-export function OperatorSocialEvidence({ entityId, ownerToken }: { entityId: string; ownerToken: string }) {
+export function OperatorSocialEvidence({ entityId, ownerToken, includeFields = false }: {
+  entityId: string; ownerToken: string; includeFields?: boolean;
+}) {
   const [pins, setPins] = useState<Capture[]>([]);
   useEffect(() => {
     const controller = new AbortController();
@@ -49,7 +57,7 @@ export function OperatorSocialEvidence({ entityId, ownerToken }: { entityId: str
       if (event instanceof CustomEvent && event.detail !== entityId) return;
       const generation = ++request;
       void captureRecord<Capture[]>(entityId, ownerToken, "list", {}, controller.signal).then(rows => {
-        if (!controller.signal.aborted && generation === request) setPins(profilePins(rows));
+        if (!controller.signal.aborted && generation === request) setPins(includeFields ? rows : profilePins(rows));
       }).catch(() => {
         if (!controller.signal.aborted && generation === request) setPins([]);
       });
@@ -64,14 +72,17 @@ export function OperatorSocialEvidence({ entityId, ownerToken }: { entityId: str
       window.removeEventListener(CAPTURE_CHANGE, refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [entityId, ownerToken]);
+  }, [entityId, ownerToken, includeFields]);
   if (!pins.length) return null;
   return <section className="social-investigation" aria-label="Cited operator link observations">
-    <h4>Operator-observed social links</h4>
+    <h4>{includeFields ? "Operator-observed public sources" : "Operator-observed social links"}</h4>
     <ol className="social-matrix">{pins.map(pin => <li key={pin.id}>
       <strong>{pin.publisher} · operator attested</strong>
+      {pin.value && <a href={pin.url} target="_blank" rel="noopener noreferrer">{pin.field} · {pin.value}</a>}
       {pin.hub_url && <span>Observed outbound link on <code>{pin.hub_url}</code></span>}
-      <code>{pin.url}</code><time dateTime={pin.observed_at}>{pin.observed_at}</time>
+      <a href={pin.url} target="_blank" rel="noopener noreferrer"><code>{pin.url}</code></a>
+      <span>{pin.record_id} · <time dateTime={pin.observed_at}>{pin.observed_at}</time></span>
+      {pin.publisher_date && <span>Publisher date · {pin.publisher_date}</span>}
       <CopyText text={`${pin.publisher} | ${pin.record_id} | ${pin.url}\nOperator observed ${pin.observed_at}${pin.hub_url ? "\nHub " + pin.hub_url : ""}`}>Copy citation</CopyText>
     </li>)}</ol>
   </section>;
@@ -112,6 +123,7 @@ export function SocialMatrix({ context }: { context: Context }) {
   const [zip, setZip] = useState("");
   const [county, setCounty] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [topic, setTopic] = useState("");
   const [areaCode, setAreaCode] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -122,20 +134,25 @@ export function SocialMatrix({ context }: { context: Context }) {
     neighborhood: neighborhood || context.neighborhood, zip: zip || context.zip,
     county: county || context.county, keyword: keyword || context.keyword, areaCode, from, to,
   }, platform);
+  const topicText = topic || context.keyword || "";
+  const topicLinks = socialLinks(explicit || context.handle || "", name || context.name || "", city || context.city || "", "", topicText)
+    .filter(link => link.topic);
+  const tags = publicTags(city || context.city, explicit || context.handle, topicText);
   return <section className="surface discovery-panel" aria-label="Social Intelligence Matrix">
     <h2>Social Intelligence Matrix</h2>
-    <p>Review Google search terms and profile guesses before opening a link in a signed-out browser. A guess does not identify an account.</p>
+    <p>Review native platform and public-index searches before opening a link in a signed-out browser. Profile guesses need independent verification.</p>
     <div className="matrix-fields">
       <label className="field">Platform<select value={platform} onChange={event => setPlatform(event.target.value)}>
         {socialPlatforms.map(label => <option key={label}>{label}</option>)}
       </select></label>
-      <label className="field">Public name<input maxLength={100} value={name} placeholder={context.name || "Full name"} onChange={event => setName(event.target.value)} /></label>
-      <label className="field">Handle<input maxLength={64} value={explicit} placeholder={context.handle || "@username"} onChange={event => setExplicit(event.target.value)} /></label>
-      <label className="field">City<input maxLength={64} value={city} placeholder={context.city || "Boca Raton"} onChange={event => setCity(event.target.value)} /></label>
+      <label className="field">Public name<input maxLength={100} value={name} placeholder={context.name || "Full name"} onChange={event => setName(titleCaseQuery(event.target.value))} /></label>
+      <label className="field">Handle<input maxLength={64} value={explicit} placeholder={context.handle || "@username"} onChange={event => setExplicit(event.target.value.toLowerCase())} /></label>
+      <label className="field">City<input maxLength={64} value={city} placeholder={context.city || "Boca Raton"} onChange={event => setCity(titleCaseQuery(event.target.value))} /></label>
       <label className="field">Neighborhood<input maxLength={64} value={neighborhood} placeholder={context.neighborhood || "West Boca"} onChange={event => setNeighborhood(event.target.value)} /></label>
       <label className="field">ZIP<input maxLength={5} inputMode="numeric" value={zip} placeholder={context.zip || "33498"} onChange={event => setZip(event.target.value)} /></label>
       <label className="field">County<input maxLength={64} value={county} placeholder={context.county || "Palm Beach"} onChange={event => setCounty(event.target.value)} /></label>
       <label className="field">Employer, LLC or license<input maxLength={100} value={keyword} placeholder={context.keyword || "Public filing name"} onChange={event => setKeyword(event.target.value)} /></label>
+      <label className="field">Public video or post topic<input maxLength={100} value={topic} placeholder={context.keyword || "Topic"} onChange={event => setTopic(titleCaseQuery(event.target.value))} /></label>
       <label className="field">Area-code suffix<input maxLength={3} inputMode="numeric" value={areaCode} placeholder="561" onChange={event => setAreaCode(event.target.value)} /></label>
       <label className="field">From date<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
       <label className="field">Through date<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
@@ -152,6 +169,13 @@ export function SocialMatrix({ context }: { context: Context }) {
         <code>{link.url}</code>{signedOut && <a href={link.url} onClick={open} rel="noopener noreferrer" target="_blank">Check @{link.handle}</a>}
       </li>)}</ul>
     </details>}
+    {signedOut && !!topicLinks.length && <div className="evidence-actions">{topicLinks.map(link =>
+      <a key={link.platform} href={link.topic} onClick={open} rel="noopener noreferrer" target="_blank">
+        {link.platform === "YouTube" ? "YouTube public videos" : "Reddit public posts"}
+      </a>)}</div>}
+    {signedOut && !!tags.length && <ul className="social-matrix" aria-label="Public hashtags and video tags">{tags.map(({ tag, links }) =>
+      <li key={tag}><strong>#{tag}</strong><div>{links.map(([label, url]) => <a key={label} href={url} onClick={open}
+        rel="noopener noreferrer" target="_blank">{label}<span className="sr-only"> #{tag}</span></a>)}</div></li>)}</ul>}
     {message && <p role="status">{message}</p>}
   </section>;
 }

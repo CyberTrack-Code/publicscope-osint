@@ -8,7 +8,7 @@ import re
 import stat
 import zipfile
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Literal
@@ -16,7 +16,8 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .geography import DATA, DOR_COUNTIES, county_key
+from .geography import DATA, DOR_COUNTIES, county_key, place_key
+from .postal_address import street_parts
 from .record_policy import PROTECTED, allowed_value
 from .resolve import property_owner_kind
 
@@ -121,6 +122,16 @@ class Row:
     locator: str = ""
     organization: str = ""
     context: dict | None = None
+    street_key: tuple[str, str, tuple[str, ...]] | None = field(default=None, repr=False, compare=False)
+
+
+def snapshot_street(lines, city, state, zip_code):
+    street = " ".join(line.strip() for line in lines if line.strip())
+    place = place_key(clean(city))
+    if (state.strip().upper() == "FL" and place and re.fullmatch(r"\d{5}(?:-?\d{4})?", zip_code.strip())
+            and not PROTECTED.search(street) and (parts := street_parts(street))):
+        return place, zip_code.strip()[:5], parts[0]
+    return None
 
 
 def clean(value):
@@ -151,7 +162,8 @@ def dbpr_rows(lines, unit, statistics):
             continue
         identifier = raw[20].strip() if len(raw) > 20 and raw[20].strip() else raw[12].strip()
         yield Row(identifier.upper(), DBPR_FILES[unit], clean(raw[2]), clean(raw[8]), status=clean(raw[13]),
-                  locator=f"CSV record {line}", organization=clean(raw[3]))
+                  locator=f"CSV record {line}", organization=clean(raw[3]),
+                  street_key=snapshot_street(raw[5:8], raw[8], raw[9], raw[10]))
 
 
 def sunbiz_rows(lines, unit):
@@ -165,10 +177,14 @@ def sunbiz_rows(lines, unit):
             continue
         city = clean(raw[304:332]) if raw[332:334] == "FL" else ""
         status = {"A": "Active", "I": "Inactive"}.get(raw[204], "")
-        yield Row(identifier, "Sunbiz entity", name, city, status=status, locator=f"Corporate record {line}")
+        # Published Corporate File Definitions positions 221–344 and 588–668, converted to zero-based slices.
+        principal = snapshot_street((raw[220:262], raw[262:304]), raw[304:332], raw[332:334], raw[334:343])
+        yield Row(identifier, "Sunbiz entity", name, city, status=status, locator=f"Corporate record {line}", street_key=principal)
         agent = clean(raw[544:586])
         if agent and raw[586] in {"P", "C"} and not PROTECTED.search(raw[544:668]):
-            yield Row(identifier, "Registered agent", agent, status=status, locator=f"Corporate record {line}, registered agent", organization=name)
+            street = snapshot_street((raw[587:629],), raw[629:657], raw[657:659], raw[659:668])
+            yield Row(identifier, "Registered agent", agent, status=status, locator=f"Corporate record {line}, registered agent",
+                      organization=name, street_key=street)
         for slot, start in enumerate(range(668, 1436, 128), 1):
             title, kind = clean(raw[start:start + 4]), raw[start + 4]
             officer = clean(raw[start + 5:start + 47])
@@ -236,6 +252,14 @@ def dor_rows(lines, manifest):
         name = clean(row["OWN_NAME"])
         if name:
             context = {**refs, "owner_kind": property_owner_kind(name)}
+            situs = row.get("PHY_ADDR1", "")
+            if (street := street_parts(situs)) and not PROTECTED.search(situs) and allowed_value(street[1]):
+                context["street"] = street[1]
+            if subdivision := clean(row.get("SUBDIVISION", "") or row.get("SUBDIV_NAME", "") or row.get("PLAT_NAME", "")):
+                context["subdivision"] = subdivision
+            year = row.get("SALE_YR1", "").strip()
+            if re.fullmatch(r"(?:19|20)\d{2}", year):
+                context["deed_year"] = year
             if manifest.legal_entity_fields:
                 type_field, id_field = manifest.legal_entity_fields
                 if (row[type_field].strip().upper() in {"LEGAL ENTITY", "CORPORATION", "LLC"}

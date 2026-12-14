@@ -2,17 +2,19 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { DossierTools, LiveRecordSources } from "./dossier-tools";
+import { ContextRecords, DossierTools, LiveRecordSources, PublicTopicLinks } from "./dossier-tools";
+import { ChromeEvidenceList } from "./chrome-evidence";
 import { Briefing, CasePanels } from "./evidence-board";
 import { indexShortcuts } from "./social-links.mjs";
+import { formatQueryField } from "./query-format.mjs";
 import { readSearchStream } from "./search-stream.mjs";
 import { LocalEvidence } from "./local-evidence";
 import { WebIndexLeads } from "./web-index-leads";
 import { LicensedSearchSetup, SnapshotWorkspace } from "./access-tools";
 import { OperatorSocialEvidence, QuickPin, SocialMatrix } from "./social-command";
 import { CaseShelf, CopyText, citeFact, deskAction } from "./workstation-tools";
-import type { AnalystMode, AnalystPivot, Candidate, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
-  Fact, IndexLead, Mode, SearchResult, Section } from "./types";
+import type { AnalystMode, AnalystPivot, Candidate, ChromeEvidence, ChromeStatus, Coverage, DiscoveryPlan, DiscoveryProgress, DiscoveryStatus,
+  Fact, IndexLead, InvestigativeMove, Mode, SearchResult, Section, SteeringChoice } from "./types";
 
 const GROUPS: [Section, string][] = [
   ["addresses", "Address timeline"],
@@ -41,6 +43,18 @@ function sourceLink(value: string, label: string) {
 
 function formatTimestamp(value: string) {
   return value.replace("T", " ").replace(/(\+00:00|Z)$/, " UTC");
+}
+
+function formatInput(input: HTMLInputElement) {
+  const original = input.value;
+  const formatted = formatQueryField(input.name, original);
+  if (original === formatted) return;
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  input.value = formatted;
+  if (start !== null && end !== null) input.setSelectionRange(
+    formatQueryField(input.name, original.slice(0, start)).length,
+    formatQueryField(input.name, original.slice(0, end)).length);
 }
 
 function isCurrent(fact: Fact) {
@@ -149,11 +163,14 @@ function FactButton({ fact, inspect }: { fact: Fact; inspect: (fact: Fact, butto
 
 type QueryContext = { full_name: string; handle: string; city: string; state: string; county?: string; keyword?: string; zip?: string };
 
-function CandidateCard({ candidate, context, inspect, follow, leads, captureOwner }: {
+function CandidateCard({ candidate, context, inspect, follow, leads, captureOwner, parcelLinks, summaryModel, chromePins }: {
   candidate: Candidate;
   context: QueryContext;
   leads: IndexLead[];
   captureOwner: string;
+  parcelLinks: Record<string, InvestigativeMove[]>;
+  summaryModel?: string;
+  chromePins: ChromeEvidence[];
   inspect: (fact: Fact, button: HTMLElement | SVGElement, related?: Fact[]) => void;
   follow: (pivot: Pick<AnalystPivot, "query">) => void;
 }) {
@@ -252,7 +269,8 @@ function CandidateCard({ candidate, context, inspect, follow, leads, captureOwne
       <CopyText text={citeFact(source)}>Copy citation</CopyText>
     </div>}
     {candidate.status && canExport && <QuickPin entityId={candidate.id} ownerToken={captureOwner} />}
-    <DossierTools candidate={candidate} context={context} inspect={inspect} leads={leads} captureOwner={captureOwner} />
+    <DossierTools candidate={candidate} context={context} inspect={inspect} leads={leads} captureOwner={captureOwner}
+      parcelLinks={parcelLinks} summaryModel={summaryModel} chromePins={chromePins} />
     {canExport && <div className="export-controls">
       <label className="sr-only" htmlFor={`format-${candidate.id}`}>Dossier format for {candidate.name}</label>
       <select id={`format-${candidate.id}`} value={format} onChange={event => setFormat(event.target.value as "md" | "json")}>
@@ -285,8 +303,39 @@ function CoveragePanel({ rows }: { rows: Coverage[] }) {
   </details>;
 }
 
+function narrows(candidate: Candidate, choice: SteeringChoice) {
+  const facts = candidate.facts;
+  if (choice.category === "city" || choice.category === "zip") {
+    const label = choice.category === "city" ? "Reported city" : "Reported ZIP";
+    return facts.some(fact => fact.label === label && String(fact.value).toLowerCase() === choice.value.toLowerCase());
+  }
+  if (choice.category === "middle") {
+    return facts.some(fact => {
+      if (fact.label !== "Name as reported") return false;
+      const [left, right] = String(fact.value).toUpperCase().replace(/\./g, "").split(",").map(part => part.trim());
+      if (["JR", "SR", "II", "III", "IV"].includes(choice.value)) {
+        return right === choice.value || left.split(/\s+/).at(-1) === choice.value;
+      }
+      const words = (right && !/^(?:JR|SR|II|III|IV)$/.test(right) ? `${right} ${left}` : left).split(/\s+/);
+      if (/^(?:JR|SR|II|III|IV)$/.test(words.at(-1) || "")) words.pop();
+      return words.slice(1, -1).some(word => word.startsWith(choice.value));
+    });
+  }
+  switch (choice.value) {
+    case "Tax roll owners": return facts.some(fact => fact.label === "Owner on tax roll");
+    case "Parcels": return facts.some(fact => fact.label === "Parcel ID");
+    case "Non-homestead / rental situs leads": return candidate.parcel_context?.some(context => context.signals.length) ?? false;
+    case "DBPR licensees": return facts.some(fact => fact.source.provider === "Florida DBPR");
+    case "CMS providers": return facts.some(fact => fact.source.provider === "CMS NPI Registry");
+    case "Business filings": return facts.some(fact => ["Florida Sunbiz", "SEC EDGAR"].includes(fact.source.provider));
+    case "Public profiles": return candidate.handles.length > 0 || facts.some(fact => fact.source.kind === "open index");
+    default: return false;
+  }
+}
+
 export default function Workstation() {
   const [mode, setMode] = useState<Mode>("live");
+  const [chromeEnabled, setChromeEnabled] = useState(true);
   const [analystMode, setAnalystMode] = useState<AnalystMode>("offline");
   const [openAI, setOpenAI] = useState({ configured: false, model: "gpt-6.1-terra" });
   const [given, setGiven] = useState("");
@@ -310,6 +359,12 @@ export default function Workstation() {
   const [purgePending, setPurgePending] = useState(false);
   const [purgeMessage, setPurgeMessage] = useState("");
   const [result, setResult] = useState<SearchResult>();
+  const [narrowing, setNarrowing] = useState<SteeringChoice[]>([]);
+  const [chromeStatus, setChromeStatus] = useState<ChromeStatus>();
+  const [chromePins, setChromePins] = useState<ChromeEvidence[]>([]);
+  const [chromeControl, setChromeControl] = useState<{ id: string; token: string; epoch: number }>();
+  const [chromeError, setChromeError] = useState("");
+  const [chromeBusy, setChromeBusy] = useState(false);
   const [context, setContext] = useState<QueryContext>({ full_name: "", handle: "", city: "", state: "" });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -348,8 +403,50 @@ export default function Workstation() {
   }, []);
 
   const discoveryId = result?.status ? result.id : undefined;
-  const expiry = result?.candidates.flatMap(candidate => candidate.facts).reduce((soonest, fact) =>
-    fact.provenance?.expires_at ? Math.min(soonest, Date.parse(fact.provenance.expires_at)) : soonest, Infinity) ?? Infinity;
+  const chromeReady = !!chromeStatus && chromeStatus.status !== "unavailable";
+  useEffect(() => {
+    if (!chromeControl || !chromeReady) return;
+    const controller = new AbortController();
+    const timer = window.setInterval(async () => {
+      try {
+        const response = await post("chrome-copilot/status", { run_id: chromeControl.id, owner_epoch: chromeControl.epoch },
+          controller.signal, chromeControl.token);
+        if (controller.signal.aborted) return;
+        if (response.ok) {
+          const data = await response.json() as { state: ChromeStatus; pins: ChromeEvidence[] };
+          if (!controller.signal.aborted) { setChromeStatus(data.state); setChromePins(data.pins); }
+        } else if (response.status === 404 || response.status === 403) {
+          setChromeControl(undefined);
+          setChromeStatus(undefined);
+        }
+      } catch { /* Retry at the next interval. */ }
+    }, 1200);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [chromeControl, chromeReady]);
+
+  async function chromeAction(action: "resume" | "pin") {
+    if (!chromeControl || chromeBusy) return;
+    setChromeBusy(true);
+    setChromeError("");
+    try {
+      const response = await post(`chrome-copilot/${action}`, { run_id: chromeControl.id, owner_epoch: chromeControl.epoch,
+        ...(action === "pin" ? { receipt_id: chromeStatus?.receipt?.id } : {}) }, undefined, chromeControl.token);
+      if (!response.ok) throw new Error(await requestError(response));
+      const data = await response.json() as { state: ChromeStatus; pins: ChromeEvidence[] };
+      setChromeStatus(data.state);
+      setChromePins(data.pins);
+    } catch (error) {
+      setChromeError(error instanceof Error ? error.message : "Chrome action failed.");
+    } finally { setChromeBusy(false); }
+  }
+  const allFacts = [...(result?.candidates.flatMap(candidate => [...candidate.facts,
+    ...(candidate.parcel_context || []).flatMap(parcel => [
+      ...parcel.signals, ...[...parcel.nearby, ...parcel.address_records, ...parcel.entity_records,
+        ...(parcel.deed_records || [])].flatMap(item => item.facts),
+    ]),
+  ]) || []), ...(result?.local_matches || []).flatMap(item => item.facts)];
+  const expiry = allFacts.reduce((soonest, fact) => fact.provenance?.expires_at ?
+    Math.min(soonest, Date.parse(fact.provenance.expires_at)) : soonest, Infinity);
   useEffect(() => {
     if (!discoveryId) return;
     const controller = new AbortController();
@@ -372,6 +469,7 @@ export default function Workstation() {
   }, [discoveryId, expiry]);
 
   function inspect(fact: Fact, button: HTMLElement | SVGElement, citations: Fact[] = []) {
+    if (!isCurrent(fact)) return;
     owner.current = button;
     setSelected(fact);
     setRelated(citations.filter(isCurrent));
@@ -407,7 +505,7 @@ export default function Workstation() {
     setPlan(undefined);
     setInterpretation(undefined);
     const command = form.current.elements.namedItem("query") as HTMLInputElement;
-    command.value = value;
+    command.value = formatQueryField("query", value);
     command.focus();
   }
 
@@ -417,6 +515,10 @@ export default function Workstation() {
     runOwner.current = prepared.owner_token;
     runOwnerEpoch.current = prepared.owner_epoch ?? 0;
     setCaptureOwner(prepared.owner_token || "");
+    setChromeControl(prepared.owner_token ? { id: prepared.id, token: prepared.owner_token, epoch: prepared.owner_epoch ?? 0 } : undefined);
+    setChromeStatus(undefined);
+    setChromePins([]);
+    setChromeError("");
     setAccessEpoch(epoch => epoch + 1);
     setWatching(!prepared.owner_token);
     setPlan(undefined);
@@ -426,6 +528,7 @@ export default function Workstation() {
     setStopping(false);
     setTransferCode("");
     setPending(true);
+    setNarrowing([]);
     setError("");
     try {
       let cursor = 0;
@@ -438,11 +541,13 @@ export default function Workstation() {
           setProgress(update);
           setLeads(update.leads);
         } else if (event === "snapshot") {
-          const update = data as { progress: DiscoveryProgress; coverage: Coverage[] };
+          const update = data as { progress: DiscoveryProgress; coverage: Coverage[]; chrome?: ChromeStatus };
           setProgress(update.progress);
           setStreamCoverage(update.coverage);
           setLeads([]);
+          if (update.chrome) setChromeStatus(update.chrome);
         } else if (event === "coverage") setStreamCoverage(rows => [...rows, data as Coverage]);
+        else if (event === "chrome_status" || event === "chrome_needs_human") setChromeStatus(data as ChromeStatus);
         else if (event === "result") {
           terminal = true;
           const snapshot = data as SearchResult;
@@ -597,9 +702,13 @@ export default function Workstation() {
   }
 
   async function submit(criteria: Record<string, string>, deselected: string[] = [], forceResearch = false) {
-    setCaptureOwner("");
-    setAccessEpoch(epoch => epoch + 1);
     if (running.current || purgePending) return;
+    criteria = Object.fromEntries(Object.entries(criteria).map(([field, value]) => [field, formatQueryField(field, value)]));
+    setCaptureOwner("");
+    setChromeControl(undefined);
+    setChromeStatus(undefined);
+    setChromePins([]);
+    setAccessEpoch(epoch => epoch + 1);
     running.current = true;
     submitted.current = criteria;
     const recent = (criteria.query || [criteria.full_name || [criteria.first_name, criteria.last_name].filter(Boolean).join(" "),
@@ -636,6 +745,7 @@ export default function Workstation() {
         ...(research ? { query: query || "" } : {}),
         age_min: age_min ? Number(age_min) : null, age_max: age_max ? Number(age_max) : null,
         excluded_aliases: deselected, mode, analyst_mode: analystMode,
+        chrome_copilot: chromeEnabled,
         allow_remote_analyst: analystMode === "openrouter" || analystMode === "openai" && confirm_model_cost === "on",
         confirm_public_research: confirm_public_research === "on",
       });
@@ -675,17 +785,20 @@ export default function Workstation() {
     if (!form.current || running.current) return;
     form.current.reset();
     setExcluded([]);
-    setGiven(pivot.query.first_name || "");
-    setFull(pivot.query.full_name || "");
+    setGiven(formatQueryField("first_name", pivot.query.first_name || ""));
+    setFull(formatQueryField("full_name", pivot.query.full_name || ""));
     for (const [key, value] of Object.entries(pivot.query)) {
       const input = form.current.elements.namedItem(key);
-      if (input instanceof HTMLInputElement && key !== "first_name" && key !== "full_name") input.value = value;
+      if (input instanceof HTMLInputElement && key !== "first_name" && key !== "full_name") input.value = formatQueryField(key, value);
     }
     form.current.scrollIntoView({ block: "start" });
     void submit(pivot.query, [], !!interpretation?.research);
   }
 
   const shortcuts = indexShortcuts(context.full_name || context.handle || context.keyword || "", context.city, context.county);
+  const steering = result?.steering || progress?.steering;
+  const visibleCandidates = result?.candidates.filter(candidate => narrowing.every(choice => narrows(candidate, choice))) || [];
+  const pinnedBrowserPages = [...new Map([...(result?.chrome_evidence || []), ...chromePins].map(pin => [pin.id, pin])).values()];
   const openAISelected = analystMode === "auto" || analystMode === "openai";
   const openAIWorked = interpretation?.research?.strategist === "openai" || result?.analyst?.used === "openai" ||
     result?.briefing?.strategist === "openai";
@@ -716,17 +829,24 @@ export default function Workstation() {
     </header>
 
     <main className="workspace">
+      <section className="search-hero" aria-labelledby="search-title">
       <div className="intro">
         <p className="eyebrow"><span className="status-dot" aria-hidden="true" /> LOCAL WORKSTATION</p>
-        <h1>Public records search</h1>
-        <p>Resolve candidate identities across registries and inspect the source behind every fact.</p>
+        <h1 id="search-title">Public records search</h1>
+        <p>Search property rolls, professional licenses, business filings and public profiles. Inspect the source behind each result.</p>
       </div>
-      <form className="search surface" ref={form} onSubmit={search} onChange={() => setPlan(undefined)} aria-label="Public records search">
+      <form className="search surface" ref={form} onSubmit={search} onChange={() => setPlan(undefined)}
+        onChangeCapture={event => {
+          if (event.target instanceof HTMLInputElement && event.target.type === "text" &&
+              !(event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)) formatInput(event.target);
+        }} onCompositionEnd={event => {
+          if (event.target instanceof HTMLInputElement) formatInput(event.target);
+        }} aria-label="Public records search">
         <fieldset disabled={pending || purgePending}>
           <legend className="sr-only">Search fields</legend>
           <div className="command">
             <label className="field command-field">Ask or Search Anything
-              <input name="query" autoComplete="off" maxLength={280} placeholder='e.g., "Alex in Boynton" or "Vance Palm Beach"'
+              <input name="query" autoComplete="off" maxLength={280} placeholder="Alex In Boynton Beach"
                 onChange={() => setInterpretation(undefined)} />
             </label>
             <p className="strategist-status">{providerStatus}</p>
@@ -817,10 +937,14 @@ export default function Workstation() {
             </div>
           </div>
           {analystMode === "openai" && <label className="social-attestation">
-            <input name="confirm_model_cost" type="checkbox" required /> Allow one optional OpenAI briefing call, up to $0.02. Only anonymous options leave this workstation.
+            <input name="confirm_model_cost" type="checkbox" required /> Allow one optional OpenAI advisory call per search, up to $0.02. Only anonymous options leave this workstation.
           </label>}
           {mode === "live" && <div className="social-investigation">
             <p className="live-note">Live mode sends search terms to the approved registries in the preview.</p>
+            <label className="live-note social-attestation">
+              <input type="checkbox" checked={chromeEnabled} onChange={event => setChromeEnabled(event.target.checked)} />
+              Launch Chrome Co-Pilot for the public browser search
+            </label>
             <label className="live-note social-attestation">
               <input type="checkbox" name="confirm_public_research" required />
               I confirm a lawful purpose and an adult subject for this live search.
@@ -829,6 +953,7 @@ export default function Workstation() {
           {analystMode === "openrouter" && <p className="live-note">OpenRouter receives anonymous signal categories for this search. Record links, names and photos stay on this workstation.</p>}
         </fieldset>
       </form>
+      </section>
       <CaseShelf query={historyQuery} revision={historyRevision} load={loadExample} />
       {!!countyDirectory.length && <details className="surface discovery-panel">
         <summary>Official Florida public records</summary>
@@ -902,7 +1027,7 @@ export default function Workstation() {
             <OperatorSocialEvidence key={candidate.id} entityId={candidate.id} ownerToken={captureOwner} />)}
         </section>}
         <div className="section-header">
-          <h2 id="results-title">Candidates {result && <span>{result.candidates.length}</span>}</h2>
+          <h2 id="results-title">Candidates {result && <span>{visibleCandidates.length}</span>}</h2>
           {result && <span className="mode-label">{result.mode === "offline" ? "Synthetic fixtures" : "Live public records"}</span>}
           {!pending && !result && <button type="button" className="button subtle" onClick={() => void watchDiscovery()}>
             Watch active search
@@ -931,6 +1056,45 @@ export default function Workstation() {
             onClick={() => void resetDiscovery()}>Discard this search</button>}
           {transferCode && <p>Copy this code into the other tab within one minute. <code>{transferCode}</code></p>}
         </div>}
+        {chromeStatus && <section className="surface copilot" aria-label="Live Chrome Co-Pilot">
+          <h3>Live Chrome Co-Pilot</h3>
+          <p role="status">{chromeStatus.detail}</p>
+          {chromeStatus.receipt && <p>{sourceLink(chromeStatus.receipt.source.url, chromeStatus.receipt.title)}</p>}
+          {chromeControl && chromeReady && <div className="copilot-options">
+            {["needs_human", "ready", "pinned"].includes(chromeStatus.status) && <button type="button"
+              className={chromeStatus.status === "needs_human" ? "button primary" : "button secondary"} disabled={chromeBusy}
+              onClick={() => void chromeAction("resume")}>
+              {chromeStatus.status === "needs_human" ? "Take Control in Chrome → Click Resume When Ready" : "Resume Chrome review"}</button>}
+            {chromeStatus.status === "ready" && chromeStatus.receipt && <button type="button" className="button primary"
+              disabled={chromeBusy} onClick={() => void chromeAction("pin")}>Pin to Evidence Board &amp; Update Terra Summary</button>}
+          </div>}
+          {chromeError && <p role="alert">{chromeError}</p>}
+          {!!shortcuts.length && <details className="index-shortcuts">
+            <summary>Open other native searches</summary>
+            <ul className="social-matrix">{shortcuts.map(link => <li key={link.label}>
+              {sourceLink(link.url, link.label)}{link.terms && <code>{link.terms}</code>}
+            </li>)}</ul>
+          </details>}
+          <ChromeEvidenceList pins={pinnedBrowserPages} />
+        </section>}
+        {(pending && active || !!steering?.questions.length) && <section className="surface copilot" aria-label="Terra Co-Pilot: Optional Narrow-Down">
+          <h3>Terra Co-Pilot: Optional Narrow-Down</h3>
+          {!steering ? <p>Waiting for the first set of source results.</p> : <>
+            <p className="candidate-note">{steering.model_id || "Built-in strategist"} · {pending ?
+              "Selected filters apply as soon as results arrive." : "Selections filter the current candidates."}</p>
+            {steering.questions.map(question => <div className="roll-signal" key={question.label}>
+              <strong>{question.label}</strong><div className="copilot-options">
+                {question.choices.map(choice => {
+                  const selected = narrowing.some(item => item.category === choice.category && item.value === choice.value);
+                  return <button type="button" className="button secondary" aria-pressed={selected} key={choice.value}
+                    onClick={() => setNarrowing(items => [...items.filter(item => item.category !== choice.category),
+                      ...(selected ? [] : [choice])])}>{choice.value}</button>;
+                })}
+              </div>
+            </div>)}
+            {!!narrowing.length && <button type="button" className="button subtle" onClick={() => setNarrowing([])}>Clear filters</button>}
+          </>}
+        </section>}
         {pending && progress && progress.outgoing.length > 0 &&
           <details className="surface discovery-panel" aria-label="Outbound requests">
             <summary>Outbound requests</summary><ol>{progress.outgoing.map(item => <li key={item.url}>
@@ -947,7 +1111,8 @@ export default function Workstation() {
           <h3>Ready to search</h3><p>Load the sample to see how one name can lead to several distinct candidates.</p>
         </div>}
         {result && <>
-          {result.briefing && <Briefing briefing={result.briefing} inspect={inspect} follow={follow} leads={leads} />}
+          {result.briefing && <Briefing briefing={result.briefing} inspect={inspect} follow={follow} leads={leads}
+            chromePins={pinnedBrowserPages} />}
           {scopeNote && <p className="results-note">{scopeNote}</p>}
           <p className="results-note" role="status">{result.status ? <><strong>{statuses[result.status]}</strong> · {result.partial ?
             `Partial snapshot (${result.partial}). ` : ""}{result.status === "abstained ambiguous" ? "Add a surname, ZIP or employer to narrow the search." :
@@ -956,19 +1121,26 @@ export default function Workstation() {
           {result.analyst && <p className="results-note">Analyst used {analystLabels[result.analyst.used]}
             {result.analyst.fallback && " · " + analystLabels[result.analyst.requested] + " unavailable for this run"}.</p>}
           <CoveragePanel rows={result.coverage} />
+          {!!result.local_matches?.length && <details className="surface discovery-panel">
+            <summary>Local official snapshot matches ({result.local_matches.length})</summary>
+            <ContextRecords items={result.local_matches} inspect={inspect} />
+          </details>}
+          <PublicTopicLinks city={context.city} handle={context.handle} keyword={context.keyword} />
           {!!shortcuts.length && <details className="surface discovery-panel index-shortcuts">
             <summary>Preview public index searches</summary>
-            <p className="candidate-note">DuckDuckGo receives the terms shown when you open a search.</p>
+            <p className="candidate-note">Each publisher receives the terms shown when you open its search.</p>
             <ul className="social-matrix">{shortcuts.map(shortcut => <li key={shortcut.label}><strong>{shortcut.label}</strong>
               <code>{shortcut.terms}</code>{sourceLink(shortcut.url, "Open " + shortcut.label + " index search")}</li>)}</ul>
           </details>}
           {!result.briefing && !!leads.length && <section className="surface discovery-panel" aria-label="Live web index leads">
             <WebIndexLeads leads={leads} expanded />
           </section>}
-          <div className="candidate-grid">{[...result.candidates].sort((a, b) =>
+          {!!narrowing.length && !visibleCandidates.length && <p className="candidate-note" role="status">No candidates match the selected filters.</p>}
+          <div className="candidate-grid">{visibleCandidates.sort((a, b) =>
             (a.ai_rank ?? Infinity) - (b.ai_rank ?? Infinity) || b.confidence - a.confidence).map(candidate =>
             <CandidateCard key={candidate.id} candidate={candidate} context={context} inspect={inspect} follow={follow} leads={leads}
-              captureOwner={captureOwner} />)}</div>
+              captureOwner={captureOwner} parcelLinks={result.parcel_links || {}} summaryModel={result.briefing?.model_id}
+              chromePins={pinnedBrowserPages} />)}</div>
         </>}
       </section>
       <details className="surface discovery-panel purge-panel">

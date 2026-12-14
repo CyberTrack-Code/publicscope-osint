@@ -130,7 +130,8 @@ def test_papa_and_dbpr_replay_follow_live_provider_boundary(monkeypatch):
         if str(request.url).startswith(PALM_BEACH_PARCEL + "/query"):
             where = request.url.params["where"]
             assert "UPPER(MUNICIPALITY)='BOYNTON BEACH'" in where and "UPPER(OWNER_NAME1) LIKE '%ALEX%'" in where
-            assert "CONFID_FLG" in where and request.url.params["returnGeometry"] == "false"
+            assert "CONFID_FLG" in where and request.url.params["returnGeometry"] == "true"
+            assert request.url.params["outSR"] == "4326"
             return httpx.Response(200, json={"features": [{"attributes": {
                 "OBJECTID": oid, "PARID": f"P-{oid}", "OWNER_NAME1": "FENFORD, ALEX ROWAN",
                 "SITE_ADDR_STR": "19 Example Fern Way", "MUNICIPALITY": "BOYNTON BEACH",
@@ -217,7 +218,9 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
     assert result.briefing.strategist == ("openai" if api_key else "offline")
     assert bool(schemas) == bool(api_key)
     if api_key:
-        assert schemas == ["publicscope_briefing"]
+        assert schemas == ["publicscope_steering"]
+        assert result.steering.strategist == "openai"
+        assert 2 <= len(result.steering.questions) <= 4
     assert {item.hop for item in result.pivots} == {2, 3}
     assert sum(pivot.hop == 2 for pivot in result.pivots) == 2
     assert {"Seed", "Corroborate", "Expand", "Build executive briefing"} <= set(progress)
@@ -241,7 +244,7 @@ def test_automatic_strategist_never_calls_ollama_and_openai_schema_is_private(mo
     digest = sha256(saved.encode("utf-8")).hexdigest()
     if api_key:
         assert result.briefing.model_id == "gpt-6.1-terra"
-        print("V12-G6 mocked opt-in gpt-6.1-terra: one anonymous briefing call; model ID verified; no automatic Ollama")
+        print("V12.3 mocked opt-in gpt-6.1-terra: one anonymous steering and briefing call; model ID verified")
     else:
         print("V6-G1 key unset: offline strategist, 0 model calls ($0), no automatic Ollama")
     print("V6-G4 SQLite stores canonical atomic briefing lines; withdrawn source fields drop from reloaded claims")

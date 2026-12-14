@@ -179,6 +179,7 @@ class SmartSearch(Search):
     excluded_aliases: Annotated[tuple[str, ...], Field(max_length=2)] = ()
     analyst_mode: AnalystMode = "offline"
     allow_remote_analyst: bool = False
+    chrome_copilot: StrictBool = True
 
     @field_validator("first_name", "last_name", "locality")
     @classmethod
@@ -361,6 +362,7 @@ class Observation:
     pivot_ceiling: int = 100
     unit_vetoes: frozenset[tuple[str, datetime]] = field(default_factory=frozenset, repr=False)
     address_window: AddressWindow | None = field(default=None, repr=False, compare=False)
+    parcel_point: tuple[float, float] | None = field(default=None, repr=False, compare=False)
 
 
 class Coverage(BaseModel):
@@ -442,6 +444,8 @@ class Candidate(BaseModel):
     next_best_pivots: list[AnalystPivot] = Field(default_factory=list)
     deduction: DeductiveCase | None = None
     component_id: str = ""
+    parcel_context: list[ParcelContext] = Field(default_factory=list)
+    intelligence: list[BriefingLine] = Field(default_factory=list)
 
 
 class AnalystCitation(BaseModel):
@@ -546,6 +550,51 @@ class ExecutiveBriefing(BaseModel):
     follow_ups: list[ResearchPivot]
 
 
+class ContextRecord(BaseModel):
+    facts: Annotated[list[Fact], Field(min_length=1, max_length=10)]
+    snapshot_unit: str = ""
+    point: ParcelPoint | None = None
+
+
+class ParcelPoint(BaseModel):
+    lat: float = Field(ge=24, le=31.1)
+    lon: float = Field(ge=-88, le=-79)
+    evidence: Fact
+
+
+class ParcelContext(BaseModel):
+    parcel: Fact
+    signals: list[Fact] = Field(default_factory=list)
+    nearby: list[ContextRecord] = Field(default_factory=list)
+    address_records: list[ContextRecord] = Field(default_factory=list)
+    entity_records: list[ContextRecord] = Field(default_factory=list)
+    deed_records: list[ContextRecord] = Field(default_factory=list)
+    links: list[InvestigativeMove] = Field(default_factory=list)
+    point: ParcelPoint | None = None
+
+
+class SteeringChoice(BaseModel):
+    category: Literal["city", "zip", "middle", "role"]
+    value: str
+
+
+class SteeringQuestion(BaseModel):
+    label: str
+    choices: list[SteeringChoice]
+
+
+class SteeringPanel(BaseModel):
+    strategist: Literal["offline", "openai", "ollama", "openrouter"] = "offline"
+    model_id: str = ""
+    questions: list[SteeringQuestion] = Field(default_factory=list)
+
+
+class ChromeEvidence(BaseModel):
+    id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    title: str = Field(min_length=1, max_length=220)
+    source: Source
+
+
 class IndexLead(BaseModel):
     url: str
     title: str = Field(default="", max_length=240)
@@ -568,3 +617,7 @@ class SearchResult(BaseModel):
     research: ResearchPlan | None = None
     briefing: ExecutiveBriefing | None = None
     pivots: list[ResearchPivot] = Field(default_factory=list)
+    steering: SteeringPanel | None = None
+    local_matches: list[ContextRecord] = Field(default_factory=list)
+    parcel_links: dict[str, list[InvestigativeMove]] = Field(default_factory=dict)
+    chrome_evidence: list[ChromeEvidence] = Field(default_factory=list)

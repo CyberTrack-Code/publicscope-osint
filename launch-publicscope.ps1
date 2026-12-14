@@ -47,6 +47,22 @@ function Wait-PublicScope {
     throw "$Url did not become ready. See .runtime/*.log."
 }
 
+function Open-PublicScopeBrowser([string]$Url) {
+    $chrome = Get-Command -Name chrome.exe, chrome -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($null -ne $chrome) {
+        try { Start-Process -FilePath $chrome.Source -ArgumentList $Url; return } catch { }
+    }
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LocalAppData)) {
+        if (!$base) { continue }
+        $candidate = Join-Path $base 'Google\Chrome\Application\chrome.exe'
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            try { Start-Process -FilePath $candidate -ArgumentList $Url; return } catch { }
+        }
+    }
+    Start-Process $Url
+}
+
 Push-Location -LiteralPath $root
 try {
     foreach ($setting in $modelSettings) {
@@ -114,7 +130,12 @@ try {
     Wait-PublicScope $engineProcess 'http://127.0.0.1:4320/health' @{'X-PublicScope-Internal' = $env:PUBLICSCOPE_WORKER_TOKEN}
     Wait-PublicScope $uiProcess 'http://127.0.0.1:4319/' @{} 'Public records search'
     Write-Host 'PublicScope is ready at http://127.0.0.1:4319/ . Press Ctrl+C to stop.'
-    if (!$NoBrowser) { Start-Process 'http://127.0.0.1:4319/' }
+    if (!$NoBrowser) {
+        $workerToken = $env:PUBLICSCOPE_WORKER_TOKEN
+        [Environment]::SetEnvironmentVariable('PUBLICSCOPE_WORKER_TOKEN', $null, 'Process')
+        try { Open-PublicScopeBrowser 'http://127.0.0.1:4319/' }
+        finally { $env:PUBLICSCOPE_WORKER_TOKEN = $workerToken }
+    }
     while (!$engineProcess.HasExited -and !$uiProcess.HasExited) { Start-Sleep -Milliseconds 600 }
     throw 'A PublicScope process ended. See .runtime/*.log.'
 } finally {

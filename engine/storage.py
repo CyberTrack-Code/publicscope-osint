@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,7 +15,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from .models import (DISCOVERY_POLICY, BriefingLine, Candidate, Coverage, ExecutiveBriefing, Fact, Record, ResearchPivot, Search,
+from .models import (DISCOVERY_POLICY, BriefingLine, Candidate, ContextRecord, Coverage, ExecutiveBriefing, Fact, Record, ResearchPivot, Search,
                      SearchResult, SparseSearch)
 from .social import POLICY as SOCIAL_POLICY
 from .record_policy import public_record
@@ -23,6 +24,7 @@ from .resolve import corporate_key
 from .snapshots import DBPR_FILES, ID
 
 ROOT = Path(__file__).resolve().parents[1]
+SESSION_STREET_ROWS = 100_000
 SCHEMA = f"""
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS queries (
@@ -121,8 +123,14 @@ CREATE TABLE IF NOT EXISTS official_record(
   status TEXT NOT NULL, locator TEXT NOT NULL, organization TEXT NOT NULL, entity_key TEXT,
   context TEXT NOT NULL, UNIQUE(unit,publisher_id,role,locator));
 CREATE INDEX IF NOT EXISTS official_exact ON official_record(publisher_id,unit,role,name);
+CREATE INDEX IF NOT EXISTS official_unit_city ON official_record(unit,city_key,publisher_id);
 CREATE INDEX IF NOT EXISTS official_latest_entity ON official_record(family,publisher_id);
 CREATE INDEX IF NOT EXISTS official_legal_name ON official_record(family,entity_key);
+CREATE INDEX IF NOT EXISTS official_entity_name ON official_record(family,role,name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS official_roll_street ON official_record(county_key,city_key,json_extract(context,'$.street'))
+  WHERE family='dor' AND role='Owner as listed on assessment roll';
+CREATE INDEX IF NOT EXISTS official_roll_subdivision ON official_record(county_key,city_key,json_extract(context,'$.subdivision'))
+  WHERE family='dor' AND role='Owner as listed on assessment roll';
 CREATE TABLE IF NOT EXISTS sunbiz_versions(publisher_id TEXT PRIMARY KEY, unit TEXT NOT NULL, publication TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS official_revocation(scope TEXT NOT NULL, publisher_id TEXT NOT NULL, PRIMARY KEY(scope,publisher_id));
 CREATE VIRTUAL TABLE IF NOT EXISTS official_fts USING fts5(name,organization,content='official_record',content_rowid='rowid',
@@ -249,6 +257,8 @@ class Storage:
 
     def __init__(self, directory: Path):
         self.directory = directory
+        self._street_index = {}
+        self._street_lock = threading.Lock()
         directory.mkdir(parents=True, exist_ok=True)
         self.database = directory / "publicscope.db"
         with self.connect() as db:
@@ -310,6 +320,15 @@ class Storage:
         family = manifest.family
         scope = manifest.unit
         unit = f"{scope}-{publication}" if scope == "sunbiz:daily" else scope
+        street_index = {}
+        street_rows = 0
+
+        def remember(row):
+            nonlocal street_rows
+            if row.street_key and street_rows < SESSION_STREET_ROWS:
+                street_index.setdefault(row.street_key, []).append((row.identifier, row.locator))
+                street_rows += 1
+
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute("SELECT publication,sha256 FROM snapshot_watermark WHERE unit=?", (scope,)).fetchone()
@@ -317,6 +336,9 @@ class Storage:
                 if previous == (publication, manifest.sha256) and db.execute(
                     "SELECT 1 FROM official_snapshot WHERE unit=? AND expires>?", (unit, datetime.now(timezone.utc).timestamp()),
                 ).fetchone():
+                    for row in values:
+                        remember(row)
+                    self._activate_street_index(unit, manifest, street_rows, street_index)
                     return {"unit": unit, "status": "already active"}
                 raise ValueError("Publication is not newer than the watermark.")
             if scope == "sunbiz:daily" and previous and manifest.previous_sha256 != previous[1]:
@@ -342,6 +364,7 @@ class Storage:
                                        (row.identifier, unit))
                     if row.identifier in denied or family == "sunbiz" and not eligible:
                         continue
+                    remember(row)
                     yield (unit, family, row.identifier, row.role, row.name, row.city, place_key(row.city), row.county,
                            county_key(row.county), row.status, row.locator, row.organization,
                            corporate_key(row.name) if row.role == "Sunbiz entity" else None, json.dumps(row.context or {}))
@@ -361,32 +384,53 @@ class Storage:
                 receipt.update(values.statistics)
                 db.execute("UPDATE official_snapshot SET receipt=? WHERE unit=?", (json.dumps(receipt), unit))
             db.execute("INSERT OR REPLACE INTO snapshot_watermark VALUES(?,?,?)", (scope, publication, manifest.sha256))
+        self._activate_street_index(unit, manifest, street_rows, street_index)
         return {"unit": unit, "status": "active", "records": count, "source": receipt}
 
-    def snapshot_inventory(self):
-        with self.connect() as db:
-            rows = db.execute("""SELECT s.unit,s.expires,s.receipt,(SELECT count(*) FROM official_record r WHERE r.unit=s.unit)
-                FROM official_snapshot s ORDER BY s.unit""").fetchall()
+    def _activate_street_index(self, unit, manifest, street_rows, street_index):
+        with self._street_lock:
+            self._street_index.pop(unit, None)
+            if street_index:
+                self._street_index[unit] = (manifest.sha256, manifest.expires_at.timestamp(), street_rows, street_index)
+            rows = sum(item[2] for item in self._street_index.values())
+            while rows > SESSION_STREET_ROWS:
+                rows -= self._street_index.pop(next(iter(self._street_index)))[2]
+
+    def snapshot_inventory(self, *, connection=None):
+        if connection is None:
+            with self.connect() as db:
+                return self.snapshot_inventory(connection=db)
+        rows = connection.execute("""SELECT s.unit,s.expires,s.receipt,(SELECT count(*) FROM official_record r WHERE r.unit=s.unit)
+            FROM official_snapshot s ORDER BY s.unit""").fetchall()
         now = datetime.now(timezone.utc).timestamp()
         loaded = {unit: {"unit": unit, "status": "active" if expires > now else "expired", "records": count,
                          "source": json.loads(receipt)} for unit, expires, receipt, count in rows}
         return [loaded.get(f"dbpr:{name}", {"unit": f"dbpr:{name}", "status": "listed, no local snapshot"})
                 for name in DBPR_FILES] + [row for unit, row in loaded.items() if not unit.startswith("dbpr:")]
 
-    def search_snapshots(self, query, *, connection=None):
+    def search_snapshots(self, query, *, connection=None, unit="", limit=50, allow_unknown_city=False, locality_only=False):
         if connection is None:
             with self.connect() as db:
-                return self.search_snapshots(query, connection=db)
+                return self.search_snapshots(query, connection=db, unit=unit, limit=limit,
+                                             allow_unknown_city=allow_unknown_city, locality_only=locality_only)
         terms = re.findall(r"[^\W_]+", query.text, re.UNICODE)
         if not terms or len(terms) > 12 or (query.prefix and (query.exact_id or len(terms[-1]) < 3)):
             return []
         clauses = ["s.expires>?"]
         args = [datetime.now(timezone.utc).timestamp()]
+        if unit:
+            clauses.append("s.unit=?")
+            args.append(unit)
         for field, value in (("city_key", place_key(query.city)), ("county_key", county_key(query.county))):
             if value:
-                clauses.append(f"r.{field}=?")
+                clauses.append(f"(r.{field}=? OR r.{field}='')" if field == "city_key" and allow_unknown_city else f"r.{field}=?")
                 args.append(value)
-        if query.exact_id:
+        if locality_only:
+            if not unit or not (query.city or query.county):
+                return []
+            join = "official_record r"
+            order = "r.publisher_id,r.role,r.locator"
+        elif query.exact_id:
             join = "official_record r"
             clauses.append("r.publisher_id=?")
             args.append(query.text.upper())
@@ -398,7 +442,43 @@ class Storage:
             order = "bm25(official_fts),s.unit,r.publisher_id,r.role,r.locator"
         rows = connection.execute(f"""SELECT r.publisher_id,r.role,r.name,r.city,r.county,r.status,r.locator,r.organization,
             r.context,s.receipt FROM {join} JOIN official_snapshot s ON s.unit=r.unit
-            WHERE {' AND '.join(clauses)} ORDER BY {order} LIMIT 50""", args)
+            WHERE {' AND '.join(clauses)} ORDER BY {order} LIMIT ?""", (*args, limit))
+        return [self._snapshot_row(row) for row in rows]
+
+    def snapshot_entities(self, name, *, connection):
+        normalized = corporate_key(name)
+        criteria = "r.entity_key=?" if normalized else "r.name=? COLLATE NOCASE"
+        rows = connection.execute(f"""SELECT DISTINCT r.publisher_id FROM official_record r
+            JOIN official_snapshot s USING(unit) WHERE r.family='sunbiz' AND r.role='Sunbiz entity' AND {criteria}
+            AND s.expires>? ORDER BY r.publisher_id LIMIT 2""", (normalized or name, datetime.now(timezone.utc).timestamp())).fetchall()
+        return [row[0] for row in rows]
+
+    def snapshot_street_matches(self, street, *, connection):
+        now = datetime.now(timezone.utc).timestamp()
+        with self._street_lock:
+            for unit in tuple(self._street_index):
+                if self._street_index[unit][1] <= now:
+                    del self._street_index[unit]
+            refs = [(unit, digest, pair) for unit, (digest, _, _, index) in self._street_index.items()
+                    for pair in index.get(street, ())[:8]]
+        matches = []
+        for unit, digest, (pid, locator) in refs:
+            row = connection.execute("""SELECT r.publisher_id,r.role,r.name,r.city,r.county,r.status,r.locator,r.organization,
+                r.context,s.receipt FROM official_record r JOIN official_snapshot s USING(unit)
+                WHERE r.unit=? AND r.publisher_id=? AND r.locator=? AND s.expires>?
+                AND json_extract(s.receipt,'$.sha256')=? LIMIT 1""", (unit, pid, locator, now, digest)).fetchone()
+            if row:
+                matches.append(self._snapshot_row(row))
+        return matches[:16]
+
+    def snapshot_parcel_context(self, parcel, county, city, street, subdivision, *, connection):
+        rows = connection.execute("""SELECT r.publisher_id,r.role,'',r.city,r.county,'',r.locator,'',
+            r.context,s.receipt FROM official_record r JOIN official_snapshot s USING(unit)
+            WHERE r.family='dor' AND r.role='Owner as listed on assessment roll' AND r.county_key=?
+            AND r.city_key=? AND s.expires>? AND r.publisher_id<>?
+            AND (json_extract(r.context,'$.street')=? OR json_extract(r.context,'$.subdivision')=?)
+            ORDER BY r.publisher_id LIMIT 8""", (county_key(county), place_key(city),
+                    datetime.now(timezone.utc).timestamp(), parcel, street or None, subdivision or None)).fetchall()
         return [self._snapshot_row(row) for row in rows]
 
     @staticmethod
@@ -448,10 +528,20 @@ class Storage:
             query = "(unit=? OR family=? OR ( ?='sunbiz:daily' AND unit GLOB 'sunbiz:daily-*'))"
             args = (unit, unit, unit)
             if pid:
-                return db.execute(f"DELETE FROM official_record WHERE {query} AND publisher_id=?", (*args, pid)).rowcount
-            removed = db.execute(f"DELETE FROM official_record WHERE {query}", args).rowcount
-            db.execute(f"DELETE FROM official_snapshot WHERE {query}", args)
-            return removed
+                removed = db.execute(f"DELETE FROM official_record WHERE {query} AND publisher_id=?", (*args, pid)).rowcount
+            else:
+                removed = db.execute(f"DELETE FROM official_record WHERE {query}", args).rowcount
+                db.execute(f"DELETE FROM official_snapshot WHERE {query}", args)
+        with self._street_lock:
+            for scope in tuple(self._street_index):
+                if scope == unit or scope.split(":")[0] == unit or unit == "sunbiz:daily" and scope.startswith(unit + "-"):
+                    if not pid:
+                        del self._street_index[scope]
+                        continue
+                    digest, expiry, _, index = self._street_index[scope]
+                    filtered = {key: kept for key, pairs in index.items() if (kept := [pair for pair in pairs if pair[0] != pid])}
+                    self._street_index[scope] = (digest, expiry, sum(map(len, filtered.values())), filtered)
+        return removed
 
     def reserve_licensed(self, provider, trial, now, verified, balance, trial_ceiling):
         day = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -742,6 +832,19 @@ class Storage:
                             candidates=[candidate for candidate, _ in candidates])
 
     @staticmethod
+    def _context_visible(db, item, now, *, exporting=False):
+        if not all(fact.provenance and fact.provenance.allowed(now, exporting=exporting) for fact in item.facts):
+            return False
+        if not item.snapshot_unit:
+            return True
+        fact = item.facts[0]
+        return bool(db.execute("""SELECT 1 FROM official_record r JOIN official_snapshot s USING(unit)
+            WHERE r.publisher_id=? AND s.expires>? AND json_extract(s.receipt,'$.unit')=?
+            AND json_extract(s.receipt,'$.sha256')=? AND (r.locator=? OR r.locator || ' · archive member ' ||
+            json_extract(s.receipt,'$.member')=?) LIMIT 1""", (fact.source.record_id, now.timestamp(), item.snapshot_unit,
+                fact.source.response_sha256, fact.provenance.locator, fact.provenance.locator)).fetchone())
+
+    @staticmethod
     def _candidate(db, entity_id, *, exporting=False):
         row = db.execute("SELECT payload,query_id FROM resolved_entities WHERE id=?", (entity_id,)).fetchone()
         if not row:
@@ -784,8 +887,19 @@ class Storage:
             *(fact for item in (*deduction.narrative, *deduction.timeline, *deduction.threads) for fact in item.evidence),
         )):
             deduction = None
+        intelligence = [BriefingLine.from_fact(fact) for line in candidate.intelligence if (fact := lookup(line.evidence[0]))]
+        contexts = []
+        for context in candidate.parcel_context:
+            if not lookup(context.parcel):
+                continue
+            contexts.append(context.model_copy(update={
+                field: [item for item in getattr(context, field) if Storage._context_visible(db, item, now, exporting=exporting)]
+                for field in ("nearby", "address_records", "entity_records", "deed_records")
+            } | {"links": [link for link in context.links if lookup(link.fact)],
+                 "signals": [fact for fact in context.signals if visible(fact)]}))
         if len(facts) == len(candidate.facts) and len(graph) == len(candidate.graph):
-            return candidate.model_copy(update={"graph": graph, "deduction": deduction})
+            return candidate.model_copy(update={"graph": graph, "deduction": deduction, "intelligence": intelligence,
+                                                "parcel_context": contexts})
         if not any(fact.label == "Name as reported" and fact.value == candidate.name for fact in facts):
             return None
         return candidate.model_copy(update={
@@ -794,7 +908,7 @@ class Storage:
             "handles": [str(fact.value).removeprefix("@") for fact in facts if fact.relation == "public-handle"],
             "reasons": ["Some evidence is withheld by current retention or export policy."],
             "ai_rank": None, "ai_signal_badge": None, "ai_rationale": None, "ai_citations": [], "next_best_pivots": [],
-            "deduction": None,
+            "deduction": None, "intelligence": intelligence, "parcel_context": contexts,
         })
 
     def read_discovery(self, run_id: str) -> SearchResult | None:
@@ -806,7 +920,11 @@ class Storage:
                 return None
             entities = db.execute("SELECT id FROM resolved_entities WHERE query_id=? ORDER BY rowid", (run_id,)).fetchall()
             candidates = [result for entity, in entities if (result := self._candidate(db, entity))]
-        summary = json.loads(row[2])
+            summary = json.loads(row[2])
+            if summary.get("local_matches"):
+                now = datetime.now(timezone.utc)
+                summary["local_matches"] = [item for value in summary["local_matches"]
+                                            if self._context_visible(db, item := ContextRecord.model_validate(value), now)]
         coverage = json.loads(row[1])
         if len(entities) != len(candidates) or any(candidate.reasons == ["Some evidence is withheld by current retention or export policy."]
                                                    for candidate in candidates):
@@ -824,7 +942,24 @@ class Storage:
                                      fact_identity((pivot := ResearchPivot.model_validate(entry)).evidence) in available]
         return SearchResult(id=run_id, mode=row[0], coverage=coverage, candidates=candidates, **summary)
 
+    def save_chrome_pins(self, run_id, pins):
+        if not pins:
+            return
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT summary FROM discovery_snapshots WHERE query_id=? AND policy=?",
+                             (run_id, DISCOVERY_POLICY)).fetchone()
+            if row:
+                summary = json.loads(row[0])
+                current = {entry["id"]: entry for entry in summary.get("chrome_evidence", [])}
+                current.update((item.id, item.model_dump(mode="json")) for item in pins)
+                summary["chrome_evidence"] = list(current.values())[:5]
+                db.execute("UPDATE discovery_snapshots SET summary=? WHERE query_id=?", (json.dumps(summary), run_id))
+
     def purge(self, *, expired_only=False) -> None:
+        if not expired_only:
+            with self._street_lock:
+                self._street_index.clear()
         now = datetime.now(timezone.utc)
         cutoff = (now - timedelta(days=30)).isoformat()
         with self.connect() as db:
@@ -1013,6 +1148,21 @@ class Storage:
                     for fact in edge.evidence
                 )
                 lines.append(f"| {markdown_escape(edge.label)} · {markdown_escape(edge.target)} | {edge.strength} | {citations} |")
+            if candidate.intelligence:
+                lines.extend(["", "## AI Intelligence Summary", ""])
+                for line in candidate.intelligence:
+                    fact, = line.evidence
+                    lines.append(f"- {markdown_escape(line.text)} · {markdown_escape(fact.source.record_id)} · "
+                                 f"<{fact.source.url}> · {fact.source.retrieved_at.isoformat()}")
+            if candidate.parcel_context:
+                lines.extend(["", "## Same-Street & Subdivision Roll Context", "",
+                              "Independent publisher observations carry zero identity weight."])
+                for context in candidate.parcel_context:
+                    for fact in (context.parcel, *context.signals, *(fact for item in
+                            (*context.nearby, *context.address_records, *context.entity_records, *context.deed_records) for fact in item.facts)):
+                        lines.append(f"- {markdown_escape(fact.label)} · {markdown_escape(fact.value)} · "
+                                     f"{markdown_escape(fact.source.record_id)} · <{fact.source.url}> · "
+                                     f"{fact.source.retrieved_at.isoformat()}")
             if case := candidate.deduction:
                 def cites(evidence):
                     return "; ".join(f"{markdown_escape(fact.record_key)} · {markdown_escape(fact.label)}"

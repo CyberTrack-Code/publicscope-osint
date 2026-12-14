@@ -41,6 +41,7 @@ class RunStream:
         self.coverage = []
         self.progress = {"stage": "Prepare", "outgoing": [], "leads": [], "pivots": []}
         self.terminal = None
+        self.chrome_state = None
         self.signal = asyncio.Event()
         self.generation = 0
         self.observers = 0
@@ -172,6 +173,8 @@ class RunStream:
                              "leads": list(data["leads"]), "pivots": list(data["pivots"])}
         elif name == "coverage":
             self.coverage.append(data)
+        elif name in {"chrome_status", "chrome_needs_human"}:
+            self.chrome_state = data
         if name in {"result", "error"}:
             # Keep a result marker. Each delivery reopens the committed, policy-filtered snapshot.
             self.terminal = (name, data)
@@ -180,7 +183,7 @@ class RunStream:
             if self.timer:
                 self.timer.cancel()
         else:
-            replay = {**self.progress, "leads": []} if name == "progress" else data
+            replay = {**self.progress, "leads": [], "parcel_links": {}} if name == "progress" else data
             self.events.append((self.sequence, name, event_frame(self.sequence, name, replay)))
         self.signal.set()
 
@@ -192,8 +195,9 @@ class RunStream:
                 self.signal.clear()
                 if self.events and cursor < self.events[0][0] - 1:
                     cursor = self.sequence - int(self.terminal is not None)
-                    progress = {**self.progress, "leads": []}
-                    yield event_frame(cursor, "snapshot", {"progress": progress, "coverage": self.coverage})
+                    progress = {**self.progress, "leads": [], "parcel_links": {}}
+                    yield event_frame(cursor, "snapshot", {"progress": progress, "coverage": self.coverage,
+                                                           "chrome": self.chrome_state})
                 for sequence, name, frame in tuple(self.events):
                     if self.resetting or generation and generation != self.generation:
                         return
@@ -212,14 +216,17 @@ class RunStream:
                             return
                         if data is None:
                             name, data = "error", {"detail": "This snapshot was removed by local retention policy."}
-                        elif generation and self.progress["leads"] and time.monotonic() < self.leads_until:
-                            data = data.model_copy(update={"leads": self.progress["leads"]})
+                        elif generation and time.monotonic() < self.leads_until:
+                            admitted = {context.parcel.record_key for card in data.candidates for context in card.parcel_context}
+                            data = data.model_copy(update={"leads": self.progress["leads"], "parcel_links": {
+                                key: links for key, links in self.progress.get("parcel_links", {}).items() if key in admitted}})
                     yield event_frame(self.sequence, name, data)
                     return
                 if self.sequence > cursor:
                     continue
                 # A live subscriber sees the most recent state, never an old transient link.
-                yield event_frame(cursor, "progress", self.progress if generation else {**self.progress, "leads": []})
+                yield event_frame(cursor, "progress", self.progress if generation else {
+                    **self.progress, "leads": [], "parcel_links": {}})
                 if self.sequence > cursor or (generation and generation != self.generation):
                     continue
                 try:

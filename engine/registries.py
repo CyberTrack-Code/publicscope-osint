@@ -19,6 +19,7 @@ from xml.etree import ElementTree
 from pydantic import ValidationError
 
 from .geography import CLERK_DIRECTORY, CLERK_PORTALS, DATA, DOR_COUNTIES, Place, county_key, place_key
+from .postal_address import street_parts
 from .models import (COUNTY_NUMBERS, DEVELOPER_PROVIDERS, DISCOVERY_POLICY, Coverage, EvidenceField, IndexLead, Observation,
                      Provenance, Record, Search, SmartSearch, Source, folded, normalized, public_url)
 from .record_policy import allowed_value, public_record
@@ -282,27 +283,31 @@ async def parcels(client: RegistryClient, query: Search) -> list[Record]:
     return parse_parcels(page, query)
 
 
-def parse_npi(page: Page, query: Search, place: Place | None = None) -> list[Record]:
+def parse_npi(page: Page, query: Search, place: Place | None = None, *, location_match=None) -> list[Record]:
     data = page.json()
     if data.get("Errors"):
         raise UpstreamError("CMS rejected the search parameters.")
     for_row = []
     for row in objects(data.get("results")):
-        if row.get("enumeration_type") != "NPI-1":
+        kind = row.get("enumeration_type")
+        if kind != "NPI-1" and (location_match is None or kind != "NPI-2"):
             continue
         basic = row.get("basic") or {}
-        name = " ".join(filter(None, (text(basic.get(key)) for key in ("first_name", "middle_name", "last_name"))))
+        name = (text(basic.get("organization_name")) if kind == "NPI-2" else
+                " ".join(filter(None, (text(basic.get(key)) for key in ("first_name", "middle_name", "last_name")))))
         number = text(row.get("number"))
         if not re.fullmatch(r"\d{10}", number) or (not isinstance(query, SmartSearch) and not matching(query, name)):
             continue
-        addresses = objects(row.get("addresses") or [])
-        practice = next((item for item in addresses if item.get("address_purpose") == "LOCATION"
+        addresses = list(objects(row.get("addresses") or []))
+        if location_match is not None:
+            addresses.extend(objects(row.get("practiceLocations") or []))
+        practice = next((item for item in addresses if (location_match(item) if location_match else item.get("address_purpose") == "LOCATION")
                          and (not place or (
                              (not place.name or place_key(text(item.get("city"))) == place_key(place.name))
                              and (not place.state or text(item.get("state")).upper() == place.state)
                              and (not place.zip_code or text(item.get("postal_code")).startswith(place.zip_code))
                          ))), None)
-        if place and practice is None:
+        if (place or location_match is not None) and practice is None:
             continue
         practice = practice or {}
         address = " ".join(filter(None, (text(practice.get("address_1")), text(practice.get("address_2")))))
@@ -322,7 +327,8 @@ def parse_npi(page: Page, query: Search, place: Place | None = None) -> list[Rec
         ])
         for_row.append(Record(key=f"npi:{number}", source=source("CMS NPI Registry", page, record_id=number,
                               url=f"{CMS}/api/?version=2.1&number={number}"),
-                              name=name, city=text(practice.get("city")), state=text(practice.get("state")),
+                              name=name, subject_kind="organization" if kind == "NPI-2" else "person",
+                              city=text(practice.get("city")), state=text(practice.get("state")),
                               zip_code=text(practice.get("postal_code")), address=address,
                               address_kind="business", stable_id=number, fields=(*identifiers, *specialties)))
     return for_row
@@ -358,6 +364,25 @@ async def smart_npi(client, query: SmartSearch, place: Place):
     return batch([Observation(row, "practice", 1, row.key) for row in rows
                   if smart_criteria(query, row) and place.match(row, role="practice")],
                  capped=len(page.json()["results"]) >= MAX_ROWS)
+
+
+async def npi_street_context(client, city, zip_code, street_keys):
+    query = SmartSearch(city=city, state="FL", zip_code=zip_code, mode="live")
+    params = {"version": "2.1", "state": "FL", "city": city, "postal_code": zip_code,
+              "address_purpose": "LOCATION", "limit": MAX_ROWS}
+    page = await client.get(f"{CMS}/api/", params=params)
+
+    def match(address):
+        line = " ".join(filter(None, (text(address.get("address_1")), text(address.get("address_2")))))
+        return (address.get("address_purpose") == "LOCATION" and text(address.get("state")) == "FL"
+                and place_key(text(address.get("city"))) == place_key(city)
+                and text(address.get("postal_code"))[:5] == zip_code
+                and (parsed := street_parts(line)) and parsed[0] in street_keys)
+
+    rows = parse_npi(page, query, location_match=match)
+    return batch([Observation(row, "practice", 2, row.key) for row in rows],
+                 capped=len(page.json().get("results", [])) >= MAX_ROWS,
+                 detail="Bounded ZIP and city practice search with exact street comparison on this workstation.")
 
 
 def parse_dbpr(page: Page, query: Search, specialty: str) -> list[Record]:
@@ -473,8 +498,9 @@ def optional_url(value: object) -> str:
 
 def profile_record(provider: str, page: Page, url: str, handle: str, name: str, *,
                    bio="", location="", website="", avatar="", links=(), extra=(), record_id="") -> Record:
+    hashtags = tuple(dict.fromkeys(re.findall(r"(?<![\w#])#[\w]{1,60}\b", text(bio))))[:5]
     profile_facts = list(fields("indexes", [
-        ("Public bio", bio), ("Self-reported location", location), *extra,
+        ("Public bio", bio), ("Self-reported location", location), *extra, *(("Published hashtag", tag) for tag in hashtags),
     ]))
     for label, value, relation in (
         ("Public handle", f"@{handle}" if handle else "", "public-handle"),
@@ -805,7 +831,7 @@ DISCOVERY_SOURCES = {
     "court": ("CourtListener", INDEXES, "https://www.courtlistener.com/recap/"),
     "brave": ("Brave Search", INDEXES, "https://brave.com/search/api/"),
     "gdelt": ("GDELT Project news index", INDEXES, "https://www.gdeltproject.org/"),
-    "index": ("Public web search", INDEXES, "https://duckduckgo.com/"),
+    "index": ("Public web search", INDEXES, "https://www.google.com/search"),
     "candidate-selection": ("Candidate selection", "Local analysis",
                             "https://github.com/CyberTrack-Code/publicscope-osint/blob/main/PUBLICSCOPE_V6_MASTERPLAN.md"),
     "npi": ("CMS NPI Registry", LICENSES, CMS + "/search"),
@@ -1030,7 +1056,68 @@ def sql_literal(value: str) -> str:
 
 
 SMART_PARCEL_FIELDS = ",".join((PARCEL_FIELDS, "OWN_ADDR1,OWN_ADDR2,OWN_CITY,OWN_STATE_,OWN_ZIPCD,PHY_ADDR2",
-    "SALE_YR1,SALE_MO1,SALE_YR2,SALE_MO2,OR_BOOK1,OR_PAGE1,OR_BOOK2,OR_PAGE2,CLERK_NO1,CLERK_NO2"))
+    "SALE_YR1,SALE_MO1,SALE_YR2,SALE_MO2,OR_BOOK1,OR_PAGE1,OR_BOOK2,OR_PAGE2,CLERK_NO1,CLERK_NO2,AV_HMSTD,JV_HMSTD"))
+PARCEL_GEOMETRY = {"returnGeometry": "true", "outSR": 4326, "geometryPrecision": 5, "maxAllowableOffset": 0.00002}
+
+
+def map_point(feature):
+    geometry = feature.get("geometry") or {}
+    if not isinstance(geometry, dict):
+        return None
+    centroid = feature.get("centroid") or geometry.get("centroid")
+    if isinstance(centroid, dict):
+        points = [(centroid.get("x"), centroid.get("y"))]
+    else:
+        rings = geometry.get("rings") or []
+        if not isinstance(rings, list) or any(not isinstance(ring, list) for ring in rings):
+            return None
+        if sum(map(len, rings)) > 8000:
+            return None
+        points = [pair[:2] for ring in rings for pair in ring if isinstance(pair, list) and len(pair) >= 2]
+    if not points or not all(type(x) in {int, float} and type(y) in {int, float} and -88 <= x <= -79 and 24 <= y <= 31.1
+                             for x, y in points):
+        return None
+    west, east = min(pair[0] for pair in points), max(pair[0] for pair in points)
+    south, north = min(pair[1] for pair in points), max(pair[1] for pair in points)
+    if east - west > 0.1 or north - south > 0.1:
+        return None
+    return round((south + north) / 2, 5), round((west + east) / 2, 5)
+
+
+async def same_street_parcels(client, county, city, street):
+    code = DOR_COUNTIES[county_key(county)]
+    terms = street.split()
+    # Match the street name across expanded and abbreviated suffixes, then verify the whole label locally.
+    direction = {"N", "S", "W", "E", "NE", "NW", "SE", "SW"}
+    stem = terms[int(terms[0] in direction): -2 if terms[-1] in direction else -1]
+    if not stem:
+        return batch(())
+    page = await client.get(f"{PARCEL}/query", params={
+        "where": f"CO_NO={code} AND UPPER(PHY_CITY)='{sql_literal(city)}' AND UPPER(PHY_ADDR1) LIKE '% {' '.join(stem)} %'",
+        "outFields": "OBJECTID,PARCEL_ID,PHY_ADDR1,PHY_CITY,CO_NO,SALE_YR1,OWN_NAME", "orderByFields": "OBJECTID ASC",
+        "resultRecordCount": 25, "f": "json", **PARCEL_GEOMETRY,
+    })
+    data = page.json()
+    features = arcgis_features(data, 25)
+    rows = []
+    for feature in features:
+        raw = feature.get("attributes") or {}
+        parcel, oid = text(raw.get("PARCEL_ID")), raw.get("OBJECTID")
+        street_text = safe_street(text(raw.get("PHY_ADDR1")))
+        if (type(oid) is not int or oid < 0 or not parcel or raw.get("CO_NO") != code
+                or place_key(text(raw.get("PHY_CITY"))) != place_key(city)
+                or not (parsed := street_parts(street_text)) or parsed[1] != street):
+            continue
+        year = text(raw.get("SALE_YR1"))
+        values = fields("properties", [("Parcel ID", parcel), ("Situs street name", street),
+                                       ("Owner on tax roll", safe_street(text(raw.get("OWN_NAME")))),
+                                       ("Deed year", year if re.fullmatch(r"(?:19|20)\d{2}", year) else "")])
+        record = Record(key=f"parcel-context:{oid}", name=parcel, subject_kind="parcel", state="FL", county=county,
+                        source=source(DISCOVERY_SOURCES["parcel"][0], page, url=f"{PARCEL}/{oid}?f=pjson", record_id=oid),
+                        fields=values)
+        rows.append(Observation(record, "parcel context", 2, record.key, parcel_point=map_point(feature)))
+    return batch(rows, capped=len(features) == 25 or bool(data.get("exceededTransferLimit")),
+                 detail="Bounded same-street roll context. Owner fields are excluded.")
 
 
 async def smart_parcels(client, query: SmartSearch, place: Place, *, pages=2) -> DiscoveryBatch:
@@ -1065,7 +1152,7 @@ async def smart_parcels(client, query: SmartSearch, place: Place, *, pages=2) ->
     for offset in range(0, 50 * (1 if location_only else pages), 50):
         page = await client.get(f"{PARCEL}/query", params={"where": " AND ".join(clauses), "outFields": SMART_PARCEL_FIELDS,
             "orderByFields": "OBJECTID ASC", "resultRecordCount": 50, "resultOffset": offset,
-            "returnGeometry": "false", "f": "json"})
+            "f": "json", **PARCEL_GEOMETRY})
         data = page.json()
         features = arcgis_features(data, 50)
         for feature in features:
@@ -1082,6 +1169,7 @@ async def smart_parcels(client, query: SmartSearch, place: Place, *, pages=2) ->
                     continue
                 values = fields("properties", [
                     ("Parcel ID", parcel), ("Roll year", raw.get("ASMNT_YR")), ("Owner on tax roll", label),
+                    ("Homestead assessed value", raw.get("AV_HMSTD")), ("Homestead just value", raw.get("JV_HMSTD")),
                     *((f"{prefix} recorded sale month", sale_month(raw.get(f"SALE_YR{i}"), raw.get(f"SALE_MO{i}")))
                       for i, prefix in ((1, "Latest"), (2, "Earlier"))),
                     *((f"{prefix} deed instrument", text(raw.get(f"CLERK_NO{i}")))
@@ -1090,8 +1178,9 @@ async def smart_parcels(client, query: SmartSearch, place: Place, *, pages=2) ->
                       for i, prefix in ((1, "Latest"), (2, "Earlier"))
                       if (book := text(raw.get(f"OR_BOOK{i}"))) and (leaf := text(raw.get(f"OR_PAGE{i}")))),
                 ])
-                mailing = safe_street(", ".join(filter(None, (text(raw.get(field)) for field in
-                                      ("OWN_ADDR1", "OWN_ADDR2", "OWN_CITY", "OWN_STATE_", "OWN_ZIPCD")))))
+                mailing = safe_street(", ".join(filter(None, (
+                    " ".join(filter(None, (text(raw.get("OWN_ADDR1")), text(raw.get("OWN_ADDR2"))))),
+                    *(text(raw.get(field)) for field in ("OWN_CITY", "OWN_STATE_", "OWN_ZIPCD"))))))
                 peers = tuple(item for i, other in enumerate(reported) if i != index and safe_street(other)
                               if (item := entry("relationships", "Co-owner on tax roll", other, "co-owner")))
                 record = Record(key=f"parcel:{oid}:{index}", source=source(DISCOVERY_SOURCES["parcel"][0], page,
@@ -1102,7 +1191,7 @@ async def smart_parcels(client, query: SmartSearch, place: Place, *, pages=2) ->
                                                     for field in ("PHY_ADDR1", "PHY_ADDR2"))))), address_kind="parcel",
                                 fields=(*values, *fields("addresses", [("Owner mailing address on roll", mailing)]), *peers))
                 if smart_criteria(query, record) and place.match(record, role="parcel situs"):
-                    rows.append(Observation(record, "parcel situs", 1, record.key))
+                    rows.append(Observation(record, "parcel situs", 1, record.key, parcel_point=map_point(feature)))
         more = bool(data.get("exceededTransferLimit")) or len(features) == 50
         if not more:
             break
@@ -1153,6 +1242,9 @@ class CountyLayer:
     object_id: str = "OBJECTID"
     street_search: str = ""
     protected: str = ""
+    subdivision: str = ""
+    homestead: str = ""
+    sale_date: str = ""
 
 
 COUNTY_LAYERS = {
@@ -1162,11 +1254,12 @@ COUNTY_LAYERS = {
                          ("SITEADDR",), "SITECITY", "SITEZIP", protected="HIDE_STRAP"),
     "12099": CountyLayer("palm-beach-parcel", "PARID", ("OWNER_NAME1", "OWNER_NAME2"),
                          ("PADDR1", "PADDR2", "PADDR3", "CITYNAME", "STATE", "ZIP1"),
-                         ("SITE_ADDR_STR",), "MUNICIPALITY", "", protected="CONFID_FLG"),
+                         ("SITE_ADDR_STR",), "MUNICIPALITY", "", protected="CONFID_FLG",
+                         subdivision="SUBDIV_NAME", homestead="HMSTD_FLG", sale_date="SALE_DATE"),
     "12086": CountyLayer("miami-parcel", "FOLIO", ("TRUE_OWNER1", "TRUE_OWNER2", "TRUE_OWNER3"),
                          ("TRUE_MAILING_ADDR1", "TRUE_MAILING_ADDR2", "TRUE_MAILING_ADDR3", "TRUE_MAILING_CITY",
                           "TRUE_MAILING_STATE", "TRUE_MAILING_ZIP_CODE"), ("TRUE_SITE_ADDR",),
-                         "TRUE_SITE_CITY", "TRUE_SITE_ZIP_CODE", "ASSESSMENT_YEAR_CUR"),
+                         "TRUE_SITE_CITY", "TRUE_SITE_ZIP_CODE", "ASSESSMENT_YEAR_CUR", subdivision="SUBDIVISION"),
     "12105": CountyLayer("polk-parcel", "PARCELID", ("NAME",), ("MAIL_ADDR_1", "MAIL_ADDR_2", "MAIL_ADDR_3", "MAIL_ZIP"),
                          ("PROP_ADRNO", "PROP_ADRDIR", "PROP_ADRSTR", "PROP_ADRSUF", "PROP_UNITNO"),
                          "PROP_CITY", "PROP_ZIP", street_search="PROP_ADRSTR"),
@@ -1177,6 +1270,44 @@ COUNTY_LAYERS = {
                          ("MAILADDR1", "MAILADDR2", "MAILADDR3", "MAILCITY", "MAILSTATE", "MAILZIP"),
                          ("ADDRFULL",), "CITYNAME", "ZIP1"),
 }
+
+
+def arcgis_year(value):
+    if type(value) not in {int, float} or not 0 < value < 4_102_444_800_000:
+        return ""
+    return str(datetime.fromtimestamp(value / 1000, timezone.utc).year)
+
+
+async def subdivision_parcels(client, fips, subdivision):
+    layer = COUNTY_LAYERS[fips]
+    provider, _, endpoint = DISCOVERY_SOURCES[layer.provider]
+    columns = (layer.object_id, layer.parcel, *layer.owners, *layer.street, layer.subdivision, layer.sale_date, layer.protected)
+    page = await client.get(endpoint + "/query", params={
+        "where": f"UPPER({layer.subdivision})='{sql_literal(subdivision)}'",
+        "outFields": ",".join(filter(None, columns)), "resultRecordCount": 15,
+        "orderByFields": f"{layer.object_id} ASC", "f": "json", **PARCEL_GEOMETRY,
+    })
+    data = page.json()
+    features = arcgis_features(data, 15)
+    rows = []
+    for feature in features:
+        raw = feature.get("attributes") or {}
+        parcel, oid = text(raw.get(layer.parcel)), raw.get(layer.object_id)
+        label = text(raw.get(layer.subdivision))
+        if (not parcel or type(oid) is not int or oid < 0 or folded(label) != folded(subdivision)
+                or layer.protected and (layer.protected not in raw or text(raw[layer.protected]).upper() not in {"", "N"})):
+            continue
+        street = street_parts(safe_street(" ".join(filter(None, (text(raw.get(field)) for field in layer.street)))))
+        values = fields("properties", [("Parcel ID", parcel), ("Subdivision / plat", label),
+                                       ("Owner on tax roll", " & ".join(value for field in layer.owners
+                                                                       if (value := safe_street(text(raw.get(field))))),),
+                                       ("Situs street name", street[1] if street else ""),
+                                       ("Deed year", arcgis_year(raw.get(layer.sale_date)))])
+        record = Record(key=f"{layer.provider}-context:{oid}", name=parcel, subject_kind="parcel", state="FL",
+                        source=source(provider, page, url=f"{endpoint}/{oid}?f=json", record_id=oid), fields=values)
+        rows.append(Observation(record, "subdivision context", 2, record.key, parcel_point=map_point(feature)))
+    return batch(rows, capped=len(features) == 15 or bool(data.get("exceededTransferLimit")),
+                 detail="Bounded subdivision roll context. Owner fields are excluded.")
 
 
 def arcgis_features(data, limit):
@@ -1254,11 +1385,12 @@ async def county_parcels(client, query: SmartSearch, place: Place) -> DiscoveryB
             query.handle and not (query.surname or query.given or query.keyword)):
         return DiscoveryBatch(status="skipped", detail="Use a name, street, city, ZIP or parcel identifier.")
     columns = tuple(filter(None, (layer.object_id, layer.parcel, *layer.owners, *layer.street,
-                                  layer.city, layer.zip_code, layer.protected, *layer.mailing)))
+                                  layer.city, layer.zip_code, layer.protected, *layer.mailing,
+                                  layer.subdivision, layer.homestead, layer.sale_date)))
     if layer.year:
         columns += (layer.year,)
     page = await client.get(endpoint + "/query", params={"where": " AND ".join(clauses) or "1=1", "outFields": ",".join(columns),
-        "returnGeometry": "false", "orderByFields": f"{layer.object_id} ASC", "resultRecordCount": 25, "f": "json"})
+        "orderByFields": f"{layer.object_id} ASC", "resultRecordCount": 25, "f": "json", **PARCEL_GEOMETRY})
     data = page.json()
     features = arcgis_features(data, 25)
     postal = await palm_beach_postal(client, {value for feature in features
@@ -1281,7 +1413,9 @@ async def county_parcels(client, query: SmartSearch, place: Place) -> DiscoveryB
                 continue
             origin = source(provider, page, url=f"{endpoint}/{oid}?f=json", record_id=oid)
             properties = fields("properties", [("Parcel ID", parcel), ("Roll year", row.get(layer.year)),
-                                                 ("Owner on tax roll", label)])
+                                                 ("Owner on tax roll", label), ("Subdivision / plat", row.get(layer.subdivision)),
+                                                 ("Homestead flag on roll", row.get(layer.homestead)),
+                                                 ("Deed year", arcgis_year(row.get(layer.sale_date)))])
             mailing = safe_street(", ".join(filter(None, (text(row.get(field)) for field in layer.mailing))))
             peers = tuple(entry("relationships", "Co-owner on tax roll", peer, "co-owner")
                           for field, peer in owners if field != column and peer != label)
@@ -1298,7 +1432,7 @@ async def county_parcels(client, query: SmartSearch, place: Place) -> DiscoveryB
                             address_kind="parcel",
                             fields=(*properties, *fields("addresses", [("Owner mailing address on roll", mailing)]), *peers))
             if smart_criteria(query, record) and place.match(record, role="parcel situs"):
-                records.append(Observation(record, "parcel situs", 1, record.key))
+                records.append(Observation(record, "parcel situs", 1, record.key, parcel_point=map_point(feature)))
     return batch(records[:50], capped=len(records) > 50 or len(features) == 25 or bool(data.get("exceededTransferLimit")),
                  detail="Bounded county GIS report. Situs, mailing address and ownership fields retain separate roles.")
 
@@ -1326,7 +1460,7 @@ def smart_dbpr_extracts(query: SmartSearch, place: Place):
     return files
 
 
-def parse_smart_dbpr(page: Page, query: SmartSearch, place: Place, specialty: str) -> DiscoveryBatch:
+def parse_smart_dbpr(page: Page, query: SmartSearch, place: Place, specialty: str, *, address_match=None) -> DiscoveryBatch:
     dataset = csv.reader(io.StringIO(page.body.decode("windows-1252", errors="replace")))
     records = []
     valid_rows = 0
@@ -1353,7 +1487,7 @@ def parse_smart_dbpr(page: Page, query: SmartSearch, place: Place, specialty: st
                             ("Primary status code", row[13]), ("Effective date", row[16]),
                             ("Expiration date", row[17]), ("Doing business as", dba),
                             ("Extract row", line)]))
-        if smart_criteria(query, record) and place.match(record, role="owner mailing"):
+        if (address_match(record) if address_match else smart_criteria(query, record) and place.match(record, role="owner mailing")):
             if len(records) == 50:
                 return batch(records, capped=True, detail=f"{specialty}. Fifty matching rows retained.")
             records.append(Observation(record, "owner mailing", 1, record.key))
@@ -1362,9 +1496,13 @@ def parse_smart_dbpr(page: Page, query: SmartSearch, place: Place, specialty: st
     return batch(records, detail=f"{specialty} · published mailing locality.")
 
 
-async def smart_dbpr(client, query, place, filename, specialty):
-    page = await client.get(f"{DBPR}/sto/file_download/extracts/{filename}")
-    return await asyncio.to_thread(parse_smart_dbpr, page, query, place, specialty)
+async def smart_dbpr(client, query, place, filename, specialty, *, address_match=None, pages=None):
+    page = pages.get(filename) if pages is not None else None
+    if page is None:
+        page = await client.get(f"{DBPR}/sto/file_download/extracts/{filename}")
+        if pages is not None:
+            pages[filename] = page
+    return await asyncio.to_thread(parse_smart_dbpr, page, query, place, specialty, address_match=address_match)
 
 
 async def smart_fec(client, query: SmartSearch, place: Place) -> DiscoveryBatch:
@@ -1453,7 +1591,7 @@ def brave_policy(now: datetime) -> str:
     return "policy disabled"
 
 
-async def sparse_brave(client, name, city, now, *, hop=2, site=""):
+async def sparse_brave(client, name, city, now, *, hop=2):
     status = brave_policy(now)
     if status == "ok":
         status = brave_policy(datetime.now(timezone.utc))
@@ -1462,8 +1600,6 @@ async def sparse_brave(client, name, city, now, *, hop=2, site=""):
     terms = index_terms(name, city)
     if not terms:
         return DiscoveryBatch(status="skipped", detail="Enter a subject or locality for the index.")
-    if site in {"wlrn.org", "wusf.org"}:
-        terms += " site:" + site
     page = await client.get(BRAVE, params={"q": terms, "count": 5, "result_filter": "web"},
                             headers={"X-Subscription-Token": os.environ["BRAVE_SEARCH_API_KEY"]},
                             permit=lambda: brave_policy(datetime.now(timezone.utc)) == "ok")

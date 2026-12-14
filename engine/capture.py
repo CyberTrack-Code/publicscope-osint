@@ -15,6 +15,12 @@ from .social import PROFILES, profile_key, public_hub, public_profile
 
 POLICY = "publicscope-capture.1"
 CLERK, CORP, PARCEL, DEED = "Public civil docket", "Florida Sunbiz", "Property appraiser", "Public deed reference"
+VIDEO_FIELDS = {"Public video title", "Public video description", "Published hashtag", "Published topic"}
+TOPIC_ROUTES = {
+    "www.youtube.com": ("YouTube", r"/shorts/([A-Za-z0-9_-]{11})/?", r"/hashtag/([A-Za-z0-9_]{1,60})/?"),
+    "www.tiktok.com": ("TikTok", r"/@[A-Za-z0-9_.]{1,24}/video/([0-9]{8,25})/?", r"/tag/([A-Za-z0-9_]{1,60})/?"),
+    "www.instagram.com": ("Instagram", r"/reel/([A-Za-z0-9_-]{5,24})/?", r"/explore/tags/([A-Za-z0-9_]{1,60})/?"),
+}
 ROUTES = {
     "appsgp.mypalmbeachclerk.com": (CLERK, r"/ecaseview(?:/search(?:/case(?:details)?)?)?", {"caseid", "casenumber"}),
     "www.mypalmbeachclerk.com": (CLERK, r"/records/court-records", set()),
@@ -71,6 +77,29 @@ class CaptureRequest(BaseModel):
         return self
 
 
+def public_topic(url, draft):
+    route = TOPIC_ROUTES.get(url.netloc)
+    if not route or draft.hub_url or draft.deed_parcel or draft.signed_date:
+        raise ValueError("Use an approved public video or hashtag page for this field.")
+    publisher, video, tag = route
+    clip = re.fullmatch(video, url.path) if not url.query else None
+    topic = re.fullmatch(tag, url.path) if not url.query else None
+    watch = (re.fullmatch(r"v=([A-Za-z0-9_-]{11})", url.query)
+             if publisher == "YouTube" and url.path == "/watch" else None)
+    locator = clip or topic or watch
+    value = draft.value.strip()
+    if (not locator or locator[1] != draft.record_id or not value or not value.isprintable()
+            or not allowed_value(value) or PERSONAL_CONTACT.search(value) or any(char in value for char in "<>@")
+            or (topic and (draft.field != "Published hashtag" or value != "#" + topic[1]))
+            or (draft.field == "Published hashtag" and not re.fullmatch(r"#[\w]{1,60}", value))):
+        raise ValueError("Enter the exact public video or hashtag ID and its published field. Comments are excluded.")
+    if draft.publisher_date:
+        suffix = {4: "-01-01", 7: "-01", 10: ""}[len(draft.publisher_date)]
+        date.fromisoformat(draft.publisher_date + suffix)
+    return {"url": draft.url, "publisher": publisher, "record_id": locator[1], "field": draft.field,
+            "value": value, "publisher_date": draft.publisher_date}
+
+
 def approve(draft: Draft):
     if not draft.observed_public:
         raise ValueError("Confirm the record is public, unrestricted and visible while signed out.")
@@ -82,6 +111,8 @@ def approve(draft: Draft):
     if url.scheme != "https" or set(url.path.split("/")) & {"..", "."}:
         raise ValueError("Use an approved public HTTPS locator.")
     has_deed_fields = bool(draft.deed_parcel or draft.signed_date)
+    if draft.field in VIDEO_FIELDS:
+        return public_topic(url, draft)
     if url.netloc in PROFILES:
         if "?" in value or has_deed_fields or any((draft.record_id, draft.field, draft.value, draft.publisher_date)):
             raise ValueError("Social capture accepts only a public profile URL without parameters.")

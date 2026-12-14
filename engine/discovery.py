@@ -12,23 +12,27 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable, Literal
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
 from pydantic import ValidationError
 
 from . import ai_strategist as strategist
-from .deduction import reconstruct
-from .geography import DATA as GEOGRAPHY_DATA, VERSION as GEOGRAPHY_VERSION, Place, locality
+from .chrome_copilot import target_for
+from .deduction import (ENTITY_OWNER, attach_roll_context, contextual_record, parcel_signal, reconstruct, snapshot_context)
+from .geography import DATA as GEOGRAPHY_DATA, VERSION as GEOGRAPHY_VERSION, Place, county_key, locality, place_key
 from .models import (DEVELOPER_PROVIDERS, DISCOVERY_POLICY, NICKNAME_VERSION, Coverage, EvidenceField, IndexLead, Observation, Record,
-                     ResearchPivot, ResearchPlan, Search, SearchResult, SmartSearch, Source, SparseSearch, folded)
-from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DISCOVERY_SOURCES, DiscoveryBatch, batch,
+                     InvestigativeMove, ResearchPivot, ResearchPlan, Search, SearchResult, SmartSearch, Source, SparseSearch,
+                     SteeringPanel, folded)
+from .postal_address import street_parts
+from .registries import (COUNTY_LAYERS, COUNTY_PORTALS, DBPR_REGIONS, DISCOVERY_SOURCES, DiscoveryBatch, batch,
                          county_parcels, courtlistener, devto, github, live_news, smart_npi,
-                         edgar, gravatar, npi, orange_parcels, orcid, palm_beach_situs,
+                         edgar, gravatar, npi, npi_street_context, orange_parcels, orcid, palm_beach_situs, same_street_parcels,
                          smart_dbpr, smart_dbpr_extracts, smart_fec, smart_parcels,
-                         sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, wikidata, wikipedia)
+                         sparse_dbpr, sparse_edgar, sparse_fec, sparse_parcels, subdivision_parcels, wikidata, wikipedia)
 from .resolve import discard_address_windows, discovery_tokens, identity_pair, paired_components, smart_criteria, sparse_cards
-from .record_policy import public_record
+from .record_policy import allowed_value, public_record
+from .snapshots import SnapshotQuery
 from .storage import Storage
 from .transport import (DISPATCH, DISPATCH_RETRY, QUEUE, RegistryClient, UpstreamBlocked, UpstreamCapped,
                         UpstreamError, UpstreamNotFound, UpstreamRateLimited)
@@ -54,6 +58,7 @@ class Job:
     provider: str
     execute: Callable[[], Awaitable[DiscoveryBatch]]
     parent: str | None = None
+    context: Callable[[tuple[Observation, ...]], int] | None = None
 
 
 @dataclass
@@ -82,11 +87,16 @@ class Run:
     duplicates: dict[str, list[Observation]] = field(default_factory=dict)
     research: ResearchPlan | None = None
     pivots: list[ResearchPivot] = field(default_factory=list)
+    steering: SteeringPanel | None = None
+    parcel_links: dict = field(default_factory=dict)
+    parcel_inputs: dict[str, Record] = field(default_factory=dict, repr=False)
+    dbpr_pages: dict = field(default_factory=dict, repr=False)
+    parcel_points: dict = field(default_factory=dict, repr=False)
 
     def progress_event(self):
         if self.emit:
             self.emit("progress", {"stage": self.stage, "outgoing": self.outgoing, "leads": self.leads,
-                                   "pivots": self.pivots})
+                                   "pivots": self.pivots, "steering": self.steering, "parcel_links": self.parcel_links})
 
     def note(self, hop: int, provider: str, url: str):
         if len(self.outgoing) < 48 and not any(entry["url"] == url for entry in self.outgoing):
@@ -191,14 +201,23 @@ class Replay:
 
 
 class Discovery:
-    def __init__(self, client: RegistryClient, store: Storage, fixture: Path, *, live=False, classic=()):
+    def __init__(self, client: RegistryClient, store: Storage, fixture: Path, *, live=False, classic=(), chrome_factory=None):
         self.client, self.store, self.replay, self.live = client, store, Replay(fixture), live
         self.plans: dict[str, Run] = {}
         self.active: Run | None = None
         self.classic = classic
+        self.chrome_factory = chrome_factory
+        self.chrome = None
         self.smart_cases = json.loads(fixture.with_name("smart-resolution.json").read_text(encoding="utf-8"))["cases"]
         self.deductive_cases = json.loads(fixture.with_name("deductive-replay.json").read_text(encoding="utf-8"))["cases"]
         self.research_cases = json.loads(fixture.with_name("research-replay.json").read_text(encoding="utf-8"))["cases"]
+
+    async def close_chrome(self, run_id=None):
+        session = self.chrome
+        if session and (run_id is None or run_id == session.run_id):
+            self.chrome = None
+            session.task.cancel()
+            await asyncio.gather(session.task, return_exceptions=True)
 
     def prepare(self, query: SparseSearch | SmartSearch, *, place=None, research=None) -> dict:
         place = locality(query) if place is None else place
@@ -226,11 +245,13 @@ class Discovery:
                                sec="Issuer keyword or full name, followed by bounded public filings",
                                github="Entered handle or full name; bounded publisher profile lookups",
                                wikipedia="Entered name or handle", wikidata="Entered name or handle",
-                               gravatar="Entered handle", npi="Entered given name, surname, city, state and ZIP")
+                               gravatar="Entered handle", npi="Entered name or identifier, and parcel city and ZIP for bounded practice lookup")
             if place.fips == "12095" and query.keyword and not (query.given or query.surname or query.handle):
                 permissions["orange-parcel"] = "Entered street or parcel keyword and Orange County locality"
             if place.fips in COUNTY_LAYERS:
                 permissions[COUNTY_LAYERS[place.fips].provider] = "Entered name or parcel keyword and locality"
+            if place.fips:
+                permissions["parcel"] += "; parcel street name and city for independent roll context"
         if research:
             permissions.update(
                 parcel="Locality, entered name or keyword, and exact parcel IDs from admitted public records",
@@ -250,6 +271,11 @@ class Discovery:
         permissions = {key: value for key, value in permissions.items()
                        if (key not in DEVELOPER_PROVIDERS or key == selected)
                        and (place.fips or key != "parcel")}
+        recipients = [{"provider": DISCOVERY_SOURCES[key][0], "fields": value}
+                      for key, value in permissions.items()] if query.mode == "live" else []
+        if (query.mode == "live" and self.chrome_factory and isinstance(query, SmartSearch) and query.chrome_copilot
+                and target_for(query, place)):
+            recipients.append({"provider": "WUSF · visible Chrome", "fields": "Entered subject, city and ZIP in its native public search"})
         return {"id": run.id, "variants": query.variants(), "city": place.name, "county": place.county, "state": place.state,
                 "county_fips": place.fips, "zip_code": place.zip_code, "geography": GEOGRAPHY_VERSION,
                 "neighborhood": place.neighborhood,
@@ -259,8 +285,7 @@ class Discovery:
                 "selected_profile_provider": selected,
                 "developer_choices": strategist.developer_choices(query, research) if isinstance(query, SmartSearch) else [],
                 "preview_bounds": {"hops": 3, "pivots_per_followup": 2, "requests": 40},
-                "recipients": [{"provider": DISCOVERY_SOURCES[key][0], "fields": value}
-                               for key, value in permissions.items()] if query.mode == "live" else []}
+                "recipients": recipients}
 
     def stop(self, run_id: str) -> bool:
         for run in (self.active, self.plans.get(run_id)):
@@ -353,8 +378,23 @@ class Discovery:
                     result = task.result()
                     rows = [row for row in result.observations if (row.record.source.kind == "synthetic fixture") ==
                             (run.query.mode == "offline")]
+                    if job.context:
+                        count = job.context(tuple(rows))
+                        self._coverage_event(run, job.provider, result.status if count or result.status != "ok" else "empty",
+                                             f"Hop {hop}. {result.detail}".strip(), count)
+                        continue
                     if run.query.mode == "live" or run.research:
-                        rows = [replace(row, record=record) for row in rows if (record := public_record(row.record, run.as_of))]
+                        projected = []
+                        for row in rows:
+                            if not (record := public_record(row.record, run.as_of)):
+                                continue
+                            if (isinstance(run.query, SmartSearch) and row.record.address_kind == "parcel"
+                                    and row.record.state == "FL"):
+                                run.parcel_inputs.setdefault(row.record.key, row.record)
+                                if row.parcel_point:
+                                    run.parcel_points.setdefault(row.record.key, row.parcel_point)
+                            projected.append(replace(row, record=record))
+                        rows = projected
                     rows = rows[:MAX_ROWS - run.admitted]
                     rows = discard_address_windows(rows)
                     run.admitted += len(rows)
@@ -411,31 +451,33 @@ class Discovery:
         if query.handle_provider:
             return [self._direct_job(query, query.handle_provider)]
         jobs = []
-        if not (query.given or query.surname or query.keyword or place.scoped):
-            return jobs
-        if place.fips:
+        parcel_scope = bool(query.surname or query.keyword or query.given and (place.fips or place.zip_code)
+                            or not (query.given or query.handle) and (place.name or place.zip_code))
+        if place.fips and parcel_scope:
             jobs.append(Job("parcel", lambda: smart_parcels(self.client, query, place, pages=1 if run.research else 2)))
         if place.fips == "12095" and query.keyword and not (query.given or query.surname or query.handle):
             jobs.insert(0, Job("orange-parcel", lambda: orange_parcels(self.client, query, place)))
-        if place.fips in COUNTY_LAYERS:
+        if place.fips in COUNTY_LAYERS and parcel_scope:
             jobs.insert(0, Job(COUNTY_LAYERS[place.fips].provider, lambda: county_parcels(self.client, query, place)))
         files = smart_dbpr_extracts(query, place)
-        if files:
-            jobs.append(Job("dbpr", lambda: smart_dbpr(self.client, query, place, *files[0])))
-        else:
+        if not files:
             self._coverage_event(run, "dbpr", "manual", "Official license verification is available.")
-        for filename, specialty in files[1:]:
+        for filename, specialty in files:
             jobs.append(Job("dbpr", lambda filename=filename, specialty=specialty:
-                            smart_dbpr(self.client, query, place, filename, specialty)))
-        jobs.append(Job("fec", lambda: smart_fec(self.client, query, place)))
-        jobs.append(Job("npi", lambda: smart_npi(self.client, query, place)))
+                            smart_dbpr(self.client, query, place, filename, specialty, pages=run.dbpr_pages)))
+        if query.given or query.surname or query.keyword.isdecimal() and len(query.keyword) == 10:
+            jobs.append(Job("npi", lambda: smart_npi(self.client, query, place)))
+        if query.given or query.surname:
+            jobs.append(Job("fec", lambda: smart_fec(self.client, query, place)))
         if subject := self._index_subject(query):
             if place.name:
                 jobs.insert(0, Job("gdelt", lambda: live_news(self.client, subject, place.name)))
-        if query.keyword:
-            jobs.append(self._direct_job(query, "sec"))
-        elif run.research and query.person:
+        if query.keyword or query.person:
             jobs.extend(self._direct_job(query, provider) for provider in ("sec", "court"))
+        if query.handle or query.person or query.keyword:
+            jobs.extend(self._direct_job(query, provider) for provider in ("wikipedia", "wikidata"))
+        if query.handle and not strategist.ORCID_ID.fullmatch(query.handle):
+            jobs.append(self._direct_job(query, "gravatar"))
         return jobs
 
     def _research_jobs(self, run):
@@ -456,6 +498,168 @@ class Discovery:
                          angles[DISCOVERY_SOURCES[job.provider][1]])
             return priorities.get(angle, len(priorities))
         return sorted(jobs, key=priority)
+
+    def _local_sweep(self, run):
+        query, place = run.query, run.place
+        if query.handle_provider or place.state not in {"", "FL"}:
+            return [], []
+        regions = DBPR_REGIONS.get(county_key(place.county))
+        terms = [*query.variants()] if query.given and not query.surname else [query.person or query.surname or query.keyword]
+        terms = [term for term in terms if term]
+        if query.handle and not terms:
+            return [], []
+        matches, coverage = [], []
+        with self.store.connect() as db:
+            db.execute("BEGIN")
+            for snapshot in self.store.snapshot_inventory(connection=db):
+                unit = snapshot["unit"]
+                if snapshot["status"] != "active" or run.stop.is_set():
+                    continue
+                family, _, scope = unit.partition(":")
+                if family == "dor" and place.fips and scope.split(":")[0] != place.fips:
+                    continue
+                if family == "dbpr" and regions and scope.startswith("RE_rgn") and scope != f"RE_rgn{regions}.csv":
+                    continue
+                if family == "dor" and scope.endswith(":sdf") and not query.keyword:
+                    continue  # Sale files are searched by parcel ID during parcel follow-up.
+                found = {}
+                for term in terms:
+                    exact = bool(query.keyword and any(char.isdigit() for char in term))
+                    spec = SnapshotQuery(text=term, exact_id=exact,
+                        city=place.name if not (family == "dor" and scope.endswith(":sdf")) else "")
+                    rows = self.store.search_snapshots(spec, connection=db, unit=unit, limit=7,
+                                                       allow_unknown_city=family == "sunbiz")
+                    if exact and not rows and not scope.endswith(":sdf"):
+                        rows = self.store.search_snapshots(spec.model_copy(update={"exact_id": False}), connection=db,
+                                                           unit=unit, limit=7, allow_unknown_city=family == "sunbiz")
+                    found.update(((row["publisher_id"], row["locator"]), row) for row in rows)
+                if not terms:
+                    county = place.county if family == "dor" else ""
+                    if not (place.name or county):
+                        continue
+                    spec = SnapshotQuery(text=place.name or county, city=place.name, county=county)
+                    rows = self.store.search_snapshots(spec, connection=db, unit=unit, limit=7, locality_only=True)
+                    found.update(((row["publisher_id"], row["locator"]), row) for row in rows)
+                retained = list(found.values())[:6]
+                matches.extend(snapshot_context(row) for row in retained)
+                coverage.append(Coverage(provider=snapshot["source"]["publisher"], family="Local official snapshots",
+                    url=snapshot["source"]["artifact_url"], count=len(retained),
+                    status="capped" if len(found) > 6 else "cached" if retained else "empty",
+                    detail=f"{unit} · local snapshot only. Up to six records per source."))
+        return matches, coverage
+
+    def _local_parcel_context(self, parcels):
+        nearby, addresses, entities, deeds = {}, {}, {}, {}
+        with self.store.connect() as db:
+            db.execute("BEGIN")
+            for key, record in parcels.items():
+                parcel = next((str(f.value) for f in record.fields if f.label == "Parcel ID"), "")
+                if not parcel or not record.county:
+                    continue
+                own_rows = self.store.search_snapshots(SnapshotQuery(text=parcel, exact_id=True, county=record.county), connection=db)
+                own_roll = next((row for row in own_rows if row["role"] == "Owner as listed on assessment roll"), None)
+                deeds[key] = [snapshot_context(row) for row in own_rows if row["role"] == "Reported sale"][:5]
+                parsed = street_parts(record.address)
+                subdivision = next((str(f.value) for f in record.fields if f.label == "Subdivision / plat"), "")
+                if not subdivision and own_roll:
+                    subdivision = own_roll["context"].get("subdivision", "")
+                street = parsed[1] if parsed else own_roll["context"].get("street", "") if own_roll else ""
+                neighbors = self.store.snapshot_parcel_context(parcel, record.county, record.city, street, subdivision, connection=db)
+                nearby[key] = [snapshot_context(row, nearby=True) for row in neighbors]
+                if parsed and parcel_signal(record):
+                    rows = self.store.snapshot_street_matches((place_key(record.city), record.zip_code, parsed[0]), connection=db)
+                    addresses[key] = [snapshot_context(row, at_situs=True) for row in rows]
+                owner = next((str(f.value) for f in record.fields if f.label == "Owner on tax roll"), "")
+                if ENTITY_OWNER.search(owner):
+                    ids = self.store.snapshot_entities(owner, connection=db)
+                    if len(ids) == 1:
+                        rows = self.store.search_snapshots(SnapshotQuery(text=ids[0], exact_id=True), connection=db)
+                        entities[key] = [snapshot_context(row) for row in rows if row["source"]["publisher"] == "Florida Sunbiz"]
+        return nearby, addresses, entities, deeds
+
+    async def _parcel_followups(self, run, candidates):
+        # Independent context bypasses the resolver and its candidate/admission budget.
+        parcels = {key: run.parcel_inputs[key] for key in candidates if key in run.parcel_inputs}
+        distinct = {}
+        scopes = {}
+        for key, record in parcels.items():
+            parcel = next((str(f.value) for f in record.fields if f.label == "Parcel ID"), "")
+            if parcel:
+                scope = (county_key(record.county), parcel.casefold())
+                scopes[key] = scope
+                existing = distinct.get(scope)
+                if not existing and len(distinct) < 4 or existing and any(f.label == "Subdivision / plat" for f in record.fields):
+                    distinct[scope] = key
+        targets = {key: parcels[key] for key in distinct.values()}
+        nearby, addresses, entities, deeds = await asyncio.to_thread(self._local_parcel_context, targets)
+        jobs, place_groups = [], {}
+        street_groups, subdivisions = {}, {}
+        for key, record in targets.items():
+            layer = COUNTY_LAYERS.get(run.place.fips)
+            if layer and layer.subdivision and record.source.provider == DISCOVERY_SOURCES[layer.provider][0]:
+                subdivision = next((str(f.value) for f in record.fields if f.label == "Subdivision / plat"), "")
+                if subdivision and allowed_value(subdivision):
+                    subdivisions.setdefault(subdivision, []).append(key)
+            parsed = street_parts(record.address)
+            if not (parsed and record.county and record.city):
+                continue
+            street_groups.setdefault((record.county, record.city, parsed[1]), []).append(key)
+            if record.zip_code and parcel_signal(record):
+                place_groups.setdefault((record.city, record.zip_code), {})[key] = parsed[0]
+
+        def capture_street(keys, rows):
+            count = 0
+            for key in keys:
+                pid = next(str(f.value) for f in targets[key].fields if f.label == "Parcel ID")
+                selected = [item for row in rows if row.record.name != pid and (item := contextual_record(row, run.as_of))]
+                count += len(selected)
+                nearby.setdefault(key, []).extend(selected[:8])
+            return count
+
+        def address_key(record):
+            if record.state == "FL" and (parsed := street_parts(record.address)):
+                return place_key(record.city), record.zip_code, parsed[0]
+            return None
+
+        target_addresses = {key: (place_key(city), zip_code, street) for (city, zip_code), scope in place_groups.items()
+                            for key, street in scope.items()}
+
+        def capture_addresses(rows):
+            count = 0
+            for row in rows:
+                match = address_key(row.record)
+                if not match or not (item := contextual_record(row, run.as_of, address_match=True)):
+                    continue
+                for key, address in target_addresses.items():
+                    if address == match:
+                        addresses.setdefault(key, []).append(item)
+                        count += 1
+            return count
+
+        for (county, city, street), keys in street_groups.items():
+            jobs.append(Job("parcel", lambda county=county, city=city, street=street:
+                same_street_parcels(self.client, county, city, street), context=lambda rows, keys=keys: capture_street(keys, rows)))
+        for subdivision, keys in subdivisions.items():
+            jobs.append(Job(COUNTY_LAYERS[run.place.fips].provider, lambda subdivision=subdivision:
+                subdivision_parcels(self.client, run.place.fips, subdivision),
+                context=lambda rows, keys=keys: capture_street(keys, rows)))
+        for (city, zip_code), scope in place_groups.items():
+            jobs.append(Job("npi", lambda city=city, zip_code=zip_code, scope=scope:
+                npi_street_context(self.client, city, zip_code, set(scope.values())), context=capture_addresses))
+        if target_addresses:
+            values = set(target_addresses.values())
+            for filename, specialty in smart_dbpr_extracts(run.query, run.place) or smart_dbpr_extracts(
+                    SmartSearch(keyword="license", mode="live"), run.place):
+                jobs.append(Job("dbpr", lambda filename=filename, specialty=specialty:
+                    smart_dbpr(self.client, run.query, Place("", "", "", "", (), "FL"), filename, specialty,
+                               address_match=lambda record: address_key(record) in values, pages=run.dbpr_pages),
+                    context=capture_addresses))
+        if jobs:
+            await self._phase(run, 2, jobs)
+        def per_parcel(groups, *, limit=8):
+            return {key: list({item.facts[0].record_key: item for item in groups.get(distinct.get(scope), [])}.values())[:limit]
+                    for key, scope in scopes.items()}
+        return parcels, per_parcel(nearby), per_parcel(addresses, limit=16), per_parcel(entities, limit=25), per_parcel(deeds, limit=5)
 
     def _pivot_jobs(self, option, hop):
         query = SmartSearch.model_validate({**option.pivot.query, "mode": "live"})
@@ -696,10 +900,16 @@ class Discovery:
         run.emit = emit
         run.deadline = time.monotonic() + seconds
         run.network_deadline = run.deadline - min(3, seconds / 4) if run.query.mode == "live" else run.deadline
+        advice = None
         try:
             await asyncio.to_thread(self.store.purge, expired_only=True)
             offline = run.query.mode == "offline"
             smart = isinstance(run.query, SmartSearch)
+            if emit and self.chrome:
+                await self.close_chrome()
+            if (emit and smart and not offline and self.chrome_factory and run.query.chrome_copilot
+                    and target_for(run.query, run.place)):
+                self.chrome = self.chrome_factory(self.client, run.id, run.query, run.place, emit)
             fixture = {}
             if offline:
                 fixture = fixture_case if fixture_case is not None else (
@@ -709,12 +919,40 @@ class Discovery:
                     jobs.extend(self._classic_jobs(run.query, run.place))
             else:
                 jobs = self._research_jobs(run) if run.research else self._smart_jobs(run) if smart else self._seed_jobs(run)
+            local_matches = []
+            if smart and not offline:
+                local_matches, local_coverage = await asyncio.to_thread(self._local_sweep, run)
+                for item in local_coverage:
+                    run.coverage.append(item)
+                    if run.emit:
+                        run.emit("coverage", item)
             initial = await self._phase(run, 1, jobs)
             run.stage = "Select"
             run.progress_event()
             seeds, frontier, blocked = self._select(run, initial)
             candidates = {row.record.key: row for row in seeds}
             seed_order = {row.record.key: i for i, row in enumerate(seeds)}
+            contexts = None
+            if smart and not getattr(run.query, "handle_provider", ""):
+                questions = strategist.steering_questions([
+                    replace(row, record=run.parcel_inputs.get(row.record.key, row.record)) for row in seeds])
+                run.steering = SteeringPanel(questions=questions)
+                run.progress_event()
+
+                async def advise():
+                    proposal = await self._model_step(run, lambda: strategist.advise(run.query, questions),
+                        lambda: strategist.advise(run.query.model_copy(update={"analyst_mode": "offline"}), questions),
+                        until=time.monotonic() + 6)
+                    run.steering = proposal[0]
+                    run.progress_event()
+                    return proposal
+
+                if run.query.analyst_mode == "openai":
+                    advice = asyncio.create_task(advise())
+                if not offline and not run.stop.is_set():
+                    contexts = await self._parcel_followups(run, candidates)
+                elif offline:
+                    contexts = (run.parcel_inputs, {}, {}, {}, {})
             if blocked and not run.research:
                 self._coverage_event(run, "candidate-selection", "capped", "Equally ranked records crossed the five-branch cap.")
             research_options = []
@@ -724,14 +962,6 @@ class Discovery:
                 h2 = self.replay.jobs(run, fixture, 2, {row.record.key for row in frontier}) if offline else [
                     self._provider_job(provider, seed) for seed in frontier for provider in
                     (*H2, "dev") if provider != "dev" or seed.handle_link and seed.handle_link[0] == "dev"]
-                if smart and not offline and run.query.person:
-                    direct = ("github", "sec", "orcid", "wikipedia", "wikidata", "court") if not run.query.handle else ("sec", "court")
-                    if not run.query.keyword:
-                        direct_jobs = [self._direct_job(run.query, provider) for provider in direct]
-                        explicit = await self._phase(run, 2, direct_jobs)
-                        for row in explicit:
-                            if len(candidates) < MAX_ROWS and self._smart_match(run.query, run.place, row):
-                                self._admit_observation(candidates, row, run.duplicates)
                 corroboration = await self._phase(run, 2, h2)
                 self._admit(candidates, corroboration, run.duplicates)
                 parents = self._h3_frontier(candidates, seed_order)
@@ -783,14 +1013,31 @@ class Discovery:
                         run.progress_event()
                     loop.call_soon_threadsafe(report)
                 await asyncio.to_thread(reconstruct, run.query, run.place, cards, list(candidates.values()), status, stage=stage)
-            if smart:
+                if contexts:
+                    attach_roll_context(cards, *contexts, points=run.parcel_points)
+                    for card, _ in cards:
+                        for context in card.parcel_context:
+                            if offline or not context.signals or not street_parts(run.parcel_inputs[context.parcel.record_key].address):
+                                continue
+                            record = run.parcel_inputs[context.parcel.record_key]
+                            terms = " ".join((record.address, record.city, "FL", record.zip_code))
+                            run.parcel_links[context.parcel.record_key] = [InvestigativeMove(
+                                label="Preview exact parcel situs on Google Search", fact=context.parcel,
+                                url="https://www.google.com/search?" + urlencode({"q": terms}))]
+                    if run.parcel_links:
+                        run.progress_event()
                 run.stage = "Build executive briefing"
                 run.progress_event()
                 options = strategist.pivot_options(run.query, run.place, candidates.values(), 2)
+                advisory = await advice if advice else None
                 briefing = await self._model_step(run,
-                    lambda: strategist.brief(run.query, cards, options),
-                    lambda: strategist.brief(run.query, cards, options, allow_provider=False))
+                    lambda: strategist.brief(run.query, cards, options, advisory=advisory,
+                                             allow_provider=run.query.analyst_mode != "openai"),
+                    lambda: strategist.brief(run.query, cards, options, allow_provider=False, advisory=advisory))
                 summary["briefing"] = briefing.model_dump(mode="json")
+                if run.steering:
+                    summary["steering"] = run.steering.model_dump(mode="json")
+                summary["local_matches"] = [item.model_dump(mode="json") for item in local_matches]
                 if run.research:
                     summary.update(research=run.research.model_dump(mode="json"),
                                    pivots=[option.pivot.model_dump(mode="json") for option in research_options])
@@ -801,10 +1048,17 @@ class Discovery:
             run.sealed = True
             records = {row.record.key: row.record for row in candidates.values()}
             records.update((row.record.key, row.record) for rows in run.duplicates.values() for row in rows)
-            return await asyncio.to_thread(self.store.save_search, run.query, list(records.values()),
-                                           cards, run.coverage, run_id=run.id, summary=summary, policy=DISCOVERY_POLICY,
-                                           terminal=terminal(run.epoch) if terminal else None)
+            result = await asyncio.to_thread(self.store.save_search, run.query, list(records.values()),
+                                             cards, run.coverage, run_id=run.id, summary=summary, policy=DISCOVERY_POLICY,
+                                             terminal=terminal(run.epoch) if terminal else None)
+            chrome = self.chrome if self.chrome and self.chrome.run_id == run.id else None
+            if chrome and chrome.pins:
+                await asyncio.to_thread(self.store.save_chrome_pins, run.id, list(chrome.pins))
+            return result.model_copy(update={"parcel_links": run.parcel_links, "chrome_evidence": list(chrome.pins) if chrome else []})
         finally:
+            if advice and not advice.done():
+                advice.cancel()
+                await asyncio.gather(advice, return_exceptions=True)
             self.active = None
 
     @staticmethod

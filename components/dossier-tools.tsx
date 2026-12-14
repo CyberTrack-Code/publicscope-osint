@@ -2,17 +2,31 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import { indexShortcuts, socialLinks } from "./social-links.mjs";
+import { indexShortcuts, publicTags, socialLinks } from "./social-links.mjs";
 import { EvidenceBoard } from "./evidence-board";
 import { SocialInvestigation } from "./social-investigation";
 import { OperatorSocialEvidence } from "./social-command";
+import { ParcelMap } from "./parcel-map";
+import { ChromeEvidenceList } from "./chrome-evidence";
 import { WebIndexLeads } from "./web-index-leads";
-import type { Candidate, Fact, GraphEdge, IndexLead } from "./types";
+import type { Candidate, ChromeEvidence, ContextRecord, Fact, GraphEdge, IndexLead, InvestigativeMove } from "./types";
 
 type Inspector = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
-type SearchContext = { handle: string; full_name: string; city: string; state: string };
+type SearchContext = { handle: string; full_name: string; city: string; state: string; keyword?: string };
 const tabs = ["Web presence", "Connect the Dots", "Evidence Board", "Reference photo"] as const;
 type Tab = typeof tabs[number];
+
+export function PublicTopicLinks({ city, handle, keyword = "" }: { city: string; handle: string; keyword?: string }) {
+  const tags = publicTags(city, handle, keyword);
+  if (!tags.length) return null;
+  return <section className="dossier-panel" aria-label="Public hashtags and video tags">
+    <h4>Public Hashtags &amp; Video Tags</h4>
+    <ul className="social-matrix">{tags.map(({ tag, links }) => <li key={tag}>
+      <strong>#{tag}</strong><div>{links.map(([label, url]) =>
+        <a key={label} href={url} target="_blank" rel="noopener noreferrer">{label}<span className="sr-only"> #{tag}</span></a>)}</div>
+    </li>)}</ul>
+  </section>;
+}
 
 function SocialPresence({ candidate, context, inspect }: { candidate: Candidate; context: SearchContext; inspect: Inspector }) {
   const handle = candidate.handles?.[0] || context.handle.replace(/^@/, "");
@@ -34,23 +48,75 @@ function SocialPresence({ candidate, context, inspect }: { candidate: Candidate;
     <p className="candidate-note">Open links manually to verify a profile. Matching handles can belong to different people.</p>
     {(name || handle) && <details className="index-shortcuts">
       <summary>Preview public index searches</summary>
-      <p className="candidate-note">DuckDuckGo receives the terms shown when you open a search.</p>
+      <p className="candidate-note">Each publisher receives the terms shown when you open its search.</p>
       <ul className="social-matrix">{indexShortcuts(name || "@" + handle, city).map(shortcut => <li key={shortcut.label}>
         <strong>{shortcut.label}</strong><code>{shortcut.terms}</code>
         <div><a href={shortcut.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${shortcut.label} index search`}>Open search</a></div>
       </li>)}</ul>
     </details>}
     <ul className="social-matrix">
-      {socialLinks(handle, name, city, state).map(row => <li key={row.platform}>
+      {socialLinks(handle, name, city, state, context.keyword).map(row => <li key={row.platform}>
         <strong>{row.platform}</strong>
         <div>
           {row.profile && <a href={row.profile} target="_blank" rel="noopener noreferrer" aria-label={`${row.platform} profile for @${handle}`}>Profile</a>}
           {row.byHandle && <a href={row.byHandle} target="_blank" rel="noopener noreferrer" aria-label={`${row.platform} handle search`}>Handle search</a>}
-          {row.byName && <a href={row.byName} target="_blank" rel="noopener noreferrer" aria-label={`${row.platform} name and location search`}>Name search</a>}
+          {row.byName && <a href={row.byName} target="_blank" rel="noopener noreferrer" aria-label={`${row.platform} name and location search`}>
+            {row.platform === "YouTube" ? "Channels" : row.platform === "Reddit" || row.platform === "X" || row.platform === "TikTok" ? "Users" : "Name search"}</a>}
+          {row.topic && <a href={row.topic} target="_blank" rel="noopener noreferrer">{row.platform === "YouTube" ? "Public videos" : "Public posts"}</a>}
         </div>
       </li>)}
     </ul>
+    <PublicTopicLinks city={city} handle={handle} keyword={context.keyword} />
   </div>;
+}
+
+export function ContextRecords({ items, inspect }: { items: ContextRecord[]; inspect: Inspector }) {
+  return <ul className="relationship-evidence">{items.map(({ facts }) => <li key={facts[0].record_key}>
+    <strong>{facts[0].source.provider} · {facts[0].source.record_id}</strong>
+    {facts.map((fact, index) => <button key={index} className="briefing-claim" type="button"
+      onClick={event => inspect(fact, event.currentTarget)}>{fact.label} · {String(fact.value)}</button>)}
+  </li>)}</ul>;
+}
+
+function RollContext({ candidate, inspect, parcelLinks }: {
+  candidate: Candidate; inspect: Inspector; parcelLinks: Record<string, InvestigativeMove[]>;
+}) {
+  return candidate.parcel_context?.map(context => <section key={context.parcel.record_key} className="dossier-panel"
+    aria-label={`Parcel context ${context.parcel.value}`}>
+    <h4>Same-Street &amp; Subdivision Roll Context</h4>
+    <button className="briefing-claim" type="button" onClick={event => inspect(context.parcel, event.currentTarget)}>
+      Parcel {String(context.parcel.value)}</button>
+    <p className="candidate-note">Nearby parcels are independent roll observations with zero identity weight.</p>
+    <ParcelMap inspect={inspect} lots={[
+      ...(context.point ? [{ id: String(context.parcel.value), point: context.point,
+        fields: candidate.facts.filter(fact => fact.record_key === context.parcel.record_key) }] : []),
+      ...context.nearby.flatMap(record => {
+        const id = record.facts.find(fact => fact.label === "Parcel ID")?.value;
+        return id && record.point ? [{ id: String(id), point: record.point, fields: record.facts }] : [];
+      }),
+    ].filter((lot, index, all) => all.findIndex(item => item.id === lot.id) === index)} />
+    {context.nearby.length ? <ContextRecords items={context.nearby} inspect={inspect} /> : <p>No nearby roll records are available for this parcel.</p>}
+    {!!context.signals.length && <div className="roll-signal">
+      <strong>Non-Homestead / Potential Rental Situs</strong>
+      {context.signals.map(fact => <button key={fact.label} className="briefing-claim" type="button"
+        onClick={event => inspect(fact, event.currentTarget)}>{String(fact.value)}</button>)}
+      <p className="candidate-note">The parcel signal leaves occupancy and tenancy undetermined.</p>
+    </div>}
+    {!!context.address_records.length && <><h4>Public records at the same situs</h4>
+      <ContextRecords items={context.address_records} inspect={inspect} /></>}
+    {!!context.entity_records.length && <><h4>Exact-name Sunbiz filing suggestion</h4>
+      <ContextRecords items={context.entity_records} inspect={inspect} /></>}
+    {!!context.deed_records?.length && <><h4>Cited roll sale and deed references</h4>
+      <ContextRecords items={context.deed_records} inspect={inspect} /></>}
+    <div className="evidence-actions">{context.links.map(link => <a key={link.label} href={link.url || undefined}
+      target="_blank" rel="noopener noreferrer" className="button secondary">{link.label}</a>)}</div>
+    {parcelLinks[context.parcel.record_key]?.map(link => link.url && <details key={link.label}>
+      <summary>{link.label}</summary><div className="roll-signal">
+        <code>{new URL(link.url).searchParams.get("q")}</code>
+        <a href={link.url} target="_blank" rel="noopener noreferrer">Open Google Search</a>
+      </div>
+    </details>)}
+  </section>);
 }
 
 function graphLabel(edge: GraphEdge) {
@@ -237,12 +303,15 @@ function ReferencePhoto({ candidate, inspect }: { candidate: Candidate; inspect:
   </div>;
 }
 
-export function DossierTools({ candidate, context, inspect, leads, captureOwner }: {
+export function DossierTools({ candidate, context, inspect, leads, captureOwner, parcelLinks, summaryModel, chromePins }: {
   candidate: Candidate; context: SearchContext; inspect: Inspector; leads: IndexLead[]; captureOwner: string;
+  parcelLinks: Record<string, InvestigativeMove[]>; summaryModel?: string;
+  chromePins: ChromeEvidence[];
 }) {
   const [tab, setTab] = useState<Tab>();
   const base = `dossier-${candidate.id}`;
   return <div className="dossier-tools">
+    <RollContext candidate={candidate} inspect={inspect} parcelLinks={parcelLinks} />
     <div role="tablist" aria-label="Candidate dossier tools" className="dossier-tabs">
       {tabs.map((label, index) => <button type="button" role="tab" id={`${base}-tab-${index}`}
         aria-controls={`${base}-panel-${index}`} aria-selected={tab === label}
@@ -261,12 +330,23 @@ export function DossierTools({ candidate, context, inspect, leads, captureOwner 
     {tabs.map((label, index) => <section key={label} role="tabpanel" hidden={tab !== label}
       id={`${base}-panel-${index}`} aria-labelledby={`${base}-tab-${index}`}>
       {tab === label && (index === 0 ? <SocialPresence candidate={candidate} context={context} inspect={inspect} /> :
-        index === 1 ? <RelationshipGraph candidate={candidate} inspect={inspect} leads={leads} /> :
+        index === 1 ? <><section className="dossier-panel" aria-label="AI Intelligence Summary">
+          <h4>AI Intelligence Summary</h4>
+          {summaryModel && <p className="candidate-note">Highlights prioritized by {summaryModel}.</p>}
+          {candidate.intelligence?.length ? <ul className="briefing-lines">{candidate.intelligence.map(({ text, evidence: [fact] }, i) =>
+            <li key={i}><a href={fact.source.url} target="_blank" rel="noopener noreferrer">{text}</a>
+              <button className="briefing-claim" type="button" onClick={event => inspect(fact, event.currentTarget)}>
+                {fact.source.record_id} · {new Date(fact.source.retrieved_at).toISOString()}
+              </button></li>)}</ul> : <p>No cited summary is available for this candidate.</p>}
+          {candidate.status && <OperatorSocialEvidence entityId={candidate.id} ownerToken={captureOwner} includeFields />}
+          <ChromeEvidenceList pins={chromePins} />
+        </section><RelationshipGraph candidate={candidate} inspect={inspect} leads={leads} /></> :
         index === 2 ? <EvidenceBoard candidate={candidate} inspect={inspect} captureOwner={captureOwner} /> : <ReferencePhoto candidate={candidate} inspect={inspect} />)}
       {tab === label && (index === 1 || index === 2) &&
         <><SocialInvestigation candidate={candidate} handle={context.handle} city={context.city ||
           String(candidate.facts.find(fact => fact.label === "Reported city")?.value || "")} />
-        {candidate.status && <OperatorSocialEvidence entityId={candidate.id} ownerToken={captureOwner} />}</>}
+        {index === 2 && candidate.status && <OperatorSocialEvidence entityId={candidate.id} ownerToken={captureOwner} />}
+        {index === 2 && <ChromeEvidenceList pins={chromePins} />}</>}
     </section>)}
   </div>;
 }

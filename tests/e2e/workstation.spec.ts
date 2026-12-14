@@ -247,9 +247,14 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     const shortcut = card.getByRole("link", { name: "Open LinkedIn index search" });
     await expect(shortcut).toHaveAttribute("rel", "noopener noreferrer");
     const url = new URL((await shortcut.getAttribute("href"))!);
-    expect(url.origin).toBe("https://duckduckgo.com");
-    expect(url.searchParams.get("q")).toBe('"Robert Miles Valefinch" "Boca Raton" site:linkedin.com');
-    await expect(card.getByText('"Robert Miles Valefinch" "Boca Raton" site:linkedin.com')).toBeVisible();
+    expect(url.origin).toBe("https://www.linkedin.com");
+    expect(url.searchParams.get("keywords")).toBe("Robert Miles Valefinch Boca Raton");
+    await expect(card.getByText("Robert Miles Valefinch Boca Raton", { exact: true }).last()).toBeVisible();
+    const peopleLink = card.getByRole("link", { name: "LinkedIn name and location search" });
+    await expect(peopleLink).toHaveAttribute("href", /^https:\/\/www\.linkedin\.com\/search\/results\/people\/\?keywords=/);
+    const videoLink = card.getByRole("link", { name: "Public videos", exact: true });
+    await expect(videoLink).toHaveAttribute("href", /^https:\/\/www\.youtube\.com\/results\?search_query=/);
+    await expect(card.getByRole("link", { name: "TikTok #bocaraton" })).toHaveAttribute("href", "https://www.tiktok.com/tag/bocaraton");
     await spacing(page, ".candidate-grid", "article");
     await spacing(page, ".summary-strip", ":scope > div");
     await spacing(page, ".analyst-pivots", ":scope > div");
@@ -318,6 +323,83 @@ test("live coverage renders during the SSE stream and Stop yields a partial snap
   await page.getByRole("button", { name: "Stop discovery" }).click();
   await expect(page.getByText(/Partial snapshot \(cancelled\)/)).toBeVisible();
   console.log("PS1/PS2 Chromium SSE: consent preview, 2 hits before terminal event, exact queued URL and Stop partial");
+});
+
+test("Terra Co-Pilot narrows an active search and Connect the Dots cites records and signed-out video pins", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("radio", { name: "Offline fixtures" }).check();
+  const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
+  await command.fill("alex in boynton beach");
+  await command.press("Enter");
+  const copilot = page.getByRole("region", { name: "Terra Co-Pilot: Optional Narrow-Down" });
+  const firstChoice = copilot.locator("button[aria-pressed]").first();
+  await expect(firstChoice).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Searching local fixtures/ })).toBeVisible();
+  await firstChoice.click();
+  await expect(firstChoice).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region", { name: "AI Executive Intelligence Briefing" })).toBeVisible();
+  await expect(firstChoice).toHaveAttribute("aria-pressed", "true");
+  await copilot.getByRole("button", { name: "Clear filters" }).click();
+  const parcel = page.getByRole("region", { name: "Parcel context SYNTH-PBC-001" }).first();
+  await expect(parcel.getByText("Same-Street & Subdivision Roll Context")).toBeVisible();
+  await parcel.getByRole("button", { name: "Parcel SYNTH-PBC-001" }).click();
+  await expect(page.getByRole("dialog").getByRole("link").first())
+    .toHaveAttribute("href", /^https:\/\/publicscope-fixture\.invalid\//);
+  await page.keyboard.press("Escape");
+  const card = page.locator("article.candidate").first();
+  await card.getByRole("tab", { name: "Evidence Board" }).click();
+  await card.getByText("Assisted Browser Capture").click();
+  const capture = card.locator("details.access-tools");
+  const video = "https://www.youtube.com/watch?v=abc123ABC_X";
+  await capture.getByLabel("Exact public record URL").fill(video);
+  await capture.getByLabel("Publisher record ID").fill("abc123ABC_X");
+  await capture.getByLabel("Reported field").selectOption("Public video title");
+  await capture.getByLabel("Reported value").fill("Sailboat Repair #Woodwork");
+  await capture.getByLabel("I saw this unrestricted public record while signed out.").check();
+  await capture.getByRole("button", { name: "Review capture" }).click();
+  await capture.getByRole("button", { name: "Confirm and pin" }).click();
+  await expect(capture.getByText("Operator attestation pinned.")).toBeVisible();
+  await card.getByRole("tab", { name: "Connect the Dots" }).click();
+  const summary = card.getByRole("region", { name: "AI Intelligence Summary" });
+  await expect(summary.locator(".briefing-lines a").first()).toHaveAttribute("href", /^https:\/\/publicscope-fixture\.invalid\//);
+  await expect(summary.getByRole("link", { name: /Sailboat Repair/ })).toHaveAttribute("href", video);
+});
+
+test("live Chrome pauses without blocking sources and pins public context beside interactive parcel evidence", async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Ask or Search Anything" }).fill("browser fixture in boynton beach");
+  await page.getByLabel("I confirm a lawful purpose and an adult subject for this live search.").check();
+  await page.getByRole("button", { name: "Preview live search" }).click();
+  const preview = page.getByRole("region", { name: "Live query preview" });
+  await expect(preview.getByText(/WUSF · visible Chrome/)).toBeVisible();
+  await preview.getByRole("button", { name: /Start|Run/ }).click();
+  const chrome = page.getByRole("region", { name: "Live Chrome Co-Pilot" });
+  await expect(chrome.getByText(/Chrome needs your help/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Searching public registries/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "AI Executive Intelligence Briefing" })).toBeVisible();
+  const denied = await request.post("/api/chrome-copilot/resume", { headers: { Origin: "http://127.0.0.1:4319" },
+    data: { run_id: "a".repeat(32) } });
+  expect(denied.status()).toBe(403);
+  await chrome.getByRole("button", { name: /Take Control in Chrome/ }).click();
+  await chrome.getByRole("button", { name: "Pin to Evidence Board & Update Terra Summary" }).click();
+  const card = page.locator("article.candidate").first();
+  await card.getByRole("tab", { name: "Connect the Dots" }).click();
+  await expect(card.getByRole("region", { name: "AI Intelligence Summary" }).getByRole("link", { name: "Public browser fixture headline" }))
+    .toHaveAttribute("href", "https://www.wusf.org/local/2025-06-14/browser-fixture");
+  const map = card.getByRole("region", { name: "Satellite and Google Earth parcel explorer" });
+  await map.getByRole("button", { name: "Map marker for parcel FIXTURE-2" }).click();
+  await expect(map.getByRole("button", { name: /Independent Example LLC/ })).toBeVisible();
+  await expect(map.getByRole("link", { name: "Open in Google Earth 3D" })).toHaveAttribute("href",
+    "https://earth.google.com/web/@26.5253,-80.0698,120a,350d,35y,0h,45t,0r");
+  await expect(map.locator("img")).toHaveCount(0);
+  await page.route("https://services.arcgisonline.com/**", route => route.abort());
+  await map.getByRole("button", { name: "Load satellite imagery" }).click();
+  await expect(map.locator("img").first()).toHaveAttribute("src", /World_Imagery\/MapServer\/tile\/17\//);
+  await map.getByRole("button", { name: "Zoom in" }).click();
+  await expect(map.locator("img").first()).toHaveAttribute("src", /World_Imagery\/MapServer\/tile\/18\//);
+  await expect(card.getByRole("button", { name: /Inspect edge.*Independent Example LLC/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test("sparse routes reject cross-origin POSTs and explain unsupported geography", async ({ page, request }) => {
@@ -554,7 +636,7 @@ test("handle-only search shows distinct public accounts and manual social links"
   await expect(first.getByRole("link", { name: "Instagram profile for @publicscope-example" }))
     .toHaveAttribute("href", "https://www.instagram.com/publicscope-example");
   await expect(first.getByRole("link", { name: "TikTok handle search" }))
-    .toHaveAttribute("href", "https://www.tiktok.com/search?q=%40publicscope-example");
+    .toHaveAttribute("href", "https://www.tiktok.com/search/user?q=%40publicscope-example");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await spacing(page, ".dossier-tabs", "button");
   await spacing(page, ".social-matrix li div", "a");
@@ -589,7 +671,7 @@ for (const width of [320, 1440]) {
     await expect(first).toBeVisible();
     await first.getByRole("tab", { name: "Web presence" }).click();
     await expect(first.getByRole("link", { name: "LinkedIn name and location search" }))
-      .toHaveAttribute("href", /Robert\+Miles\+Valefinch\+Boca\+Raton\+FL/);
+      .toHaveAttribute("href", /keywords=Robert\+Miles\+Valefinch\+Boca\+Raton$/);
     await first.getByRole("tab", { name: "Connect the Dots" }).click();
     const edge = first.getByRole("button", { name: /^Inspect edge / }).first();
     await edge.focus();
@@ -640,7 +722,14 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     await page.getByRole("radio", { name: "Offline fixtures" }).check();
     await expect(page.getByText("Built-In AI Strategist Active — Add OPENAI_API_KEY anytime for live GPT-6.1 Terra synthesis")).toBeVisible();
     const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
-    await command.fill(width === 320 ? "Boynton" : "Alex in Boynton");
+    await expect(page.locator(".search-hero")).toHaveCSS("background-image", /rgb\(125, 211, 252\)/);
+    await command.fill("alex in boynton beach fl @mixed.handle");
+    await expect(command).toHaveValue("Alex In Boynton Beach FL @mixed.handle");
+    const city = page.getByRole("textbox", { name: "City", exact: true });
+    await city.fill("boynton beach");
+    await expect(city).toHaveValue("Boynton Beach");
+    await city.clear();
+    await command.fill(width === 320 ? "boynton" : "alex in boynton");
     await command.press("Enter");
     const plan = page.getByRole("region", { name: "AI query interpretation" });
     await expect(plan.getByText("Boynton Beach, Palm Beach County, FL")).toBeVisible();

@@ -16,7 +16,7 @@ export async function readSearchStream(response, onEvent) {
         const lines = frame.split("\n");
         const cursor = lines[0]?.match(/^id: (\d+)$/)?.[1];
         if (cursor !== undefined) lines.shift();
-        const name = lines[0]?.match(/^event: (progress|coverage|snapshot|result|error)$/)?.[1];
+        const name = lines[0]?.match(/^event: (progress|coverage|snapshot|result|error|chrome_status|chrome_needs_human)$/)?.[1];
         if (!name || lines.length !== 2 || !lines[1].startsWith("data: ")) throw new Error("Invalid search event.");
         onEvent(name, JSON.parse(lines[1].slice(6)), cursor === undefined ? undefined : Number(cursor));
         if (name === "result") return;

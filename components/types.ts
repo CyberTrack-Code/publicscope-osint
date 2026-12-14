@@ -64,7 +64,7 @@ export type DiscoveryPlan = {
   developer_choices?: { provider: string; label: string }[];
 };
 export type DiscoveryProgress = { stage: string; outgoing: { hop: number; provider: string; url: string;
-  state?: "queued" | "dispatched" }[]; leads: IndexLead[]; pivots?: ResearchPivot[] };
+  state?: "queued" | "dispatched" }[]; leads: IndexLead[]; pivots?: ResearchPivot[]; steering?: SteeringPanel | null };
 
 export type GraphEdge = {
   label: string;
@@ -81,10 +81,22 @@ export type AnalystPivot = { label: string; query: Record<string, string>; citat
 export type ResearchPivot = { hop: 2 | 3; label: string; query: Record<string, string>; evidence: Fact };
 export type ExecutiveBriefing = {
   strategist: Exclude<AnalystMode, "auto">;
-  lines: { text: string; evidence: [Fact] }[];
+  model_id?: string;
+  lines: BriefingLine[];
   follow_ups: ResearchPivot[];
 };
 export type InvestigativeMove = { label: string; query: Record<string, string>; url?: string | null; fact: Fact };
+export type BriefingLine = { text: string; evidence: [Fact] };
+export type ParcelPoint = { lat: number; lon: number; evidence: Fact };
+export type ContextRecord = { facts: Fact[]; snapshot_unit?: string; point?: ParcelPoint | null };
+export type ParcelContext = { parcel: Fact; signals: Fact[]; nearby: ContextRecord[]; address_records: ContextRecord[];
+  entity_records: ContextRecord[]; deed_records?: ContextRecord[]; links: InvestigativeMove[]; point?: ParcelPoint | null };
+export type ChromeEvidence = { id: string; title: string; source: Source };
+export type ChromeStatus = { status: "navigating" | "searching" | "needs_human" | "ready" | "pinned" | "unavailable";
+  publisher: string; detail: string; receipt?: ChromeEvidence };
+export type SteeringChoice = { category: "city" | "zip" | "middle" | "role"; value: string };
+export type SteeringPanel = { strategist: Exclude<AnalystMode, "auto">; model_id?: string;
+  questions: { label: string; choices: SteeringChoice[] }[] };
 export type TimelineEvent = { date: string; precision: "day" | "month" | "year"; label: string; detail: string; evidence: Fact[] };
 export type EvidencePin = { id: string; category: string; label: string; fact: Fact };
 export type DeductiveThread = {
@@ -116,6 +128,8 @@ export type Candidate = {
   ai_citations?: AnalystCitation[];
   next_best_pivots?: AnalystPivot[];
   deduction?: DeductiveCase | null;
+  intelligence?: BriefingLine[];
+  parcel_context?: ParcelContext[];
 };
 
 export type Coverage = {
@@ -139,4 +153,8 @@ export type SearchResult = {
   analyst?: { requested: AnalystMode; used: AnalystMode; fallback: boolean } | null;
   briefing?: ExecutiveBriefing | null;
   pivots?: ResearchPivot[];
+  steering?: SteeringPanel | null;
+  local_matches?: ContextRecord[];
+  parcel_links?: Record<string, InvestigativeMove[]>;
+  chrome_evidence?: ChromeEvidence[];
 };

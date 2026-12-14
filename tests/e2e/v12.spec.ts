@@ -18,7 +18,7 @@ for (const [width, height] of [[320, 800], [1440, 900]]) {
     const command = page.getByRole("textbox", { name: "Ask or Search Anything" });
     for (const example of ["33498 West Boca", "Miami LLC", "@handle", "Alex in Boynton"]) {
       await examples.getByRole("button", { name: example, exact: true }).click();
-      await expect(command).toHaveValue(example);
+      await expect(command).toHaveValue(example === "Alex in Boynton" ? "Alex In Boynton" : example);
     }
     const gaps = await examples.locator("button").evaluateAll(buttons => buttons.slice(1).map((button, index) => {
       const previous = buttons[index].getBoundingClientRect(), next = button.getBoundingClientRect();

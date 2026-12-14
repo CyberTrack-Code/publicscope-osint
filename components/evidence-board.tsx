@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { WebIndexLeads } from "./web-index-leads";
+import { ChromeEvidenceList } from "./chrome-evidence";
 import { AssistedCapture } from "./access-tools";
 import { CopyText, citeFact } from "./workstation-tools";
-import type { Candidate, DeductiveCase, DeductiveThread, EvidencePin, ExecutiveBriefing, Fact,
+import type { Candidate, ChromeEvidence, DeductiveCase, DeductiveThread, EvidencePin, ExecutiveBriefing, Fact,
   IndexLead, InvestigativeMove, ResearchPivot } from "./types";
 
 type Inspect = (fact: Fact, control: HTMLElement | SVGElement, related?: Fact[]) => void;
@@ -35,13 +36,14 @@ function Citation({ fact, evidence, inspect }: { fact: Fact; evidence?: Fact[]; 
   </button>;
 }
 
-export function Briefing({ briefing, inspect, follow, leads }: {
-  briefing: ExecutiveBriefing; inspect: Inspect; follow: (pivot: ResearchPivot) => void; leads: IndexLead[];
+export function Briefing({ briefing, inspect, follow, leads, chromePins }: {
+  briefing: ExecutiveBriefing; inspect: Inspect; follow: (pivot: ResearchPivot) => void; leads: IndexLead[]; chromePins: ChromeEvidence[];
 }) {
   function line(item: ExecutiveBriefing["lines"][number], index: number) {
     const [fact] = item.evidence;
     return <li key={index}><button type="button" className="briefing-claim"
-      onClick={event => inspect(fact, event.currentTarget)}>{item.text}</button></li>;
+      onClick={event => inspect(fact, event.currentTarget)}>{item.text}</button>{" "}
+      <a href={fact.source.url} target="_blank" rel="noopener noreferrer">Source</a></li>;
   }
   return <section className="surface discovery-panel briefing" aria-labelledby="briefing-title">
     <h2 id="briefing-title">AI Executive Intelligence Briefing</h2>
@@ -52,6 +54,7 @@ export function Briefing({ briefing, inspect, follow, leads }: {
       <ul className="briefing-lines">{briefing.lines.slice(6).map(line)}</ul>
     </details>}
     <WebIndexLeads leads={leads} expanded />
+    <ChromeEvidenceList pins={chromePins} />
     {!!briefing.follow_ups.length && <div className="briefing-follow">
       <h3>Follow-up questions</h3>
       {briefing.follow_ups.map(pivot => <div className="briefing-pivot" key={pivot.label}>

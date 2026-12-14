@@ -105,7 +105,7 @@ async def model_json(provider: ModelProvider, name, instructions, signals, prope
     messages = [{"role": "system", "content": instructions},
                 {"role": "user", "content": json.dumps(signals, separators=(",", ":"))}]
     rates = TERRA_STANDARD_RATES
-    if provider == "openai" and name == "publicscope_briefing":
+    if provider == "openai" and name in {"publicscope_briefing", "publicscope_steering"}:
         try:
             rates = (Decimal(os.getenv("PUBLICSCOPE_OPENAI_INPUT_USD_MTOK", "")),
                      Decimal(os.getenv("PUBLICSCOPE_OPENAI_OUTPUT_USD_MTOK", "")))

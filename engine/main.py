@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .ai_ranker import analyze
 from .ai_strategist import plan_research
+from .chrome_copilot import ChromeSession
 from .capture import CaptureRequest, approve, preview_token
 from .discovery import Discovery, PlanMissing, RunBusy
 from .geography import LocalityError
@@ -80,6 +81,10 @@ class OwnerRequest(DiscoveryRequest):
 
 class StreamRequest(OwnerRequest):
     cursor: int = Field(default=0, ge=0, le=10_000, strict=True)
+
+
+class ChromeRequest(OwnerRequest):
+    receipt_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class TransferRequest(OwnerRequest):
@@ -149,7 +154,8 @@ async def parse_request(request: Request, model: type[BaseModel]):
         raise HTTPException(422, "; ".join(dict.fromkeys(value["msg"] for value in errors))) from None
 
 
-def create_app(directory: Path | None = None, token: str | None = None, worker_host: str = "127.0.0.1:4320") -> FastAPI:
+def create_app(directory: Path | None = None, token: str | None = None, worker_host: str = "127.0.0.1:4320",
+               *, chrome_factory=ChromeSession) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         key = token if token is not None else os.environ.get("PUBLICSCOPE_WORKER_TOKEN", "")
@@ -169,7 +175,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             app.state.registries = Registries(client, app.state.store, FIXTURE)
             app.state.discovery = Discovery(client, store, DISCOVERY_FIXTURE,
                                             live=os.getenv("PUBLICSCOPE_SPARSE_LIVE") == "1",
-                                            classic=app.state.registries.fixture)
+                                            classic=app.state.registries.fixture, chrome_factory=chrome_factory)
             app.state.live = asyncio.Lock()
             app.state.run_reset = asyncio.Lock()
             app.state.streams = {}
@@ -181,6 +187,8 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
                 task.cancel()
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
+            if hasattr(app.state, "discovery"):
+                await app.state.discovery.close_chrome()
             await client.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -496,6 +504,21 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         run = app.state.discovery.active
         return {"run_id": run.id if run and run.id in app.state.streams else None}
 
+    @app.post("/chrome-copilot/{action}")
+    async def chrome_copilot(request: Request, action: Literal["status", "resume", "pin"]):
+        spec = await parse_request(request, ChromeRequest)
+        check_owner(spec)
+        session = app.state.discovery.chrome
+        if not session or session.run_id != spec.run_id:
+            raise HTTPException(404, "This browser session is unavailable.")
+        if action == "resume" and not session.request_resume():
+            raise HTTPException(409, "Chrome has no pending review to resume.")
+        if action == "pin":
+            if not spec.receipt_id or not await session.pin(spec.receipt_id):
+                raise HTTPException(409, "Review the current public page in Chrome before pinning.")
+            await asyncio.to_thread(app.state.store.save_chrome_pins, spec.run_id, list(session.pins))
+        return {"state": session.state, "pins": session.pins}
+
     @app.post("/discovery-transfer")
     async def transfer_discovery(request: Request):
         spec = await parse_request(request, TransferRequest)
@@ -540,6 +563,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
             if not channel.begin_reset(spec.nonce):
                 raise HTTPException(403, "The reset confirmation is invalid, expired or already used.")
             app.state.discovery.stop(spec.run_id)
+            await app.state.discovery.close_chrome(spec.run_id)
             app.state.discovery.plans.pop(spec.run_id, None)
             try:
                 async with app.state.live:
@@ -570,6 +594,7 @@ def create_app(directory: Path | None = None, token: str | None = None, worker_h
         check_owner(spec)
         terminal = channel.terminal is not None
         stopped = terminal or app.state.discovery.stop(spec.run_id)
+        await app.state.discovery.close_chrome(spec.run_id)
         return {"stopped": stopped, "terminal": terminal}
 
     @app.post("/discovery-read", response_model=SearchResult)

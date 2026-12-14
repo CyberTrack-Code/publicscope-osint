@@ -23,6 +23,28 @@ SECONDARY = {
 SECONDARY.update({value: value for value in tuple(SECONDARY.values())})
 
 
+def street_parts(value: str):
+    """Return an exact street key and a number-free street label, or abstain."""
+    words = unicodedata.normalize("NFKC", value).upper().replace(".", " ").replace(",", " ").split()
+    if not 3 <= len(words) <= 20 or not re.fullmatch(r"[0-9][A-Z0-9-]*", words[0], re.ASCII):
+        return None
+    if any(not re.fullmatch(r"[A-Z0-9]+(?:[-/][A-Z0-9]+)*", word, re.ASCII) for word in words):
+        return None
+    boundary = next((i for i in range(3, len(words)) if words[i] in SECONDARY), len(words))
+    primary, unit = words[:boundary], words[boundary:]
+    if len(unit) % 2 or any(unit[i] not in SECONDARY or unit[i + 1] in SECONDARY for i in range(0, len(unit), 2)):
+        return None
+    primary[1] = DIRECTIONS.get(primary[1], primary[1])
+    primary[-1] = DIRECTIONS.get(primary[-1], primary[-1])
+    suffix = -2 if primary[-1] in DIRECTIONS.values() else -1
+    primary[suffix] = SUFFIXES.get(primary[suffix], primary[suffix])
+    if primary[suffix] not in SUFFIXES.values() or len(primary[1:suffix]) < 1:
+        return None
+    for i in range(0, len(unit), 2):
+        unit[i] = SECONDARY[unit[i]]
+    return tuple((*primary, *unit)), " ".join(primary[1:])
+
+
 @dataclass(frozen=True, repr=False)
 class AddressWindow:
     line: str

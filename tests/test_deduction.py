@@ -57,7 +57,8 @@ def test_statewide_property_dispatch_uses_official_county_code(fips):
             if request.url.path == "/robots.txt":
                 return httpx.Response(200, text="User-agent: *\nAllow: /")
             assert f"CO_NO={DOR_COUNTIES[place.county.casefold().replace('-', ' ')]}" in request.url.params["where"]
-            assert request.url.params["returnGeometry"] == "false"
+            assert request.url.params["returnGeometry"] == "true"
+            assert request.url.params["outSR"] == "4326"
             return httpx.Response(200, json={"features": []})
         client = RegistryClient(transport=httpx.MockTransport(reply))
         try:

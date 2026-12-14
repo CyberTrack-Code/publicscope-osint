@@ -538,6 +538,8 @@ DISCOVERY_LOCATORS = {
         "Reported county": "attributes/CO_NO", "Reported state": "Florida parcel service scope / attributes/CO_NO",
         "Reported ZIP": "attributes/PHY_ZIPCD", "Parcel situs": "attributes/PHY_ADDR1", "Parcel ID": "attributes/PARCEL_ID",
         "Roll year": "attributes/ASMNT_YR", "Co-owner on tax roll": "attributes/OWN_NAME",
+        "Homestead assessed value": "attributes/AV_HMSTD", "Homestead just value": "attributes/JV_HMSTD",
+        "Situs street name": "attributes/PHY_ADDR1 (street name only)", "Deed year": "attributes/SALE_YR1",
         "Owner on tax roll": "attributes/OWN_NAME", "Owner mailing address on roll": "attributes/OWN_ADDR1 + OWN_ADDR2 + OWN_CITY + OWN_STATE_ + OWN_ZIPCD",
         "Latest recorded sale month": "attributes/SALE_YR1 + SALE_MO1", "Earlier recorded sale month": "attributes/SALE_YR2 + SALE_MO2",
         "Latest official records book and page": "attributes/OR_BOOK1 + OR_PAGE1",
